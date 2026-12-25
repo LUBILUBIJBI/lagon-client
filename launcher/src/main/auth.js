@@ -95,7 +95,16 @@ async function completeMicrosoftLogin(tokenData, clientId) {
     body: JSON.stringify({ identityToken: `XBL3.0 x=${uhs};${xsts.Token}` })
   });
   if (!mcRes.ok || !mcRes.data || !mcRes.data.access_token) {
-    throw new Error('Minecraft-Anmeldung fehlgeschlagen. Besitzt das Konto Minecraft: Java Edition?');
+    const detail = mcRes.data && (mcRes.data.errorMessage || mcRes.data.error)
+      ? ` (${mcRes.data.errorMessage || mcRes.data.error})`
+      : '';
+    if (mcRes.status === 403 || /invalid app registration/i.test(mcRes.text || '')) {
+      throw new Error('Die Azure-App (Client-ID) ist noch nicht für die Minecraft-API freigegeben. Bitte stelle mit deiner Client-ID unter https://aka.ms/mce-reviewappid einen Freigabe-Antrag bei Mojang und warte auf die Bestätigung – danach funktioniert der Login für alle.');
+    }
+    if (mcRes.status === 401 || mcRes.status === 400) {
+      throw new Error(`Minecraft-Login abgelehnt (HTTP ${mcRes.status}${detail}). Prüfe, ob das Microsoft-Konto Minecraft: Java Edition besitzt.`);
+    }
+    throw new Error(`Minecraft-Anmeldung fehlgeschlagen (HTTP ${mcRes.status}${detail}).`);
   }
   const mcAccess = mcRes.data.access_token;
   const mcExpiresIn = Number(mcRes.data.expires_in) || 86400;
