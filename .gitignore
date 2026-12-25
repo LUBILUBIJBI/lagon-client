@@ -1,0 +1,10 @@
+# Node / Build
+node_modules/
+dist/
+lagon-mods/build/
+
+# Temp / OS
+Thumbs.db
+.DS_Store
+*.log
+*.part

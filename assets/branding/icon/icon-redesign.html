@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Lagon Client – Icon mit Neuneck-Rahmen</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;background:#080b13;color:#e9edf6;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden}
+  .wrap{width:1560px;height:600px;padding:22px 34px}
+  h1{font-size:25px;font-weight:600;margin:0 0 3px}
+  .sub{color:#8b94a8;font-size:13.5px;margin:0 0 14px}
+  .row{display:flex;gap:20px;align-items:stretch}
+  .panel{background:#0d1526;border:1px solid #ffffff10;border-radius:20px;padding:12px 12px 10px;flex:none}
+  .shot{width:400px;height:400px;border-radius:14px;overflow:hidden;position:relative}
+  .old .shot{background:#0b1730}
+  .old .shot img{width:400px;height:400px;display:block}
+  .new .shot{background:radial-gradient(circle at 50% 38%,#16294d,#091222 76%)}
+  .new .shot img{width:400px;height:400px;display:block}
+  .cap{font-size:12.5px;color:#aab3c5;margin-top:8px;padding:0 4px 4px;line-height:1.4;max-width:400px}
+  .cap b{font-weight:600}
+  .old .cap b{color:#ff8a7a}
+  .new .cap b{color:#5fe3ff}
+  .text{flex:1;min-width:0;background:#0d1526;border:1px solid #ffffff10;border-radius:20px;padding:16px 20px}
+  .text h2{font-size:15px;margin:0 0 8px;font-weight:600;color:#f7c14f}
+  ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  li{font-size:13px;line-height:1.45;color:#aab3c5;padding-left:16px;position:relative}
+  li:before{content:"";position:absolute;left:0;top:7px;width:7px;height:7px;border-radius:50%;background:#5fe3ff}
+  li b{color:#e9edf6;font-weight:600;display:block}
+</style></head>
+<body><div class="wrap">
+  <h1>Icon-Überarbeitung – Neuneck-Rahmen, Hintergrund weg, Kopf in Sonnengelb, Stacheln korrigiert</h1>
+  <p class="sub">Links das alte Icon, daneben der neue Stand (Palette „Blitz“). Die Kachelflächen in den Vorschauen sind nur Hintergründe – die Icon-Dateien selbst sind transparent.</p>
+  <div class="row">
+    <div class="panel old"><div class="shot"><img src="_icon-before-nonagon.png"></div><div class="cap"><b>Vorher:</b> Nachtblau-Kachel, weißer Kopf, hellblaue Stacheln rechts am Stamm, Stacheln auf dem L, goldene Schnitt-Reste über dem L</div></div>
+    <div class="panel new"><div class="shot"><img src="lagon-icon.svg"></div><div class="cap"><b>Jetzt:</b> transparenter Grund, goldener Neuneck-Rahmen, Sonnengelb-Kopf, alle Stacheln gold – auch auf dem L mit klarer Kante, saubere Tusche-Linien</div></div>
+    <div class="text">
+      <h2>Was sich geändert hat</h2>
+      <ul><li><b>Hintergrund weg</b><span>Keine Nachtblau-Kachel mehr – außen und in allen Zwischenräumen ist das Icon transparent.</span></li><li><b>Neuneck-Rahmen</b><span>Goldener Rahmen mit 9 Ecken (Spitze oben, runde Ecken) wie der Lunar-Hexagon-Rahmen – nur als Neuneck.</span></li><li><b>Kopf nicht mehr weiß</b><span>Der Drachenkopf leuchtet jetzt in einem eigenen Sonnengelb-Verlauf (#fff7b0 → #ffdc3c → #ff9f1c) und hebt sich klar vom hellen Cyan-Hals ab.</span></li><li><b>Stacheln alle gold</b><span>Die zwei hellblauen Stacheln rechts am Stamm sind jetzt gold; die 5 unsichtbaren/verkümmerten Stacheln auf der Rückseite und der blaue Stachel in der Schweifrolle sind entfernt.</span></li><li><b>Stacheln auf dem L – mit klarer Kante</b><span>Die 10 Stacheln auf Stamm (4) und Fußbalken (6) sind wieder drin. Rund um jeden Stachel schneidet eine transparente Lücke ins L – so bleibt jeder Stachel ein eigener goldener Stachel und verschmilzt nicht mit dem L.</span></li><li><b>Saubere Linien</b><span>Die Schuppenlinien laufen jetzt als dunkle Tusche-Linien exakt im Körper weiter (vorher waren sie über dem L als goldene Schlitze zu sehen).</span></li></ul>
+    </div>
+  </div>
+</div></body></html>

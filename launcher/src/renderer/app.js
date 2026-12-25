@@ -1,0 +1,2769 @@
+'use strict';
+
+(() => {
+  const I18N = window.LAGON_I18N;
+  const LANGS = ['de', 'en', 'zh'];
+  const LANG_CODE = { de: 'DE', en: 'EN', zh: 'ZH' };
+
+  const state = {
+    config: null,
+    appInfo: null,
+    systemInfo: null,
+    pathsInfo: null,
+    lang: 'de',
+    page: 'play',
+    loginError: null,
+    msError: null,
+    maximized: false,
+    catalog: null,
+    catalogError: null,
+    catalogLoading: false,
+    libraryPromise: null,
+    installed: {},
+    selected: null,
+    variant: {},
+    tasks: {},
+    errors: {},
+    game: { running: false, launching: false, stopping: false, pid: null, startedAt: null, error: null, lastExit: null, lastLog: '', cancelled: false },
+    ms: { open: false, phase: 'idle', data: null, error: null },
+    skin: {
+      msg: null,            // { text, cls: '' | 'error' | 'info' }
+      busy: false,
+      capePattern: 'bolt',
+      capeBase: '#8f0f1c',
+      capeAccent: '#ffc83d'
+    },
+    modpacks: { tab: 'installed', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false },
+    lagon: { capture: null },
+    update: { checked: false, available: false, version: null, url: null, size: null, downloading: false, progress: 0, downloaded: false, applied: false, error: null, modal: false, dismissed: false, busy: false },
+    mods: {
+      key: null,
+      tab: 'installed',
+      query: '',
+      searching: false,
+      results: [],
+      searched: false,
+      searchError: null,
+      installing: {},
+      installingNames: {},
+      list: { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null },
+      listLoading: false,
+      msg: null,
+      localBusy: false
+    }
+  };
+
+  const skinView = {
+    raf: null,
+    yaw: 0.42,
+    pitch: 0.06,
+    dragging: false,
+    auto: true,
+    lastX: 0,
+    lastY: 0,
+    skinTex: null,
+    capeTex: null,
+    loadToken: 0,
+    canvas: null,
+    wrap: null,
+    onResize: null
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2c0 .8.9 1.3 1.6.9l10.2-6.6c.6-.4.6-1.3 0-1.7L9.6 4.5C8.9 4.1 8 4.6 8 5.4z" fill="currentColor"/></svg>',
+    mods: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4.3 7.7L12 12l7.7-4.3"/><path d="M12 12v8.6"/></svg>',
+    versions: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l8.5 4.6L12 12.7 3.5 8.1 12 3.5z"/><path d="M3.5 12.2l8.5 4.6 8.5-4.6"/><path d="M3.5 16.1l8.5 4.6 8.5-4.6"/></svg>',
+    settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg>',
+    extras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5l1.9 4.8 4.8 1.9-4.8 1.9L11 16.9l-1.9-4.8-4.8-1.9 4.8-1.9L11 3.5z"/><path d="M18.4 14.6l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.4 2.3 3.6 5.2 3.6 8.6s-1.2 6.3-3.6 8.6c-2.4-2.3-3.6-5.2-3.6-8.6s1.2-6.3 3.6-8.6z"/></svg>',
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.2" r="3.4"/><path d="M4.8 20c.7-3.6 3.5-5.6 7.2-5.6s6.5 2 7.2 5.6"/></svg>',
+    skin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 3.5L4 5.9l1.8 4L8 8.8v11.7h8V8.8l2.2 1.1L20 5.9l-4.6-2.4c-.6 1.5-2 2.4-3.4 2.4s-2.8-.9-3.4-2.4z"/></svg>',
+    cape: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.2 3.5h9.6l1.6 17-4.1-2.1-2.3 2.1-2.3-2.1-4.1 2.1 1.6-17z"/><path d="M9.4 7.6h5.2"/></svg>',
+    upload: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13.6V4.2M6.3 7.7L10 4l3.7 3.7M3.8 16.4h12.4"/></svg>',
+    rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.2v4.4h-4.4"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="2.2" fill="currentColor"/></svg>',
+    package: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8.6 4.6v9.2L12 21.2l-8.6-4.6V7.4L12 2.8z"/><path d="M3.6 7.5L12 12l8.4-4.5"/><path d="M12 12v9"/><path d="M7.6 5.1l8.6 4.7v3.1"/></svg>',
+    fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2c.9 2.9 3.9 4.4 4.7 7.5 1 3.9-1.3 8.2-4.7 8.2s-5.7-3.4-4.7-7.3c.4-1.6 1.3-2.6 1.6-4.1 1.2.9 1.8 2 2 3.3 1-1.6 1.3-4.6 1.1-7.6z"/><path d="M12 19c1.5 0 2.6-1.4 2.4-2.9"/></svg>',
+    zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6L20.4 20.4M8.2 10.8h5.2M10.8 8.2v5.2"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6L20.4 20.4"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10z"/></svg>',
+    cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4.3 7.7L12 12l7.7-4.3"/><path d="M12 12v8.6"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>',
+    check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 10.4l3.8 3.8 7.8-8.4"/></svg>',
+    download: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.2v9.4M6.2 9.2l3.8 3.8 3.8-3.8M3.6 16.4h12.8"/></svg>'
+  };
+
+  const MAX_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+  const RESTORE_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="3.6" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M4.1 3.4V2.7c0-.6.5-1.1 1.1-1.1h3.1c.6 0 1.1.5 1.1 1.1v3.1c0 .6-.5 1.1-1.1 1.1h-.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
+  const MS_LOGO = '<span class="ms-logo"><i></i><i></i><i></i><i></i></span>';
+
+  // ------------------------------------------------------------------------
+  // Helpers
+  // ------------------------------------------------------------------------
+  function t(key, vars) {
+    const parts = key.split('.');
+    const lookup = (lang) => parts.reduce((obj, part) => (obj && typeof obj === 'object' ? obj[part] : undefined), I18N[lang]);
+    let str = lookup(state.lang);
+    if (typeof str !== 'string') str = lookup('en');
+    if (typeof str !== 'string') str = key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) str = str.split('{' + k + '}').join(String(v));
+    }
+    return str;
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function cleanError(err) {
+    let msg = err && err.message ? err.message : String(err || '');
+    msg = msg.replace(/^Error invoking remote method '[^']+':\s*/i, '').replace(/^Error:\s*/i, '').trim();
+    return msg || t('errors.unknown');
+  }
+
+  function locale() {
+    return state.lang === 'de' ? 'de-DE' : (state.lang === 'zh' ? 'zh-CN' : 'en-US');
+  }
+  function gbNumber(mb) {
+    return new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(mb / 1024);
+  }
+  function gbLabel(mb) {
+    return gbNumber(mb) + ' GB';
+  }
+
+  function cleanLogLine(line) {
+    return String(line || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+  }
+
+  function applyStaticText() {
+    document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : state.lang;
+    $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    $$('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+    const label = $('#side-lang-label');
+    if (label) label.textContent = t('langName.' + state.lang);
+    const code = $('#side-lang-code');
+    if (code) code.textContent = LANG_CODE[state.lang];
+    const maxBtn = $('#win-max');
+    if (maxBtn) {
+      maxBtn.innerHTML = state.maximized ? RESTORE_ICON : MAX_ICON;
+      maxBtn.title = t(state.maximized ? 'win.restore' : 'win.max');
+    }
+    if (state.ms.open) renderModal();
+  }
+
+  // ------------------------------------------------------------------------
+  // Titlebar
+  // ------------------------------------------------------------------------
+  function initTitlebar() {
+    $('#win-min').addEventListener('click', () => window.lagon.minimize());
+    $('#win-max').addEventListener('click', () => window.lagon.toggleMaximize());
+    $('#win-close').addEventListener('click', () => window.lagon.close());
+    $('#titlebar').addEventListener('dblclick', (e) => {
+      if (e.target.closest('.tb-controls')) return;
+      window.lagon.toggleMaximize();
+    });
+    window.lagon.onMaximized((max) => {
+      state.maximized = !!max;
+      const btn = $('#win-max');
+      if (!btn) return;
+      btn.innerHTML = state.maximized ? RESTORE_ICON : MAX_ICON;
+      btn.title = t(state.maximized ? 'win.restore' : 'win.max');
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Onboarding (Sprachwahl beim ersten Start)
+  // ------------------------------------------------------------------------
+  function initOnboarding() {
+    $$('.lang-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        state.lang = card.dataset.lang;
+        $$('.lang-card').forEach((c) => {
+          const on = c === card;
+          c.classList.toggle('selected', on);
+          c.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        applyStaticText();
+      });
+    });
+    $('#continue-btn').addEventListener('click', finishOnboarding);
+  }
+
+  async function finishOnboarding() {
+    const btn = $('#continue-btn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    state.config = await window.lagon.setConfig({ language: state.lang });
+    const onb = $('#onboarding');
+    onb.classList.add('leaving');
+    await sleep(260);
+    onb.classList.add('hidden');
+    onb.classList.remove('leaving');
+    btn.disabled = false;
+    enterShell();
+  }
+
+  function enterShell() {
+    $('#shell').classList.remove('hidden');
+    applyStaticText();
+    renderNav();
+    renderPage(state.page);
+    loadLibrary();
+  }
+
+  // ------------------------------------------------------------------------
+  // Navigation
+  // ------------------------------------------------------------------------
+  function initNav() {
+    $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => go(btn.dataset.nav)));
+  }
+
+  function go(page) {
+    if (page === state.page) return;
+    if (state.page === 'skin') stopSkinViewer();
+    state.page = page;
+    state.loginError = null;
+    state.msError = null;
+    if (page === 'skin') state.skin.msg = null;
+    renderNav();
+    renderPage(page);
+    if (page === 'play' || page === 'versions') loadLibrary();
+    if (page === 'mods') loadMods();
+    if (page === 'modpacks') loadModpacks();
+    if (page === 'lagonmods') { state.lagon.capture = null; renderLagonMods($('.page[data-page="lagonmods"]')); }
+  }
+
+  function renderNav() {
+    $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.nav === state.page));
+    $$('.page').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== state.page));
+  }
+
+  // ------------------------------------------------------------------------
+  // Library data (catalog + installed instances)
+  // ------------------------------------------------------------------------
+  function loadLibrary() {
+    if (state.libraryPromise) return state.libraryPromise;
+    state.catalogLoading = true;
+    state.catalogError = null;
+    if (state.page === 'versions' && !state.catalog) renderPage('versions');
+    const p = (async () => {
+      try {
+        const res = await window.lagon.getCatalog();
+        state.catalog = res.catalog;
+        state.installed = res.installed || {};
+        state.selected = res.selected || null;
+        if (state.config) state.config.selectedVersion = state.selected;
+        state.catalogError = null;
+      } catch (err) {
+        state.catalogError = cleanError(err);
+      } finally {
+        state.catalogLoading = false;
+      }
+      if (state.page === 'play' || state.page === 'versions') renderPage(state.page);
+    })();
+    state.libraryPromise = p;
+    p.finally(() => { state.libraryPromise = null; });
+    return p;
+  }
+
+  async function retryLibrary() {
+    state.catalogError = null;
+    state.catalog = null;
+    state.catalogLoading = false;
+    if (state.page === 'versions') renderPage('versions');
+    await loadLibrary();
+  }
+
+  function installedKeysSorted() {
+    return Object.keys(state.installed || {}).sort((a, b) => String(state.installed[b].installedAt || '').localeCompare(String(state.installed[a].installedAt || '')));
+  }
+
+  function selectedInstance() {
+    if (state.selected && state.installed && state.installed[state.selected]) return state.installed[state.selected];
+    return null;
+  }
+
+  // ------------------------------------------------------------------------
+  // Pages
+  // ------------------------------------------------------------------------
+  function renderPage(page) {
+    const section = $(`.page[data-page="${page}"]`);
+    if (!section) return;
+    if (page === 'play') {
+      stopSkinViewer();
+      section.innerHTML = playHtml();
+      bindPlay(section);
+    } else if (page === 'versions') {
+      stopSkinViewer();
+      renderVersions(section);
+    } else if (page === 'settings') {
+      stopSkinViewer();
+      section.innerHTML = settingsHtml();
+      bindSettings(section);
+    } else if (page === 'skin') {
+      renderSkin(section);
+    } else if (page === 'mods') {
+      renderMods(section);
+    } else if (page === 'modpacks') {
+      renderModpacks(section);
+    } else if (page === 'lagonmods') {
+      renderLagonMods(section);
+    } else {
+      stopSkinViewer();
+      section.innerHTML = soonHtml(page);
+    }
+  }
+
+  function refreshAll() {
+    applyStaticText();
+    renderPage(state.page);
+  }
+
+  // ------------------------------------------------------------------------
+  // Spielen
+  // ------------------------------------------------------------------------
+  function playStatus(selectedInfo, signed) {
+    const g = state.game;
+    if (g.launching) return { cls: 'working', text: t(g.stopping ? 'play.stopping' : 'play.launching') };
+    if (g.running) return { cls: 'running', text: t(g.stopping ? 'play.stopping' : 'play.running') };
+    if (g.cancelled) return { cls: 'muted', text: t('play.cancelled') };
+    if (g.error) return { cls: 'error', text: g.error };
+    if (g.lastExit && g.lastExit.stopped) return { cls: 'muted', text: t('play.stopped') };
+    if (g.lastExit && g.lastExit.code !== 0) {
+      return { cls: 'error', text: t('play.gameExited', { code: g.lastExit.code == null ? '?' : g.lastExit.code }) + ' ' + t('play.crashHint') };
+    }
+    if (!selectedInfo) return { cls: 'muted', text: t('play.needVersion') };
+    if (!signed) return { cls: 'muted', text: t('play.launchHint') };
+    return { cls: 'ready', text: t('play.readyHint') };
+  }
+
+  function playHtml() {
+    const profile = state.config && state.config.profile;
+    const signed = !!(profile && profile.name && (profile.type === 'offline' || profile.type === 'microsoft'));
+    const keys = installedKeysSorted();
+    let selectedKey = state.selected && state.installed[state.selected] ? state.selected : (keys[0] || null);
+    const selectedInfo = selectedKey ? state.installed[selectedKey] : null;
+    const title = signed ? t('play.welcome', { name: profile.name }) : t('play.welcomeGuest');
+    const g = state.game;
+    const status = playStatus(selectedInfo, signed);
+    const canPlay = signed && !!selectedInfo && !g.launching && !g.running;
+    const canStop = !g.stopping && (g.launching || g.running);
+    const playLabel = g.stopping ? t('play.stopping') : (g.launching ? t('play.launching') : (g.running ? t('play.running') : t('play.launch')));
+    const versionHint = selectedInfo
+      ? (selectedInfo.fabric ? 'Fabric' + (selectedInfo.loaderVersion ? ' ' + selectedInfo.loaderVersion : '') : t('play.vanillaTag'))
+      : t('play.noVersionSub');
+
+    let optionsHtml;
+    if (keys.length) {
+      optionsHtml = keys.map((key) => {
+        const info = state.installed[key];
+        const label = `${info.mcVersion}${info.fabric ? ' · Fabric' : ''}`;
+        return `<option value="${escapeHtml(key)}"${key === selectedKey ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+      }).join('');
+    } else {
+      optionsHtml = `<option value="">${escapeHtml(t('play.noVersion'))}</option>`;
+    }
+
+    const statusIcon = status.cls === 'error'
+      ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 6.2v4.6M10 13.6v.2"/></svg>'
+      : (status.cls === 'ready' ? `<span class="status-dot"></span>` : '');
+
+    const accountHtml = signed ? signedHtml(profile) : `
+      <button class="btn-ms" id="ms-login-btn" type="button"${state.ms.phase === 'starting' ? ' disabled' : ''}>
+        ${MS_LOGO}
+        <span>${escapeHtml(state.ms.phase === 'starting' ? t('account.msStarting') : t('account.ms'))}</span>
+      </button>
+      ${state.msError ? `<div class="ms-error"><span>${escapeHtml(state.msError)}</span>${!state.config.clientId ? `<button class="link-btn" id="ms-goto-settings" type="button">${escapeHtml(t('account.msSettings'))}</button>` : ''}</div>` : ''}
+      <div class="divider">${escapeHtml(t('account.or'))}</div>
+      ${offlineFormHtml()}`;
+
+    return `
+      <div class="page-head">
+        <h2>${escapeHtml(t('play.title'))}</h2>
+        <p>${escapeHtml(t('play.sub'))}</p>
+      </div>
+      <div class="play-grid">
+        <div class="card hero">
+          <img class="hero-mark" src="../../assets/lagon-icon-white.svg" alt="">
+          <div class="hero-top">
+            <span class="chip"><span class="dot"></span>Lagon Client</span>
+            <span class="chip gold">Blitz</span>
+          </div>
+          <h3 class="hero-title">${escapeHtml(title)}</h3>
+          <div class="field-label">${escapeHtml(t('play.version'))}</div>
+          <div class="version-box">
+            <span class="v-ico">${ICONS.cube}</span>
+            <div class="v-txt">
+              <select id="play-version" class="version-select"${keys.length ? '' : ' disabled'} aria-label="${escapeHtml(t('play.version'))}">${optionsHtml}</select>
+              <div class="version-hint">${escapeHtml(versionHint)}</div>
+            </div>
+            <span class="v-chev">${ICONS.chevron}</span>
+          </div>
+          ${keys.length ? '' : `<button class="btn btn-ghost hero-cta" id="goto-versions" type="button">${ICONS.download}<span>${escapeHtml(t('play.gotoVersions'))}</span></button>`}
+          <button class="btn-play${canStop ? ' stop' : ''}" id="play-btn" type="button"${canStop ? '' : (canPlay ? '' : ' disabled')}>
+            ${canStop ? ICONS.stop : ICONS.play}<span>${escapeHtml(playLabel)}</span>
+          </button>
+          <div class="game-status ${status.cls}" id="game-status">${statusIcon}<span>${escapeHtml(status.text)}</span></div>
+          <div class="game-logline" id="game-logline">${(g.launching || g.running) && g.lastLog ? escapeHtml(g.lastLog) : ''}</div>
+        </div>
+
+        <div class="card account-card">
+          <div class="acc-head">
+            <div class="acc-ico">${ICONS.user}</div>
+            <div>
+              <div class="acc-title">${escapeHtml(t('account.title'))}</div>
+              <p class="acc-sub">${escapeHtml(t('account.sub'))}</p>
+            </div>
+          </div>
+          ${accountHtml}
+        </div>
+      </div>`;
+  }
+
+  function offlineFormHtml() {
+    return `
+      <form id="offline-form" novalidate autocomplete="off">
+        <label class="offline-label" for="offline-name">${escapeHtml(t('account.offline'))}</label>
+        <div class="offline-form">
+          <input class="text-input" id="offline-name" type="text" maxlength="16" spellcheck="false"
+                 placeholder="${escapeHtml(t('account.offlinePlaceholder'))}">
+          <button class="btn btn-cyan" type="submit">${escapeHtml(t('account.offlineBtn'))}</button>
+        </div>
+        <div class="offline-error" id="offline-error">${state.loginError ? escapeHtml(t(state.loginError)) : ''}</div>
+        <p class="offline-note">${escapeHtml(t('account.offlineNote'))}</p>
+      </form>`;
+  }
+
+  function signedHtml(profile) {
+    const initial = (profile.name || '?').trim().charAt(0).toUpperCase() || '?';
+    const isMs = profile.type === 'microsoft';
+    return `
+      <div class="acc-signed">
+        <div class="avatar${isMs ? ' ms' : ''}">${escapeHtml(initial)}</div>
+        <div class="acc-who">
+          <div class="who-label">${escapeHtml(t('account.signedIn'))}</div>
+          <div class="who-name"><span>${escapeHtml(profile.name)}</span><span class="tag ${isMs ? 'ms' : 'offline'}">${escapeHtml(isMs ? t('account.msTag') : t('account.offlineTag'))}</span></div>
+        </div>
+      </div>
+      <div class="acc-signed-actions">
+        <button class="btn btn-ghost" id="logout-btn" type="button">${escapeHtml(t('account.logout'))}</button>
+      </div>`;
+  }
+
+  function showLoginError(section, key) {
+    state.loginError = key;
+    const box = $('#offline-error', section);
+    if (box) box.textContent = key ? t(key) : '';
+    const input = $('#offline-name', section);
+    if (input && key) input.focus();
+  }
+
+  function bindPlay(section) {
+    const select = $('#play-version', section);
+    if (select) {
+      select.addEventListener('change', async () => {
+        try {
+          const cfg = await window.lagon.selectVersion(select.value || null);
+          state.config = cfg;
+          state.selected = cfg.selectedVersion || null;
+        } catch (err) {
+          state.game.error = cleanError(err);
+        }
+        renderPage('play');
+      });
+    }
+    const goto = $('#goto-versions', section);
+    if (goto) goto.addEventListener('click', () => go('versions'));
+    const playBtn = $('#play-btn', section);
+    if (playBtn) {
+      playBtn.addEventListener('click', () => {
+        const g = state.game;
+        if (g.launching || g.running) { stopLaunch(); return; }
+        startLaunch();
+      });
+    }
+
+    const form = $('#offline-form', section);
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = $('#offline-name', section);
+        const name = (input.value || '').trim();
+        if (!name) return showLoginError(section, 'account.errEmpty');
+        if (name.length < 3) return showLoginError(section, 'account.errShort');
+        if (name.length > 16) return showLoginError(section, 'account.errLong');
+        if (!/^[A-Za-z0-9_.]+$/.test(name)) return showLoginError(section, 'account.errChars');
+        state.loginError = null;
+        state.config = await window.lagon.setConfig({ profile: { type: 'offline', name } });
+        renderPage('play');
+      });
+    }
+    const msBtn = $('#ms-login-btn', section);
+    if (msBtn) msBtn.addEventListener('click', startMicrosoftLogin);
+    const msSettings = $('#ms-goto-settings', section);
+    if (msSettings) msSettings.addEventListener('click', () => go('settings'));
+    const logout = $('#logout-btn', section);
+    if (logout) {
+      logout.addEventListener('click', async () => {
+        state.loginError = null;
+        state.msError = null;
+        state.ms = { open: false, phase: 'idle', data: null, error: null };
+        renderModal();
+        try { state.config = await window.lagon.logout(); } catch (err) { state.game.error = cleanError(err); }
+        renderPage('play');
+      });
+    }
+  }
+
+  async function startLaunch() {
+    const g = state.game;
+    if (g.launching || g.running) return;
+    g.launching = true;
+    g.stopping = false;
+    g.cancelled = false;
+    g.error = null;
+    g.lastExit = null;
+    g.lastLog = '';
+    if (state.page === 'play') renderPage('play');
+    try {
+      const res = await window.lagon.launchGame();
+      state.game.launching = false;
+      state.game.stopping = false;
+      if (res && res.cancelled) {
+        state.game.running = false;
+        state.game.cancelled = true;
+      } else {
+        state.game.running = !!(res && res.running);
+        state.game.pid = res && res.pid ? res.pid : null;
+        state.game.startedAt = res && res.startedAt ? res.startedAt : null;
+        if (res && res.early) {
+          state.game.lastExit = { code: res.code, signal: res.signal || null, stopped: false };
+          state.game.lastLog = (res.tail || []).slice(-1)[0] || '';
+          if (res.code !== 0) state.game.error = t('play.gameExited', { code: res.code == null ? '?' : res.code }) + ' ' + t('play.crashHint');
+        }
+      }
+    } catch (err) {
+      state.game.launching = false;
+      state.game.running = false;
+      state.game.stopping = false;
+      state.game.error = cleanError(err);
+    }
+    if (state.page === 'play') renderPage('play');
+  }
+
+  async function stopLaunch() {
+    const g = state.game;
+    if (g.stopping) return;
+    if (g.running) {
+      g.stopping = true;
+      if (state.page === 'play') renderPage('play');
+      try {
+        await window.lagon.stopGame();
+      } catch (err) {
+        g.stopping = false;
+        g.error = cleanError(err);
+        if (state.page === 'play') renderPage('play');
+      }
+      return;
+    }
+    if (g.launching) {
+      g.stopping = true;
+      if (state.page === 'play') renderPage('play');
+      try { await window.lagon.cancelLaunch(); } catch { /* ignore */ }
+      // Das Ergebnis kommt aus dem laufenden launchGame()-Promise (res.cancelled → Status „Start abgebrochen“).
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // Versionen
+  // ------------------------------------------------------------------------
+  function renderVersions(section) {
+    if (state.catalogError) {
+      section.innerHTML = `
+        <div class="page-head">
+          <h2>${escapeHtml(t('versions.title'))}</h2>
+          <p>${escapeHtml(t('versions.sub'))}</p>
+        </div>
+        <div class="card soon-card versions-state">
+          <div class="soon-ico">${ICONS.versions}</div>
+          <h3 class="soon-title">${escapeHtml(t('versions.loadError', { error: state.catalogError }))}</h3>
+          <button class="btn btn-cyan" id="versions-retry" type="button">${escapeHtml(t('versions.retry'))}</button>
+        </div>`;
+      const btn = $('#versions-retry', section);
+      if (btn) btn.addEventListener('click', retryLibrary);
+      return;
+    }
+    if (!state.catalog) {
+      section.innerHTML = `
+        <div class="page-head">
+          <h2>${escapeHtml(t('versions.title'))}</h2>
+          <p>${escapeHtml(t('versions.sub'))}</p>
+        </div>
+        <div class="card soon-card versions-state">
+          <div class="soon-ico"><span class="spinner big"></span></div>
+          <h3 class="soon-title">${escapeHtml(t('versions.loading'))}</h3>
+        </div>`;
+      if (!state.catalogLoading) loadLibrary();
+      return;
+    }
+    section.innerHTML = versionsHtml();
+    bindVersions(section);
+  }
+
+  function phaseText(task) {
+    const phase = (task && task.phase) || 'prepare';
+    const label = t('versions.phases.' + phase) || phase;
+    if (task && task.total > 1) {
+      if (task.bytesTotal) {
+        return `${label} · ${task.current || 0} / ${task.total} · ${Math.round((task.bytes || 0) / 1048576)} / ${Math.round(task.bytesTotal / 1048576)} MB`;
+      }
+      return `${label} · ${task.current || 0} / ${task.total}`;
+    }
+    return label;
+  }
+
+  function taskPercent(task) {
+    if (!task) return 0;
+    if (task.done) return 100;
+    if (task.total > 1) return Math.min(100, Math.round(((task.current || 0) / task.total) * 100));
+    if (task.phase === 'prepare') return 3;
+    return 6;
+  }
+
+  function versionCardHtml(v) {
+    const fabricSupported = !!v.fabricSupported;
+    const choice = state.variant[v.id] || (fabricSupported ? 'fabric' : 'vanilla');
+    const key = choice === 'fabric' ? `${v.id}-fabric` : v.id;
+    const installedInfo = state.installed[key];
+    const selected = state.selected === key;
+    const task = state.tasks[key];
+    const installing = !!(task && !task.done);
+    const err = state.errors[key];
+    const sub = v.latest ? `${v.channel} · ${t('versions.latest')}` : (v.channel !== v.id ? v.channel : t('versions.release'));
+    const pct = taskPercent(task);
+
+    return `
+      <article class="card version-card" data-version="${escapeHtml(v.id)}">
+        <div class="vc-top">
+          <div class="vc-mark${choice === 'fabric' ? ' fabric' : ''}">${ICONS.cube}</div>
+          <div class="vc-heading">
+            <div class="vc-name">${escapeHtml(v.id)}</div>
+            <div class="vc-sub">${escapeHtml(sub)}</div>
+          </div>
+          <div class="vc-chips">
+            ${installedInfo ? `<span class="chip ok">${escapeHtml(t('versions.installed'))}</span>` : ''}
+          </div>
+        </div>
+        ${fabricSupported ? `
+          <div class="seg vc-toggle" role="group" aria-label="${escapeHtml(t('play.version'))}">
+            <button class="seg-btn${choice === 'fabric' ? ' active' : ''}" type="button" data-variant="fabric" data-for="${escapeHtml(v.id)}"${installing ? ' disabled' : ''}>
+              <span class="code">F</span>${escapeHtml(t('versions.fabric'))}
+            </button>
+            <button class="seg-btn${choice === 'vanilla' ? ' active' : ''}" type="button" data-variant="vanilla" data-for="${escapeHtml(v.id)}"${installing ? ' disabled' : ''}>
+              <span class="code">V</span>${escapeHtml(t('versions.vanilla'))}
+            </button>
+          </div>
+          <p class="vc-desc">${escapeHtml(choice === 'fabric' ? t('versions.fabricHint') : t('versions.vanillaHint'))}</p>
+        ` : `
+          <div class="vc-vanilla-row"><span class="chip plain">${escapeHtml(t('versions.vanilla'))}</span></div>
+          <p class="vc-desc">${escapeHtml(t('versions.vanillaHint'))}</p>
+        `}
+        ${installing ? `
+          <div class="task-box" data-task-progress="${escapeHtml(key)}">
+            <div class="task-line"><span class="task-detail">${escapeHtml(phaseText(task))}</span><span class="task-pct">${pct}%</span></div>
+            <div class="task-bar"><div class="task-fill" style="width:${pct}%"></div></div>
+          </div>` : ''}
+        ${err ? `<div class="vc-error">${escapeHtml(t('versions.taskError', { error: err }))}</div>` : ''}
+        <div class="vc-actions">
+          ${installedInfo
+            ? (selected
+              ? `<button class="btn vc-selected" type="button" disabled>${ICONS.check}<span>${escapeHtml(t('versions.selected'))}</span></button>`
+              : `<button class="btn btn-cyan" type="button" data-select-key="${escapeHtml(key)}">${escapeHtml(t('versions.select'))}</button>`)
+            : `<button class="btn btn-cyan" type="button" data-install-key="${escapeHtml(key)}" data-install-mc="${escapeHtml(v.id)}" data-install-fabric="${choice === 'fabric' ? '1' : '0'}"${installing ? ' disabled' : ''}>${ICONS.download}<span>${escapeHtml(installing ? t('versions.installing') : t('versions.install'))}</span></button>`}
+        </div>
+      </article>`;
+  }
+
+  function versionsHtml() {
+    return `
+      <div class="versions-page">
+        <div class="page-head">
+          <h2>${escapeHtml(t('versions.title'))}</h2>
+          <p>${escapeHtml(t('versions.sub'))}</p>
+        </div>
+        <div class="versions-grid">
+          ${state.catalog.map(versionCardHtml).join('')}
+        </div>
+        <p class="versions-note">${escapeHtml(t('versions.note'))}</p>
+      </div>`;
+  }
+
+  function bindVersions(section) {
+    const wrap = $('.versions-page', section);
+    if (!wrap) return;
+    wrap.addEventListener('click', async (e) => {
+      const variantBtn = e.target.closest('[data-variant]');
+      if (variantBtn) {
+        state.variant[variantBtn.dataset.for] = variantBtn.dataset.variant;
+        renderPage('versions');
+        return;
+      }
+      const installBtn = e.target.closest('[data-install-key]');
+      if (installBtn) {
+        const key = installBtn.dataset.installKey;
+        startInstall(key, installBtn.dataset.installMc, installBtn.dataset.installFabric === '1');
+        return;
+      }
+      const selectBtn = e.target.closest('[data-select-key]');
+      if (selectBtn) {
+        try {
+          const cfg = await window.lagon.selectVersion(selectBtn.dataset.selectKey);
+          state.config = cfg;
+          state.selected = cfg.selectedVersion || null;
+        } catch (err) {
+          state.errors[selectBtn.dataset.selectKey] = cleanError(err);
+        }
+        if (state.page === 'versions') renderPage('versions');
+      }
+    });
+  }
+
+  async function startInstall(key, mcVersion, fabric) {
+    if (state.tasks[key] && !state.tasks[key].done) return;
+    state.errors[key] = null;
+    state.tasks[key] = { phase: 'prepare', current: 0, total: 1, bytes: 0, bytesTotal: 0, done: false };
+    if (state.page === 'versions') renderPage('versions');
+    try {
+      const res = await window.lagon.installVersion(mcVersion, fabric);
+      delete state.tasks[key];
+      if (res.config) {
+        state.config = res.config;
+        state.selected = res.config.selectedVersion || state.selected;
+      }
+      if (res.instance) {
+        state.installed[res.instance.id] = res.instance;
+        if (!state.selected) state.selected = res.instance.id;
+      } else {
+        await loadLibrary();
+      }
+    } catch (err) {
+      delete state.tasks[key];
+      state.errors[key] = cleanError(err);
+    }
+    if (state.page === 'versions') renderPage('versions');
+  }
+
+  function onTaskProgress(p) {
+    if (!p || !p.taskId) return;
+    state.tasks[p.taskId] = { ...(state.tasks[p.taskId] || {}), ...p };
+    const boxes = document.querySelectorAll(`[data-task-progress="${CSS.escape(p.taskId)}"]`);
+    const detail = phaseText(p);
+    const pct = taskPercent(p);
+    boxes.forEach((box) => {
+      const d = box.querySelector('.task-detail');
+      if (d) d.textContent = detail;
+      const pc = box.querySelector('.task-pct');
+      if (pc) pc.textContent = pct + '%';
+      const fill = box.querySelector('.task-fill');
+      if (fill) fill.style.width = pct + '%';
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Einstellungen
+  // ------------------------------------------------------------------------
+  function memoryInfo() {
+    const totalMb = (state.systemInfo && state.systemInfo.totalMemMb) || 8192;
+    let autoMb = (state.systemInfo && state.systemInfo.autoMemoryMb) || (Math.floor((totalMb * 0.5) / 512) * 512);
+    autoMb = Math.max(1024, Math.min(autoMb, totalMb));
+    const mem = (state.config && state.config.memory) || {};
+    const auto = mem.auto !== false;
+    const maxMb = Math.max(1024, Math.floor((totalMb - 1024) / 512) * 512);
+    const fallback = Math.max(1024, Math.min(autoMb, maxMb));
+    const current = auto ? autoMb : Math.max(1024, Math.min(Number(mem.mb) || fallback, maxMb));
+    return { totalMb, autoMb, auto, current, maxMb, fallback };
+  }
+
+  function settingsHtml() {
+    const seg = LANGS.map((l) => `
+      <button class="seg-btn${l === state.lang ? ' active' : ''}" type="button" data-set-lang="${l}">
+        <span class="code">${LANG_CODE[l]}</span>${escapeHtml(t('langName.' + l))}
+      </button>`).join('');
+
+    const mem = memoryInfo();
+    const cfg = state.config || {};
+    const paths = state.pathsInfo || {};
+    const activePath = paths.effectiveGameDir || '';
+    const defaultDir = paths.defaultGameDir || '%APPDATA%\\.lagon';
+
+    return `
+      <div class="settings-page">
+        <div class="page-head">
+          <h2>${escapeHtml(t('settings.title'))}</h2>
+          <p>${escapeHtml(t('settings.sub'))}</p>
+        </div>
+
+        <div class="card settings-card">
+          <div class="set-txt">
+            <div class="set-title">${escapeHtml(t('settings.language'))}</div>
+            <p class="set-sub">${escapeHtml(t('settings.languageSub'))}</p>
+          </div>
+          <div class="seg" role="group">${seg}</div>
+        </div>
+
+        <div class="card settings-card col">
+          <div class="set-row">
+            <div class="set-txt">
+              <div class="set-title">${escapeHtml(t('settings.memoryTitle'))}</div>
+              <p class="set-sub">${escapeHtml(t('settings.memorySub'))}</p>
+            </div>
+            <div class="seg" role="group">
+              <button class="seg-btn${mem.auto ? ' active' : ''}" type="button" data-mem-mode="auto">${escapeHtml(t('settings.auto'))}</button>
+              <button class="seg-btn${!mem.auto ? ' active' : ''}" type="button" data-mem-mode="manual">${escapeHtml(t('settings.manual'))}</button>
+            </div>
+          </div>
+          <div class="mem-panel">
+            <span class="chip plain">${escapeHtml(t('settings.memoryDetected', { total: gbNumber(mem.totalMb), auto: gbNumber(mem.autoMb) }))}</span>
+            ${mem.auto
+              ? `<div class="mem-readout"><span class="status-dot"></span><strong>${escapeHtml(t('settings.memoryHint', { gb: gbNumber(mem.autoMb) }))}</strong></div>`
+              : `<div class="mem-slider-row">
+                  <input type="range" id="mem-range" class="range" min="1024" max="${mem.maxMb}" step="512" value="${mem.current}" aria-label="${escapeHtml(t('settings.memoryTitle'))}">
+                  <div class="mem-value" id="mem-value">${escapeHtml(gbLabel(mem.current))}</div>
+                </div>
+                <div class="mem-readout"><span class="status-dot"></span><strong id="mem-hint">${escapeHtml(t('settings.memoryHint', { gb: gbNumber(mem.current) }))}</strong></div>`}
+          </div>
+        </div>
+
+        <div class="card settings-card col">
+          <div class="set-title">${escapeHtml(t('settings.gameDirTitle'))}</div>
+          <p class="set-sub">${escapeHtml(t('settings.gameDirSub'))}</p>
+          <div class="gamedir-row">
+            <input class="text-input" id="gamedir-input" type="text" spellcheck="false" autocomplete="off"
+                   value="${escapeHtml(cfg.gameDir || '')}" placeholder="${escapeHtml(defaultDir)}">
+            <button class="btn btn-cyan" id="gamedir-save" type="button">${escapeHtml(t('settings.apply'))}</button>
+          </div>
+          <div class="gamedir-actions">
+            <button class="btn btn-ghost btn-sm" id="gamedir-browse" type="button">${escapeHtml(t('settings.browse'))}</button>
+            <button class="btn btn-ghost btn-sm" id="gamedir-default" type="button">${escapeHtml(t('settings.defaultDir'))}</button>
+            <button class="btn btn-ghost btn-sm" id="gamedir-mc" type="button">${escapeHtml(t('settings.minecraftDir'))}</button>
+            <button class="btn btn-ghost btn-sm" id="gamedir-open" type="button">${escapeHtml(t('settings.openFolder'))}</button>
+          </div>
+          <p class="set-sub active-path">${escapeHtml(t('settings.activePath', { path: activePath }))}</p>
+        </div>
+
+        <div class="card settings-card col">
+          <div class="set-title">${escapeHtml(t('settings.clientIdTitle'))}</div>
+          <p class="set-sub">${escapeHtml(t('settings.clientIdSub'))}</p>
+          <div class="gamedir-row">
+            <input class="text-input" id="clientid-input" type="text" spellcheck="false" autocomplete="off"
+                   value="${escapeHtml(cfg.clientId || '')}" placeholder="${escapeHtml(t('settings.clientIdPlaceholder'))}">
+            <button class="btn btn-cyan" id="clientid-save" type="button">${escapeHtml(t('settings.clientIdSave'))}</button>
+          </div>
+          <details class="ms-help">
+            <summary>${escapeHtml(t('settings.msHelpTitle'))}</summary>
+            <ol>
+              <li>${escapeHtml(t('settings.msHelp1'))}</li>
+              <li>${escapeHtml(t('settings.msHelp2'))}</li>
+              <li>${escapeHtml(t('settings.msHelp3'))}</li>
+              <li>${escapeHtml(t('settings.msHelp4'))}</li>
+            </ol>
+            <div class="ms-help-foot">
+              <button class="link-btn" id="ms-help-portal" type="button">${escapeHtml(t('settings.msHelpLink'))}</button>
+            </div>
+          </details>
+          <p class="set-sub active-path">${escapeHtml(t('settings.clientIdNote'))}</p>
+        </div>
+
+        <div class="card settings-card col">
+          <div class="set-row">
+            <div class="set-txt">
+              <div class="set-title">${escapeHtml(t('settings.updateTitle'))}</div>
+              <p class="set-sub">${escapeHtml(t('settings.updateSub'))}</p>
+            </div>
+            <div class="settings-row-actions">
+              ${state.update.available ? `<button class="btn btn-cyan btn-sm" id="update-install" type="button">${escapeHtml(t('update.install'))}</button>` : ''}
+              <button class="btn btn-ghost btn-sm" id="update-check" type="button">${escapeHtml(t('update.check'))}</button>
+            </div>
+          </div>
+          <p class="set-sub active-path update-status" id="update-status"></p>
+        </div>
+      </div>`;
+  }
+
+  function bindSettings(section) {
+    const page = $('.settings-page', section);
+    if (!page) return;
+
+    $$('[data-set-lang]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const next = btn.dataset.setLang;
+        if (next === state.lang) return;
+        state.lang = next;
+        state.config = await window.lagon.setConfig({ language: next });
+        refreshAll();
+      });
+    });
+
+    $$('[data-mem-mode]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const mode = btn.dataset.memMode;
+        const mem = memoryInfo();
+        if (mode === 'auto') {
+          if (mem.auto) return;
+          state.config = await window.lagon.setConfig({ memory: { auto: true, mb: mem.current } });
+        } else {
+          if (!mem.auto) return;
+          state.config = await window.lagon.setConfig({ memory: { auto: false, mb: mem.autoMb } });
+        }
+        if (state.page === 'settings') renderPage('settings');
+      });
+    });
+
+    const range = $('#mem-range', page);
+    if (range) {
+      let timer = null;
+      let lastSaved = Number(range.value);
+      const saveMemory = async () => {
+        const mb = Number(range.value);
+        if (mb === lastSaved) return;
+        lastSaved = mb;
+        state.config = await window.lagon.setConfig({ memory: { auto: false, mb } });
+      };
+      range.addEventListener('input', () => {
+        const mb = Number(range.value);
+        const val = $('#mem-value', page);
+        if (val) val.textContent = gbLabel(mb);
+        const hint = $('#mem-hint', page);
+        if (hint) hint.textContent = t('settings.memoryHint', { gb: gbNumber(mb) });
+        clearTimeout(timer);
+        timer = setTimeout(saveMemory, 350);
+      });
+      range.addEventListener('change', () => {
+        clearTimeout(timer);
+        saveMemory();
+      });
+    }
+
+    const applyDir = async (value) => {
+      try {
+        const cfg = await window.lagon.setConfig({ gameDir: value && String(value).trim() ? String(value).trim() : null });
+        state.config = cfg;
+        state.catalog = null;
+        state.catalogError = null;
+        state.installed = cfg.installed || {};
+        state.selected = cfg.selectedVersion || null;
+        state.pathsInfo = await window.lagon.getPathsInfo();
+        await loadLibrary();
+      } catch (err) {
+        state.catalogError = cleanError(err);
+      }
+      if (state.page === 'settings') renderPage('settings');
+    };
+
+    const dirInput = $('#gamedir-input', page);
+    const dirSave = $('#gamedir-save', page);
+    if (dirSave && dirInput) dirSave.addEventListener('click', () => applyDir(dirInput.value));
+    if (dirInput) dirInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyDir(dirInput.value); } });
+    const browse = $('#gamedir-browse', page);
+    if (browse) browse.addEventListener('click', async () => { const picked = await window.lagon.pickFolder(); if (picked) applyDir(picked); });
+    const def = $('#gamedir-default', page);
+    if (def) def.addEventListener('click', () => applyDir(null));
+    const mc = $('#gamedir-mc', page);
+    if (mc) mc.addEventListener('click', () => applyDir('.minecraft'));
+    const open = $('#gamedir-open', page);
+    if (open) open.addEventListener('click', () => window.lagon.openFolder('game'));
+
+    const cidInput = $('#clientid-input', page);
+    const saveCid = async () => {
+      if (!cidInput) return;
+      const val = cidInput.value.trim();
+      try {
+        state.config = await window.lagon.setConfig({ clientId: val || null });
+        state.msError = null;
+      } catch (err) {
+        state.msError = cleanError(err);
+      }
+      if (state.page === 'settings') renderPage('settings');
+    };
+    const cidSave = $('#clientid-save', page);
+    if (cidSave) cidSave.addEventListener('click', saveCid);
+    if (cidInput) cidInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveCid(); } });
+
+    const updCard = $('#update-status', page);
+    if (updCard) {
+      const u = state.update;
+      const setText = (text, cls) => {
+        updCard.textContent = text;
+        updCard.className = 'set-sub active-path update-status' + (cls ? ' ' + cls : '');
+      };
+      if (u.checked && u.available) setText(t('update.available', { version: String(u.version || '').replace(/^v/i, '') }), 'ok');
+      else if (u.checked && !u.error) setText(t('update.upToDate', { version: (state.appInfo && state.appInfo.version) || '0.1.0' }), '');
+      else if (u.error) setText(t('update.error', { error: u.error }), 'error');
+      else setText('', '');
+    }
+    const updCheck = $('#update-check', page);
+    if (updCheck) {
+      updCheck.addEventListener('click', async () => {
+        updCheck.disabled = true;
+        updCheck.textContent = t('update.checking');
+        try {
+          const status = await window.lagon.checkForUpdates(true);
+          applyUpdateStatus(status);
+        } catch (err) {
+          state.update.error = cleanError(err);
+        }
+        if (state.page === 'settings') renderPage('settings');
+      });
+    }
+    const updInstall = $('#update-install', page);
+    if (updInstall) {
+      updInstall.addEventListener('click', () => {
+        state.update.dismissed = false;
+        state.update.modal = true;
+        renderModal();
+      });
+    }
+
+    const helpPortal = $('#ms-help-portal', page);
+    if (helpPortal) helpPortal.addEventListener('click', () => {
+      window.lagon.openExternal('https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade').catch(() => {});
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Microsoft-Anmeldung (Device-Code-Modal)
+  // ------------------------------------------------------------------------
+  async function startMicrosoftLogin() {
+    if (state.ms.phase === 'starting') return;
+    if (!state.config.clientId) {
+      state.msError = t('account.msNeedClientId');
+      if (state.page === 'play') renderPage('play');
+      return;
+    }
+    state.msError = null;
+    state.ms = { open: false, phase: 'starting', data: null, error: null };
+    if (state.page === 'play') renderPage('play');
+    try {
+      const data = await window.lagon.msStart();
+      state.ms = { open: true, phase: 'waiting', data, error: null };
+      renderModal();
+      if (data && data.verificationUri) window.lagon.openExternal(data.verificationUri).catch(() => {});
+    } catch (err) {
+      state.ms = { open: true, phase: 'error', data: null, error: cleanError(err) };
+      renderModal();
+    }
+    if (state.page === 'play') renderPage('play');
+  }
+
+  async function cancelMsLogin() {
+    const wasOpen = state.ms.open;
+    state.ms = { open: false, phase: 'idle', data: null, error: null };
+    renderModal();
+    if (wasOpen) {
+      try { await window.lagon.msCancel(); } catch { /* ignore */ }
+    }
+    if (state.page === 'play') renderPage('play');
+  }
+
+  function renderModal() {
+    const root = $('#modal-root');
+    if (!root) return;
+    if (state.update.modal) {
+      root.innerHTML = updateModalHtml();
+      bindUpdateModal(root);
+      return;
+    }
+    if (!state.ms.open) {
+      root.innerHTML = '';
+      return;
+    }
+    const { phase, data, error } = state.ms;
+    const waiting = phase === 'waiting' && data;
+    root.innerHTML = `
+      <div class="modal-backdrop" id="ms-backdrop">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ms-title">
+          <div class="modal-ico">${MS_LOGO}</div>
+          <h3 class="modal-title" id="ms-title">${escapeHtml(t('msModal.title'))}</h3>
+          ${waiting ? `
+            <p class="modal-sub">${escapeHtml(t('msModal.step1'))}</p>
+            <div class="ms-code-box"><code id="ms-code">${escapeHtml(data.userCode)}</code></div>
+            <div class="modal-actions-row">
+              <button class="btn btn-ghost btn-sm" id="ms-copy" type="button">${escapeHtml(t('msModal.copy'))}</button>
+              <button class="btn btn-ghost btn-sm" id="ms-open" type="button">${escapeHtml(t('msModal.open'))}</button>
+            </div>
+            <div class="ms-wait"><span class="spinner"></span><span>${escapeHtml(t('msModal.waiting'))}</span></div>
+            <button class="btn btn-ghost modal-cancel" id="ms-cancel" type="button">${escapeHtml(t('msModal.cancel'))}</button>
+          ` : `
+            ${error ? `<div class="ms-error modal-error">${escapeHtml(error)}</div>` : ''}
+            <div class="modal-actions-row modal-actions-end">
+              ${state.config && state.config.clientId ? `<button class="btn btn-cyan" id="ms-retry" type="button">${escapeHtml(t('msModal.retry'))}</button>` : ''}
+              <button class="btn btn-ghost" id="ms-cancel" type="button">${escapeHtml(t('msModal.close'))}</button>
+            </div>
+          `}
+        </div>
+      </div>`;
+    const backdrop = $('#ms-backdrop', root);
+    if (backdrop) backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) cancelMsLogin(); });
+    const cancel = $('#ms-cancel', root);
+    if (cancel) cancel.addEventListener('click', cancelMsLogin);
+    const copy = $('#ms-copy', root);
+    if (copy && waiting) {
+      copy.addEventListener('click', async () => {
+        try { await window.lagon.copyText(data.userCode); } catch { /* ignore */ }
+        copy.textContent = t('msModal.copied');
+        setTimeout(() => { if (copy.isConnected) copy.textContent = t('msModal.copy'); }, 1600);
+      });
+    }
+    const open = $('#ms-open', root);
+    if (open && waiting) open.addEventListener('click', () => window.lagon.openExternal(data.verificationUri).catch(() => {}));
+    const retry = $('#ms-retry', root);
+    if (retry) {
+      retry.addEventListener('click', () => {
+        state.ms = { open: false, phase: 'idle', data: null, error: null };
+        renderModal();
+        startMicrosoftLogin();
+      });
+    }
+  }
+
+  function onMsDone(result) {
+    if (result && result.ok) {
+      state.config = result.config;
+      state.ms = { open: false, phase: 'idle', data: null, error: null };
+      state.loginError = null;
+      state.msError = null;
+      renderModal();
+      if (state.page === 'play' || state.page === 'settings' || state.page === 'skin') renderPage(state.page);
+    } else {
+      state.ms = { open: true, phase: 'error', data: null, error: (result && result.error) || t('errors.unknown') };
+      renderModal();
+      if (state.page === 'play') renderPage('play');
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // Mods (Modrinth + eigene JARs)
+  // ------------------------------------------------------------------------
+  function modsSelectedKey() {
+    const keys = Object.keys(state.installed || {});
+    const fabricKeys = keys.filter((k) => state.installed[k] && state.installed[k].fabric);
+    if (state.mods.key && state.installed[state.mods.key]) return state.mods.key;
+    if (state.mods.key && !state.installed[state.mods.key]) state.mods.key = null;
+    if (state.mods.key === null) {
+      // bevorzugt die aktuell gewählte Version, sonst erste Fabric-Instanz
+      if (state.selected && state.installed[state.selected]) {
+        state.mods.key = state.selected;
+      } else if (fabricKeys.length) {
+        state.mods.key = fabricKeys[fabricKeys.length - 1];
+      }
+    }
+    return state.mods.key;
+  }
+
+  function modsSelectedInfo() {
+    const key = modsSelectedKey();
+    return key && state.installed ? state.installed[key] : null;
+  }
+
+  async function loadMods() {
+    if (state.libraryPromise) await state.libraryPromise.catch(() => {});
+    else if (!state.catalog) await loadLibrary().catch(() => {});
+    const key = modsSelectedKey();
+    state.mods.key = key || null;
+    if (!key) {
+      state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
+      if (state.page === 'mods') renderMods($('.page[data-page="mods"]'));
+      return;
+    }
+    state.mods.listLoading = true;
+    try {
+      const res = await window.lagon.listMods(key);
+      if (state.mods.key === key) state.mods.list = { ...state.mods.list, ...res };
+    } catch (err) {
+      state.mods.msg = { text: cleanError(err), cls: 'error' };
+    }
+    state.mods.listLoading = false;
+    if (state.page === 'mods') renderMods($('.page[data-page="mods"]'));
+  }
+
+  function formatCount(n) {
+    const v = Number(n) || 0;
+    try {
+      return new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(v);
+    } catch {
+      return String(v);
+    }
+  }
+
+  function modsHtml() {
+    const keys = Object.keys(state.installed || {});
+    const key = state.mods.key;
+    const info = key ? state.installed[key] : null;
+    const isFabric = !!(info && info.fabric);
+    const m = state.mods;
+    const installedNames = new Set([...(m.list.installed || []).map((x) => x.file), ...(m.list.disabled || []).map((x) => x.file.replace(/\.disabled$/, ''))]);
+    const installedIds = new Set([...(m.list.installed || []).map((x) => x.id).filter(Boolean), ...(m.list.disabled || []).map((x) => x.id).filter(Boolean)]);
+
+    let instanceBar;
+    if (!keys.length) {
+      instanceBar = `
+        <div class="card mods-empty">
+          <div class="soon-ico">${ICONS.mods}</div>
+          <h3 class="soon-title">${escapeHtml(t('mods.needInstance'))}</h3>
+          <button class="btn btn-cyan" id="mods-goto-versions" type="button">${escapeHtml(t('mods.goVersions'))}</button>
+        </div>`;
+    } else if (!isFabric) {
+      instanceBar = `
+        <div class="card mods-empty">
+          <div class="soon-ico">${ICONS.mods}</div>
+          <h3 class="soon-title">${escapeHtml(t('mods.noFabric'))}</h3>
+          <div class="mods-empty-row">
+            <select id="mods-version" class="mods-select">${keys.map((k) => {
+              const i = state.installed[k];
+              return `<option value="${escapeHtml(k)}"${k === key ? ' selected' : ''}>${escapeHtml(i.mcVersion + (i.fabric ? ' · Fabric' : ' · Vanilla'))}</option>`;
+            }).join('')}</select>
+            <button class="btn btn-cyan" id="mods-goto-versions" type="button">${escapeHtml(t('mods.goVersions'))}</button>
+          </div>
+        </div>`;
+    } else {
+      const tab = m.tab;
+      const installedRows = [...(m.list.installed || []), ...(m.list.disabled || [])];
+      const total = installedRows.length;
+      const tabInstalled = tab === 'installed';
+      let body;
+      if (tabInstalled) {
+        body = `
+          <div class="mods-toolbar">
+            <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('mods.listTitle'))}</span><span class="chip plain">${escapeHtml(t('mods.listSub', { key }))}</span></div>
+            <div class="mods-toolbar-actions">
+              <button class="btn btn-ghost btn-sm" id="mods-open-folder" type="button">${ICONS.folder}<span>${escapeHtml(t('mods.openFolder'))}</span></button>
+              <button class="btn btn-cyan btn-sm" id="mods-add-jar" type="button"${m.localBusy ? ' disabled' : ''}>${ICONS.upload}<span>${escapeHtml(t('mods.localBtn'))}</span></button>
+            </div>
+          </div>
+          ${m.msg ? `<div class="mods-msg${m.msg.cls ? ' ' + m.msg.cls : ''}">${escapeHtml(m.msg.text)}</div>` : ''}
+          ${total === 0
+            ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.mods}</span><div><div class="soon-title">${escapeHtml(t('mods.emptyTitle'))}</div><p class="soon-sub">${escapeHtml(t('mods.emptySub'))}</p></div></div>`
+            : `<div class="mods-list">${(m.list.installed || []).map((mod) => modRowHtml(mod, false)).join('')}${(m.list.disabled || []).map((mod) => modRowHtml(mod, true)).join('')}</div>`}`;
+      } else {
+        const res = m.results || [];
+        body = `
+          <div class="mods-searchrow">
+            <div class="mods-searchbox">
+              <span class="mods-search-ico">${ICONS.search}</span>
+              <input class="text-input" id="mods-query" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('mods.searchPlaceholder'))}" value="${escapeHtml(m.query)}">
+            </div>
+            <button class="btn btn-cyan" id="mods-search-btn" type="button"${m.searching ? ' disabled' : ''}>${escapeHtml(m.searching ? t('mods.searching') : t('mods.search'))}</button>
+          </div>
+          <p class="mods-note">${escapeHtml(t('mods.resultsNote', { version: info.mcVersion }))}</p>
+          ${m.searchError ? `<div class="mods-msg error">${escapeHtml(t('mods.searchError', { error: m.searchError }))}</div>` : ''}
+          ${m.searching && !res.length
+            ? `<div class="mods-loading"><span class="spinner big"></span><span>${escapeHtml(t('mods.searching'))}</span></div>`
+            : (m.searched && !res.length && !m.searchError
+              ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.search}</span><div><div class="soon-title">${escapeHtml(t('mods.noResults'))}</div></div></div>`
+              : (res.length
+                ? `<div class="mods-results">${res.map((r) => modResultHtml(r, info.mcVersion, installedNames, installedIds)).join('')}</div>`
+                : ''))}
+          <div class="mods-local-hint"><span>${escapeHtml(t('mods.localSub'))}</span></div>`;
+      }
+      instanceBar = `
+        <div class="mods-bar">
+          <div class="mods-bar-left">
+            <span class="mods-bar-label">${escapeHtml(t('mods.instance'))}</span>
+            <select id="mods-version" class="mods-select">${keys.map((k) => {
+              const i = state.installed[k];
+              return `<option value="${escapeHtml(k)}"${k === key ? ' selected' : ''}>${escapeHtml(i.mcVersion + (i.fabric ? ' · Fabric' : ' · Vanilla'))}</option>`;
+            }).join('')}</select>
+            <span class="chip gold">${escapeHtml(t(total === 1 ? 'mods.namedOne' : 'mods.named', { n: total }))}</span>
+          </div>
+          <div class="seg mods-tabs" role="tablist">
+            <button class="seg-btn${tab === 'installed' ? ' active' : ''}" type="button" data-mods-tab="installed">${escapeHtml(t('mods.tabs.installed'))}${total ? ` <span class="seg-count">${total}</span>` : ''}</button>
+            <button class="seg-btn${tab === 'browse' ? ' active' : ''}" type="button" data-mods-tab="browse">${escapeHtml(t('mods.tabs.browse'))}</button>
+          </div>
+        </div>
+        <div class="card mods-panel">${body}</div>`;
+    }
+    return `
+      <div class="page-head">
+        <h2>${escapeHtml(t('mods.title'))}</h2>
+        <p>${escapeHtml(t('mods.sub'))}</p>
+      </div>
+      ${instanceBar}`;
+  }
+
+  function modRowHtml(mod, disabled) {
+    const key = state.mods.key;
+    const title = mod.name || mod.file;
+    const sub = [mod.version ? t('mods.version', { v: mod.version }) : null, mod.file].filter(Boolean).join(' · ');
+    return `
+      <div class="mod-row${disabled ? ' disabled' : ''}" data-mod-file="${escapeHtml(mod.file)}">
+        <div class="mod-ico${disabled ? ' off' : ''}">${ICONS.cube}</div>
+        <div class="mod-txt">
+          <div class="mod-name"><span>${escapeHtml(title)}</span>${disabled ? `<span class="chip plain">${escapeHtml(t('mods.disabledTag'))}</span>` : ''}</div>
+          <div class="mod-sub">${escapeHtml(sub)}</div>
+        </div>
+        <div class="mod-actions">
+          <button class="btn btn-ghost btn-sm" type="button" data-mod-toggle="${escapeHtml(mod.file)}" data-mod-key="${escapeHtml(key)}">${escapeHtml(t(disabled ? 'mods.toggleOn' : 'mods.toggleOff'))}</button>
+          <button class="btn btn-ghost btn-sm mod-remove" type="button" data-mod-remove="${escapeHtml(mod.file)}" data-mod-key="${escapeHtml(key)}" data-mod-name="${escapeHtml(title)}">${escapeHtml(t('mods.remove'))}</button>
+        </div>
+      </div>`;
+  }
+
+  function modResultHtml(r, mcVersion, installedNames, installedIds) {
+    const busyKey = r.projectId;
+    const installing = !!state.mods.installing[busyKey];
+    const installed = installedIds.has(r.projectId) || installedIds.has(r.slug);
+    const icon = r.iconUrl
+      ? `<span class="mod-ico mod-ico-img"><img src="${escapeHtml(r.iconUrl)}" alt=""></span>`
+      : `<span class="mod-ico">${ICONS.cube}</span>`;
+    return `
+      <article class="mod-result" data-project="${escapeHtml(r.projectId)}" data-slug="${escapeHtml(r.slug || '')}">
+        ${icon}
+        <div class="mod-txt">
+          <div class="mod-name"><span>${escapeHtml(r.title)}</span>${installed ? `<span class="chip ok">${escapeHtml(t('mods.installedTag'))}</span>` : ''}</div>
+          <p class="mod-desc">${escapeHtml(r.description)}</p>
+          <div class="mod-meta">
+            <span class="chip plain">${escapeHtml(t('mods.downloads', { n: formatCount(r.downloads) }))}</span>
+            ${r.categories.slice(0, 3).map((c) => `<span class="chip plain">${escapeHtml(c)}</span>`).join('')}
+          </div>
+        </div>
+        <div class="mod-actions">
+          <button class="btn btn-cyan btn-sm" type="button" data-install-project="${escapeHtml(r.projectId)}" data-install-slug="${escapeHtml(r.slug || '')}" data-install-title="${escapeHtml(r.title)}"${installing ? ' disabled' : ''}>${installing ? `<span class="spinner"></span>${escapeHtml(t('mods.installing'))}` : (installed ? ICONS.check : ICONS.download) + `<span>${escapeHtml(t(installed ? 'mods.installedBtn' : 'mods.install'))}</span>`}</button>
+        </div>
+      </article>`;
+  }
+
+  function renderMods(section) {
+    if (!section) return;
+    section.innerHTML = `<div class="mods-page">${modsHtml()}</div>`;
+    bindMods(section);
+  }
+
+  function bindMods(section) {
+    const page = $('.mods-page', section);
+    if (!page) return;
+
+    const gotoVersions = $('#mods-goto-versions', page);
+    if (gotoVersions) gotoVersions.addEventListener('click', () => go('versions'));
+
+    const versionSelect = $('#mods-version', page);
+    if (versionSelect) {
+      versionSelect.addEventListener('change', async () => {
+        state.mods.key = versionSelect.value || null;
+        state.mods.msg = null;
+        state.mods.results = [];
+        state.mods.searched = false;
+        await loadMods();
+      });
+    }
+
+    $$('[data-mods-tab]', page).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mods.tab = btn.dataset.modsTab;
+        renderMods(section);
+        if (state.mods.tab === 'browse') {
+          const q = $('#mods-query', section);
+          if (q) q.focus();
+        }
+      });
+    });
+
+    const openFolder = $('#mods-open-folder', page);
+    if (openFolder) openFolder.addEventListener('click', () => window.lagon.openModsFolder(state.mods.key).catch(() => {}));
+
+    const addJar = $('#mods-add-jar', page);
+    if (addJar) {
+      addJar.addEventListener('click', async () => {
+        if (state.mods.localBusy) return;
+        state.mods.localBusy = true;
+        state.mods.msg = null;
+        try {
+          const res = await window.lagon.pickLocalMods();
+          state.mods.localBusy = false;
+          if (res && res.installed && res.installed.length) {
+            const errs = res.errors && res.errors.length ? ' ' + t('mods.localErrors', { errors: res.errors.join('; ') }) : '';
+            state.mods.msg = { text: t('mods.localDone', { n: res.installed.length }) + errs, cls: res.errors && res.errors.length ? 'error' : '' };
+            await loadMods();
+            return;
+          }
+          if (res && res.errors && res.errors.length) {
+            state.mods.msg = { text: t('mods.localErrors', { errors: res.errors.join('; ') }), cls: 'error' };
+          }
+          renderMods(section);
+        } catch (err) {
+          state.mods.localBusy = false;
+          state.mods.msg = { text: t('mods.localErrors', { errors: cleanError(err) }), cls: 'error' };
+          renderMods(section);
+        }
+      });
+    }
+
+    $$('[data-mod-toggle]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await window.lagon.toggleMod({ key: btn.dataset.modKey, file: btn.dataset.modToggle });
+          state.mods.msg = null;
+        } catch (err) {
+          state.mods.msg = { text: cleanError(err), cls: 'error' };
+        }
+        await loadMods();
+      });
+    });
+
+    $$('[data-mod-remove]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.modName || btn.dataset.modRemove;
+        if (!window.confirm(t('mods.removeConfirm', { name }))) return;
+        try {
+          await window.lagon.removeMod({ key: btn.dataset.modKey, file: btn.dataset.modRemove });
+          state.mods.msg = null;
+        } catch (err) {
+          state.mods.msg = { text: cleanError(err), cls: 'error' };
+        }
+        await loadMods();
+      });
+    });
+
+    const queryInput = $('#mods-query', page);
+    const searchBtn = $('#mods-search-btn', page);
+    const doSearch = async () => {
+      if (state.mods.searching) return;
+      const q = (queryInput && queryInput.value ? queryInput.value : '').trim();
+      state.mods.query = q;
+      state.mods.searching = true;
+      state.mods.searchError = null;
+      state.mods.searched = true;
+      renderMods(section);
+      const input2 = $('#mods-query', section);
+      if (input2) { input2.focus(); input2.setSelectionRange(input2.value.length, input2.value.length); }
+      try {
+        const info = modsSelectedInfo();
+        state.mods.results = await window.lagon.searchModrinth(q, (info && info.mcVersion) || null);
+      } catch (err) {
+        state.mods.results = [];
+        state.mods.searchError = cleanError(err);
+      }
+      state.mods.searching = false;
+      if (state.page === 'mods') renderMods(section);
+    };
+    if (searchBtn) searchBtn.addEventListener('click', doSearch);
+    if (queryInput) {
+      queryInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+      });
+    }
+
+    $$('[data-install-project]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const projectId = btn.dataset.installProject;
+        if (state.mods.installing[projectId]) return;
+        state.mods.installing[projectId] = true;
+        state.mods.installingNames[projectId] = btn.dataset.installTitle || projectId;
+        state.mods.msg = null;
+        state.mods.searchError = null;
+        renderMods(section);
+        try {
+          const info = modsSelectedInfo();
+          const res = await window.lagon.installModrinth({ key: state.mods.key, projectId, mcVersion: info && info.mcVersion });
+          delete state.mods.installing[projectId];
+          state.mods.msg = { text: `${res.file} – ${t('mods.installedBtn')}`, cls: '' };
+          await loadMods();
+        } catch (err) {
+          delete state.mods.installing[projectId];
+          state.mods.searchError = t('mods.installError', { error: cleanError(err) });
+          renderMods(section);
+        }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Modpacks (Modrinth)
+  // ------------------------------------------------------------------------
+  const GLFW_KEY_NAMES = {
+    32: 'Leertaste', 37: 'Links', 38: 'Oben', 39: 'Rechts', 40: 'Unten', 45: 'Einfg', 46: 'Entf',
+    259: 'Backspace', 258: 'Tab', 257: 'Enter', 256: 'Esc', 264: 'Bild ↑', 265: 'Bild ↓', 266: 'Pos1', 267: 'Ende'
+  };
+  function keyName(code) {
+    const c = Number(code);
+    if (!Number.isFinite(c)) return '–';
+    if (GLFW_KEY_NAMES[c]) return state.lang === 'de' ? GLFW_KEY_NAMES[c] : ({
+      32: 'Space', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 45: 'Insert', 46: 'Delete',
+      259: 'Backspace', 258: 'Tab', 257: 'Enter', 256: 'Esc', 264: 'Page ↑', 265: 'Page ↓', 266: 'Home', 267: 'End'
+    }[c] || GLFW_KEY_NAMES[c]);
+    if (c >= 290 && c <= 314) return 'F' + (c - 289);
+    if (c >= 65 && c <= 90) return String.fromCharCode(c);
+    if (c >= 48 && c <= 57) return String.fromCharCode(c);
+    if (c >= 320 && c <= 336) return 'Ziffer ' + (c - 319);
+    return 'Taste #' + c;
+  }
+
+  // ---- Modpacks ----
+  function packsHtml() {
+    const mp = state.modpacks;
+    const fabricInstalled = Object.keys(state.installed || {}).some((k) => state.installed[k] && state.installed[k].fabric);
+    let body;
+    if (mp.tab === 'installed') {
+      const packs = mp.packs || [];
+      body = `
+        <div class="mods-toolbar">
+          <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('modpacks.installedTitle'))}</span><span class="chip plain">${escapeHtml(t('modpacks.installedSub'))}</span></div>
+        </div>
+        ${mp.msg ? `<div class="mods-msg${mp.msg.cls ? ' ' + mp.msg.cls : ''}">${escapeHtml(mp.msg.text)}</div>` : ''}
+        ${packs.length
+          ? `<div class="mods-list">${packs.map((p) => `
+              <div class="mod-row pack-row">
+                <div class="mod-ico${p.iconUrl ? ' mod-ico-img' : ''}">${p.iconUrl ? `<img src="${escapeHtml(p.iconUrl)}" alt="">` : ICONS.package}</div>
+                <div class="mod-txt">
+                  <div class="mod-name"><span>${escapeHtml(p.name || p.id)}</span><span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span></div>
+                  <div class="mod-sub">${escapeHtml([p.mcVersion + (p.fabric ? ' · Fabric' : ''), t('modpacks.mods', { n: (p.mods || []).length }), p.id].join(' · '))}</div>
+                </div>
+                <div class="mod-actions">
+                  <button class="btn btn-ghost btn-sm" type="button" data-pack-play="${escapeHtml(p.id)}">${escapeHtml(t('modpacks.openVersions'))}</button>
+                  <button class="btn btn-ghost btn-sm mod-remove" type="button" data-pack-remove="${escapeHtml(p.id)}" data-pack-name="${escapeHtml(p.name || p.id)}">${escapeHtml(t('modpacks.remove'))}</button>
+                </div>
+              </div>`).join('')}</div>`
+          : `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.emptyTitle'))}</div><p class="soon-sub">${escapeHtml(t('modpacks.emptySub'))}</p></div></div>`}`;
+    } else {
+      const res = mp.results || [];
+      body = `
+        <div class="mods-searchrow">
+          <div class="mods-searchbox">
+            <span class="mods-search-ico">${ICONS.search}</span>
+            <input class="text-input" id="packs-query" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('modpacks.searchPlaceholder'))}" value="${escapeHtml(mp.query)}">
+          </div>
+          <button class="btn btn-cyan" id="packs-search-btn" type="button"${mp.searching ? ' disabled' : ''}>${escapeHtml(mp.searching ? t('modpacks.searching') : t('modpacks.search'))}</button>
+        </div>
+        <p class="mods-note">${escapeHtml(t('modpacks.resultsNote'))}</p>
+        ${mp.searchError ? `<div class="mods-msg error">${escapeHtml(t('modpacks.searchError', { error: mp.searchError }))}</div>` : ''}
+        ${mp.searching && !res.length
+          ? `<div class="mods-loading"><span class="spinner big"></span><span>${escapeHtml(t('modpacks.searching'))}</span></div>`
+          : (mp.searched && !res.length && !mp.searchError
+            ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.search}</span><div><div class="soon-title">${escapeHtml(t('modpacks.noResults'))}</div></div></div>`
+            : (res.length ? `<div class="mods-results">${res.map(packResultHtml).join('')}</div>` : `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.emptySearch'))}</div></div></div>`))}`;
+    }
+    return `
+      <div class="page-head">
+        <h2>${escapeHtml(t('modpacks.title'))}</h2>
+        <p>${escapeHtml(t('modpacks.sub'))}</p>
+      </div>
+      ${fabricInstalled ? '' : `<div class="card mods-empty" style="margin-bottom:16px;padding:22px 24px;flex-direction:row;text-align:left;gap:16px;align-items:center"><div class="soon-ico" style="margin:0;width:54px;height:54px;border-radius:16px">${ICONS.package}</div><div class="set-txt"><p class="set-sub">${escapeHtml(t('modpacks.noFabric'))}</p></div><button class="btn btn-cyan" id="packs-goto-versions" type="button">${escapeHtml(t('modpacks.goVersions'))}</button></div>`}
+      <div class="mods-bar">
+        <div class="mods-bar-left"><span class="chip gold">${escapeHtml(t('modpacks.packsFound', { n: (mp.packs || []).length }))}</span></div>
+        <div class="seg mods-tabs" role="tablist">
+          <button class="seg-btn${mp.tab === 'installed' ? ' active' : ''}" type="button" data-packs-tab="installed">${escapeHtml(t('mods.tabs.installed'))}</button>
+          <button class="seg-btn${mp.tab === 'browse' ? ' active' : ''}" type="button" data-packs-tab="browse">${escapeHtml(t('mods.tabs.browse'))}</button>
+        </div>
+      </div>
+      <div class="card mods-panel">${body}</div>`;
+  }
+
+  function packResultHtml(r) {
+    const mp = state.modpacks;
+    const task = mp.installTasks[r.projectId];
+    const installing = !!task && !task.done;
+    const done = mp.installedIds && mp.installedIds[r.slug];
+    const pct = task && task.total > 1 ? Math.min(100, Math.round(((task.current || 0) / task.total) * 100)) : (task && task.phase === 'phaseDone' ? 100 : 0);
+    return `
+      <article class="mod-result pack-result" data-pack-project="${escapeHtml(r.projectId)}">
+        <div class="mod-ico${r.iconUrl ? ' mod-ico-img' : ''}">${r.iconUrl ? `<img src="${escapeHtml(r.iconUrl)}" alt="">` : ICONS.package}</div>
+        <div class="mod-txt">
+          <div class="mod-name"><span>${escapeHtml(r.title)}</span>${done ? `<span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span>` : ''}</div>
+          <p class="mod-desc">${escapeHtml(r.description)}</p>
+          <div class="mod-meta">
+            <span class="chip plain">${escapeHtml(t('modpacks.downloads', { n: formatCount(r.downloads) }))}</span>
+            ${r.categories.slice(0, 3).map((c) => `<span class="chip plain">${escapeHtml(c)}</span>`).join('')}
+          </div>
+          ${installing ? `<div class="task-box pack-task"><div class="task-line"><span class="task-detail">${escapeHtml(t('modpacks.' + task.phase) || task.phase)}${task.total > 1 ? ' · ' + (task.current || 0) + ' / ' + task.total : ''}</span><span class="task-pct">${pct}%</span></div><div class="task-bar"><div class="task-fill" style="width:${pct}%"></div></div></div>` : ''}
+        </div>
+        <div class="mod-actions">
+          <button class="btn btn-cyan btn-sm" type="button" data-pack-install="${escapeHtml(r.projectId)}" data-pack-slug="${escapeHtml(r.slug || '')}"${installing ? ' disabled' : ''}>${installing ? `<span class="spinner"></span>${escapeHtml(t('modpacks.installing'))}` : (done ? ICONS.check : ICONS.download) + `<span>${escapeHtml(t(done ? 'modpacks.installedBtn' : 'modpacks.install'))}</span>`}</button>
+        </div>
+      </article>`;
+  }
+
+  async function loadModpacks() {
+    if (!state.catalog) await loadLibrary().catch(() => {});
+    state.modpacks.packsLoading = true;
+    try {
+      const res = await window.lagon.listModpacks();
+      state.modpacks.packs = res || [];
+    } catch (err) {
+      state.modpacks.msg = { text: cleanError(err), cls: 'error' };
+    }
+    state.modpacks.packsLoading = false;
+    if (state.page === 'modpacks') renderModpacks($('.page[data-page="modpacks"]'));
+  }
+
+  function renderModpacks(section) {
+    if (!section) return;
+    const mp = state.modpacks;
+    const installedIds = {};
+    for (const p of mp.packs || []) if (p.modpack && p.modpack.slug) installedIds[p.modpack.slug] = true;
+    mp.installedIds = installedIds;
+    section.innerHTML = `<div class="modpacks-page">${packsHtml()}</div>`;
+    bindModpacks(section);
+  }
+
+  function bindModpacks(section) {
+    const page = $('.modpacks-page', section);
+    if (!page) return;
+    const goto = $('#packs-goto-versions', page);
+    if (goto) goto.addEventListener('click', () => go('versions'));
+    $$('[data-packs-tab]', page).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.modpacks.tab = btn.dataset.packsTab;
+        renderModpacks(section);
+        if (state.modpacks.tab === 'browse') { const q = $('#packs-query', section); if (q) q.focus(); }
+      });
+    });
+
+    const queryInput = $('#packs-query', page);
+    const searchBtn = $('#packs-search-btn', page);
+    const doSearch = async () => {
+      const mp = state.modpacks;
+      if (mp.searching) return;
+      mp.query = (queryInput && queryInput.value ? queryInput.value : '').trim();
+      mp.searching = true;
+      mp.searchError = null;
+      mp.searched = true;
+      renderModpacks(section);
+      const q2 = $('#packs-query', section);
+      if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
+      try {
+        mp.results = await window.lagon.searchModpacks(mp.query);
+      } catch (err) {
+        mp.results = [];
+        mp.searchError = cleanError(err);
+      }
+      mp.searching = false;
+      if (state.page === 'modpacks') renderModpacks(section);
+    };
+    if (searchBtn) searchBtn.addEventListener('click', doSearch);
+    if (queryInput) queryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
+
+    $$('[data-pack-install]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const mp = state.modpacks;
+        const projectId = btn.dataset.packInstall;
+        if (mp.installTasks[projectId] && !mp.installTasks[projectId].done) return;
+        mp.installTasks[projectId] = { phase: 'phaseSearch', current: 0, total: 1 };
+        renderModpacks(section);
+        try {
+          const res = await window.lagon.installModpack({ projectId, slug: btn.dataset.packSlug });
+          delete mp.installTasks[projectId];
+          mp.msg = { text: `${res.name || res.id} – ${t('modpacks.installedBtn')}`, cls: '' };
+          // neue Instanz + Auswahl aus der Antwort übernehmen
+          if (res.instance) state.installed[res.instance.id] = res.instance;
+          if (res.config) { state.config = res.config; state.selected = res.config.selectedVersion || state.selected; }
+          if (res.config && res.config.installed) state.installed = res.config.installed;
+          await loadModpacks();
+        } catch (err) {
+          delete mp.installTasks[projectId];
+          mp.msg = { text: t('modpacks.error', { error: cleanError(err) }), cls: 'error' };
+          renderModpacks(section);
+        }
+      });
+    });
+
+    $$('[data-pack-remove]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.packName || btn.dataset.packRemove;
+        if (!window.confirm(t('modpacks.removeConfirm', { name }))) return;
+        try {
+          const cfg = await window.lagon.removeModpack(btn.dataset.packRemove);
+          state.config = cfg;
+          state.installed = cfg.installed || {};
+          state.selected = cfg.selectedVersion || null;
+          state.modpacks.msg = null;
+          await loadModpacks();
+        } catch (err) {
+          state.modpacks.msg = { text: t('modpacks.error', { error: cleanError(err) }), cls: 'error' };
+          renderModpacks(section);
+        }
+      });
+    });
+
+    $$('[data-pack-play]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const cfg = await window.lagon.selectVersion(btn.dataset.packPlay);
+          state.config = cfg; state.selected = cfg.selectedVersion || null;
+        } catch { /* ignore */ }
+        go('play');
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Lagon Mods (eingebaute Client-Mods, Fabric)
+  // ------------------------------------------------------------------------
+  function lagonModsCfg() {
+    const lm = (state.config && state.config.lagonMods) || {};
+    return {
+      zoom: lm.zoom !== false,
+      fullbright: lm.fullbright !== false,
+      zoomKey: Number.isFinite(Number(lm.zoomKey)) ? Number(lm.zoomKey) : 342,
+      fullbrightKey: Number.isFinite(Number(lm.fullbrightKey)) ? Number(lm.fullbrightKey) : 293,
+      fullbrightLevel: Number.isFinite(Number(lm.fullbrightLevel)) ? Number(lm.fullbrightLevel) : 15
+    };
+  }
+
+  function toggleHtml(id, on, disabled) {
+    return `<button class="toggle${on ? ' on' : ''}" id="${id}" type="button" role="switch" aria-checked="${on ? 'true' : 'false'}"${disabled ? ' disabled' : ''}><span class="toggle-knob"></span></button>`;
+  }
+
+  function keyButtonHtml(id, code, capturing) {
+    const cls = 'key-btn' + (capturing ? ' capturing' : '');
+    return `<button class="${cls}" id="${id}" type="button">${escapeHtml(capturing ? t('lagonmods.pressKey') : keyName(code))}</button>`;
+  }
+
+  function lagonModsHtml() {
+    const cfg = lagonModsCfg();
+    const capture = state.lagon.capture;
+    return `
+      <div class="card settings-card col lagon-card">
+        <div class="set-row">
+          <div class="lagon-ico">${ICONS.zoom}</div>
+          <div class="set-txt">
+            <div class="set-title">${escapeHtml(t('lagonmods.zoomTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('lagonmods.zoomSub'))}</p>
+          </div>
+          <span class="chip ${cfg.zoom ? 'ok' : 'plain'}">${escapeHtml(t(cfg.zoom ? 'lagonmods.activeTag' : 'lagonmods.offTag'))}</span>
+          ${toggleHtml('lm-zoom-toggle', cfg.zoom, false)}
+        </div>
+        <div class="lagon-row">
+          <p class="skin-hint">${escapeHtml(t('lagonmods.zoomDesc', { key: keyName(cfg.zoomKey) }))}</p>
+          <span class="lagon-key-label">${escapeHtml(t('lagonmods.key'))}</span>
+          ${keyButtonHtml('lm-zoom-key', cfg.zoomKey, capture === 'zoom')}
+        </div>
+      </div>
+
+      <div class="card settings-card col lagon-card">
+        <div class="set-row">
+          <div class="lagon-ico">${ICONS.fire}</div>
+          <div class="set-txt">
+            <div class="set-title">${escapeHtml(t('lagonmods.fullbrightTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('lagonmods.fullbrightSub'))}</p>
+          </div>
+          <span class="chip ${cfg.fullbright ? 'ok' : 'plain'}">${escapeHtml(t(cfg.fullbright ? 'lagonmods.activeTag' : 'lagonmods.offTag'))}</span>
+          ${toggleHtml('lm-fb-toggle', cfg.fullbright, false)}
+        </div>
+        <div class="lagon-row">
+          <p class="skin-hint">${escapeHtml(t('lagonmods.fullbrightDesc', { key: keyName(cfg.fullbrightKey) }))}</p>
+          <span class="lagon-key-label">${escapeHtml(t('lagonmods.key'))}</span>
+          ${keyButtonHtml('lm-fb-key', cfg.fullbrightKey, capture === 'fullbright')}
+        </div>
+        <div class="lagon-row lagon-level-row">
+          <span class="lagon-key-label">${escapeHtml(t('lagonmods.level'))}</span>
+          <input type="range" class="range" id="lm-fb-level" min="0" max="16" step="1" value="${cfg.fullbrightLevel}" aria-label="${escapeHtml(t('lagonmods.level'))}">
+          <span class="mem-value" id="lm-fb-level-val">${cfg.fullbrightLevel}</span>
+          <span class="skin-hint lagon-level-hint" id="lm-fb-level-hint">${escapeHtml(t('lagonmods.levelHint', { n: cfg.fullbrightLevel }))}</span>
+        </div>
+      </div>
+
+      <div class="card lagon-soon-card">
+        <span class="chip plain">${escapeHtml(t('lagonmods.soon'))}</span>
+        <span class="skin-hint">${escapeHtml(t('lagonmods.restartHint'))}</span>
+      </div>`;
+  }
+
+  function renderLagonMods(section) {
+    if (!section) return;
+    section.innerHTML = `
+      <div class="page-head">
+        <h2>${escapeHtml(t('lagonmods.title'))}</h2>
+        <p>${escapeHtml(t('lagonmods.sub'))}</p>
+      </div>
+      <div class="lagon-mods-page">${lagonModsHtml()}</div>`;
+    bindLagonMods(section);
+  }
+
+  function bindLagonMods(section) {
+    const page = $('.lagon-mods-page', section);
+    if (!page) return;
+    const save = async (patch) => {
+      try {
+        state.config = await window.lagon.setConfig({ lagonMods: patch });
+      } catch (err) {
+        state.mods.msg = { text: cleanError(err), cls: 'error' };
+      }
+      if (state.page === 'lagonmods') renderLagonMods(section);
+    };
+    const zoomToggle = $('#lm-zoom-toggle', page);
+    if (zoomToggle) zoomToggle.addEventListener('click', () => save({ zoom: !lagonModsCfg().zoom }));
+    const fbToggle = $('#lm-fb-toggle', page);
+    if (fbToggle) fbToggle.addEventListener('click', () => save({ fullbright: !lagonModsCfg().fullbright }));
+
+    const zoomKey = $('#lm-zoom-key', page);
+    if (zoomKey) zoomKey.addEventListener('click', () => {
+      state.lagon.capture = state.lagon.capture === 'zoom' ? null : 'zoom';
+      renderLagonMods(section);
+      const btn = $('.key-btn.capturing', section);
+      if (btn) btn.focus();
+    });
+    const fbKey = $('#lm-fb-key', page);
+    if (fbKey) fbKey.addEventListener('click', () => {
+      state.lagon.capture = state.lagon.capture === 'fullbright' ? null : 'fullbright';
+      renderLagonMods(section);
+      const btn = $('.key-btn.capturing', section);
+      if (btn) btn.focus();
+    });
+
+    const range = $('#lm-fb-level', page);
+    if (range) {
+      const update = (commit) => {
+        const n = Number(range.value);
+        const val = $('#lm-fb-level-val', page);
+        const hint = $('#lm-fb-level-hint', page);
+        if (val) val.textContent = String(n);
+        if (hint) hint.textContent = t('lagonmods.levelHint', { n });
+        if (commit) save({ fullbrightLevel: n });
+      };
+      range.addEventListener('input', () => update(false));
+      range.addEventListener('change', () => update(true));
+    }
+  }
+
+  // Tastatur-Aufnahme für die Lagon-Mod-Tasten (GLFW-Codes)
+  document.addEventListener('keydown', (e) => {
+    if (state.page !== 'lagonmods' || !state.lagon.capture) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // Escape bricht die Aufnahme ab; modifier-only keys (Shift/Ctrl/Alt) werden auch erkannt
+    const codes = {
+      Escape: null, Tab: 258, Enter: 257, Backspace: 259, Insert: 260, Delete: 261, Home: 268, End: 269,
+      PageUp: 266, PageDown: 267, ArrowLeft: 263, ArrowRight: 262, ArrowUp: 265, ArrowDown: 264,
+      Space: 32, ShiftLeft: 340, ShiftRight: 344, ControlLeft: 341, ControlRight: 345,
+      AltLeft: 342, AltRight: 346, CapsLock: 280, Minus: 45, Equal: 61, Comma: 44, Period: 46, Slash: 47,
+      Backquote: 96, BracketLeft: 91, BracketRight: 93, Backslash: 92, Semicolon: 59, Quote: 39
+    };
+    let code = undefined;
+    if (e.code in codes) code = codes[e.code];
+    else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) code = 289 + Number(e.code.slice(1));
+    else if (/^Key([A-Z])$/.test(e.code)) code = e.code.charCodeAt(3);
+    else if (/^Digit(\d)$/.test(e.code)) code = 48 + Number(e.code.slice(5));
+    else if (/^Numpad(\d)$/.test(e.code)) code = 320 + Number(e.code.slice(6));
+    else return; // unbekannte Taste: weiter warten
+    const which = state.lagon.capture;
+    state.lagon.capture = null;
+    if (code === null) { renderLagonMods($('.page[data-page="lagonmods"]')); return; }
+    const cfg = lagonModsCfg();
+    const other = which === 'zoom' ? cfg.fullbrightKey : cfg.zoomKey;
+    if (code === other) { renderLagonMods($('.page[data-page="lagonmods"]')); return; } // gleiche Taste vermeiden
+    const patch = which === 'zoom' ? { zoomKey: code } : { fullbrightKey: code };
+    window.lagon.setConfig({ lagonMods: patch }).then((cfg2) => {
+      state.config = cfg2;
+      if (state.page === 'lagonmods') renderLagonMods($('.page[data-page="lagonmods"]'));
+    }).catch(() => {});
+  }, true);
+
+  // ------------------------------------------------------------------------
+  // Charakter: Skin & Cape mit 3D-Vorschau
+  // ------------------------------------------------------------------------
+  function characterData() {
+    const c = (state.config && state.config.character) || {};
+    return {
+      model: c.model === 'slim' ? 'slim' : 'classic',
+      skin: c.skin || null,
+      skinSource: c.skinSource || 'default',
+      cape: c.cape || null
+    };
+  }
+
+  function skinSourceLabel(char) {
+    if (char.skin && char.skinSource === 'official') return t('skin.sourceOfficial');
+    if (char.skin) return t('skin.sourceCustom');
+    return t('skin.sourceDefault');
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Bild konnte nicht geladen werden.'));
+      img.src = src;
+    });
+  }
+
+  /** Skin-Textur auf 64×64 normalisieren (64×32-Skins werden erweitert). */
+  async function buildSkinTexture(dataUrl) {
+    const img = await loadImage(dataUrl);
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (w === 64 && h === 64) {
+      g.drawImage(img, 0, 0);
+    } else if (w === 64 && h === 32) {
+      g.drawImage(img, 0, 0);
+      // Rechten Arm + rechtes Bein in die modernen linken Slots spiegeln
+      g.drawImage(img, 40, 16, 16, 16, 32, 48, 16, 16);
+      g.drawImage(img, 0, 16, 16, 16, 16, 48, 16, 16);
+    } else {
+      const sh = Math.min(h, 64);
+      g.drawImage(img, 0, 0, Math.min(w, 64), sh, 0, 0, Math.min(w, 64), sh);
+    }
+    return c;
+  }
+
+  /** Lagon-Standard-Skin (64×64, Pixel-Art, Drachen-Hoodie in Rot/Schwarz/Gold). */
+  function makeDefaultSkinCanvas() {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext('2d');
+    const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const HOOD = '#2a1216', HOOD_2 = '#3a191d', ARMOR = '#3a1a1d', ARMOR_2 = '#2c1215';
+    const SKIN = '#e7b189', SKIN_2 = '#c98f6b', GOLD = '#ffc83d', GOLD_2 = '#ffe27a', RED = '#d81e2c', RED_2 = '#8f0f1c', DARK = '#160709', WHITE = '#fff8ec';
+
+    // Kopf
+    R(0, 0, 32, 16, HOOD);
+    R(8, 0, 8, 8, HOOD_2);
+    R(0, 8, 8, 8, HOOD);
+    R(16, 8, 8, 8, HOOD);
+    R(24, 8, 8, 8, HOOD_2);
+    R(8, 8, 8, 8, SKIN);
+    R(8, 8, 8, 2, HOOD);
+    R(8, 10, 1, 3, HOOD);
+    R(15, 10, 1, 3, HOOD);
+    R(9, 11, 2, 1, WHITE);
+    R(13, 11, 2, 1, WHITE);
+    R(10, 11, 1, 1, GOLD);
+    R(13, 11, 1, 1, GOLD);
+    R(9, 10, 2, 1, DARK);
+    R(13, 10, 2, 1, DARK);
+    R(8, 13, 1, 1, RED);
+    R(15, 13, 1, 1, RED);
+    R(11, 14, 2, 1, SKIN_2);
+    R(12, 9, 1, 2, RED);
+    // Kapuzen-Overlay: Gold-Reif + Drachenaugen
+    R(40, 8, 8, 1, GOLD);
+    R(43, 9, 2, 1, RED);
+    R(41, 0, 2, 2, GOLD_2);
+    R(45, 0, 2, 2, GOLD_2);
+
+    // Körper
+    R(16, 16, 24, 16, ARMOR);
+    R(20, 20, 8, 12, ARMOR);
+    R(16, 20, 4, 12, ARMOR_2);
+    R(28, 20, 4, 12, ARMOR_2);
+    R(32, 20, 8, 12, ARMOR_2);
+    R(23, 20, 2, 12, RED_2);
+    for (let i = 0; i < 8; i += 1) R(20 + i, 20 + i, 2, 2, GOLD);
+    R(20, 29, 8, 2, DARK);
+    R(23, 29, 2, 2, GOLD);
+    R(35, 23, 2, 6, GOLD);
+    R(33, 26, 6, 2, GOLD);
+    // Jacken-Overlay: goldene Schulterstücke
+    R(20, 36, 8, 2, GOLD);
+    R(44, 36, 4, 2, GOLD);
+    R(52, 36, 4, 2, GOLD);
+    R(20, 36, 2, 2, GOLD_2);
+    R(26, 36, 2, 2, GOLD_2);
+
+    // Arme (rechts 40,16 / links 32,48)
+    const paintArm = (x, y) => {
+      R(x, y, 16, 16, ARMOR);
+      R(x, y, 4, 4, ARMOR_2);
+      R(x, y + 6, 16, 2, RED_2);
+      R(x, y + 12, 16, 2, GOLD);
+      R(x, y + 14, 16, 2, SKIN);
+    };
+    paintArm(40, 16);
+    paintArm(32, 48);
+
+    // Beine (rechts 0,16 / links 16,48)
+    const paintLeg = (x, y) => {
+      R(x, y, 16, 16, ARMOR_2);
+      R(x, y + 10, 16, 2, GOLD);
+      R(x, y + 12, 16, 4, RED_2);
+      R(x, y + 15, 16, 1, DARK);
+    };
+    paintLeg(0, 16);
+    paintLeg(16, 48);
+    return c;
+  }
+
+  const CAPE_BOLT = [
+    '....XX....',
+    '...XX.....',
+    '..XXX.....',
+    '..XX......',
+    '.XXXXX....',
+    '...XX.....',
+    '..XXX.....',
+    '..XX......',
+    '.XXX......',
+    '.XX.......',
+    'XX........',
+    'XX........',
+    'X.........',
+    'X.........',
+    '..........',
+    '..........'
+  ];
+
+  function capeAccentAt(pattern, x, y) {
+    if (x === 0 || x === 9 || y === 0 || y === 15) return true;
+    if (pattern === 'bolt') return !!(CAPE_BOLT[y] && CAPE_BOLT[y][x] === 'X');
+    if (pattern === 'stripes') return x === 2 || x === 4 || x === 7;
+    if (pattern === 'chevron') return y >= 2 && y <= 13 && ((((y + Math.abs(x - 4.5)) | 0) % 4) === 0);
+    if (pattern === 'solid') return y >= 13 && y <= 14;
+    return false;
+  }
+
+  /** Cape-Textur (64×32) mit Muster erzeugen; Cape-Bereich liegt bei (1,1) 10×16. */
+  function makeCapeCanvas(base, accent, pattern) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 32;
+    const g = c.getContext('2d');
+    for (let y = 0; y < 16; y += 1) {
+      for (let x = 0; x < 10; x += 1) {
+        g.fillStyle = capeAccentAt(pattern, x, y) ? accent : base;
+        g.fillRect(1 + x, 1 + y, 1, 1);
+      }
+    }
+    return c;
+  }
+
+  function makeDefaultCapeCanvas() {
+    return makeCapeCanvas('#8f0f1c', '#ffc83d', 'bolt');
+  }
+
+  // ---- 3D-Vorschau (kleiner Software-Renderer, keine externen Bibliotheken) ----
+  function boxUV(u, v, w, h, d) {
+    return {
+      top: [u + d, v, w, d],
+      bottom: [u + d + w, v, w, d],
+      right: [u, v + d, d, h],
+      front: [u + d, v + d, w, h],
+      left: [u + d + w, v + d, d, h],
+      back: [u + d + w + d, v + d, w, h]
+    };
+  }
+
+  function makeBoxFaces(cx, cy, w, h, d, uv, inflate, kind) {
+    const hx = w / 2 + inflate, hy = h / 2 + inflate, hz = d / 2 + inflate;
+    const P = (sx, sy, sz) => ({ x: cx + sx * hx, y: cy + sy * hy, z: sz * hz });
+    const out = [];
+    const add = (key, pts) => {
+      const r = uv[key];
+      out.push({ pts, u: r[0], v: r[1], uw: r[2], vh: r[3], kind });
+    };
+    add('front', [P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)]);
+    add('back', [P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1)]);
+    add('right', [P(1, -1, -1), P(1, -1, 1), P(1, 1, 1), P(1, 1, -1)]);
+    add('left', [P(-1, -1, 1), P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1)]);
+    add('top', [P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1)]);
+    add('bottom', [P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1)]);
+    return out;
+  }
+
+  function buildCharacterFaces(model, hasCape) {
+    const slim = model === 'slim';
+    const aw = slim ? 3 : 4;
+    const ax = 4 + aw / 2;
+    const boxes = [
+      { cx: 0, cy: 4, w: 8, h: 8, d: 8, uv: boxUV(0, 0, 8, 8, 8), ov: boxUV(32, 0, 8, 8, 8), inflate: 0, ovInflate: 0.55 },
+      { cx: 0, cy: 14, w: 8, h: 12, d: 4, uv: boxUV(16, 16, 8, 12, 4), ov: boxUV(16, 32, 8, 12, 4), inflate: 0, ovInflate: 0.3 },
+      { cx: -ax, cy: 14, w: aw, h: 12, d: 4, uv: boxUV(40, 16, aw, 12, 4), ov: boxUV(40, 32, aw, 12, 4), inflate: 0, ovInflate: 0.42 },
+      { cx: ax, cy: 14, w: aw, h: 12, d: 4, uv: boxUV(32, 48, aw, 12, 4), ov: boxUV(48, 48, aw, 12, 4), inflate: 0, ovInflate: 0.42 },
+      { cx: -2, cy: 26, w: 4, h: 12, d: 4, uv: boxUV(0, 16, 4, 12, 4), ov: boxUV(0, 32, 4, 12, 4), inflate: 0, ovInflate: 0.3 },
+      { cx: 2, cy: 26, w: 4, h: 12, d: 4, uv: boxUV(16, 48, 4, 12, 4), ov: boxUV(0, 48, 4, 12, 4), inflate: 0, ovInflate: 0.3 }
+    ];
+    const faces = [];
+    for (const b of boxes) {
+      faces.push(...makeBoxFaces(b.cx, b.cy, b.w, b.h, b.d, b.uv, b.inflate, 'skin'));
+      faces.push(...makeBoxFaces(b.cx, b.cy, b.w, b.h, b.d, b.ov, b.ovInflate, 'skin'));
+    }
+    if (hasCape) {
+      faces.push({
+        pts: [
+          { x: 5, y: 8.2, z: -2.45 }, { x: -5, y: 8.2, z: -2.45 },
+          { x: -5, y: 24, z: -2.7 }, { x: 5, y: 24, z: -2.7 }
+        ],
+        u: 1, v: 1, uw: 10, vh: 16, kind: 'cape'
+      });
+    }
+    return faces;
+  }
+
+  function drawSkinScene(canvas) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!W || !H || !skinView.skinTex) return;
+    const char = characterData();
+    const tex = skinView.skinTex;
+    const cape = skinView.capeTex;
+    const yaw = skinView.yaw, pitch = skinView.pitch;
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const unit = Math.min(W / 30, H / 41);
+    const ox = W / 2, oy = H / 2 + unit * 1.2;
+    const f = 78;
+    const project = (p) => {
+      const x0 = p.x, y0 = p.y - 16.5, z0 = p.z;
+      const x1 = x0 * cyw + z0 * syw;
+      const z1 = -x0 * syw + z0 * cyw;
+      const y2 = y0 * cp + z1 * sp;
+      const z2 = -y0 * sp + z1 * cp;
+      const sc = f / (f - z2);
+      return { x: ox + x1 * unit * sc, y: oy + y2 * unit * sc, z: z2 };
+    };
+
+    // Bodenschatten
+    const floor = project({ x: 0, y: 33.4, z: 0 });
+    const grd = ctx.createRadialGradient(floor.x, floor.y, 0, floor.x, floor.y, unit * 11);
+    grd.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+    grd.addColorStop(0.55, 'rgba(255, 90, 35, 0.12)');
+    grd.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.save();
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.ellipse(floor.x, floor.y, unit * 11, unit * 3.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const faces = buildCharacterFaces(char.model, !!cape);
+    const list = faces.map((face) => {
+      const pts = face.pts.map(project);
+      return { face, pts, z: (pts[0].z + pts[1].z + pts[2].z + pts[3].z) / 4 };
+    });
+    list.sort((a, b) => a.z - b.z);
+    ctx.imageSmoothingEnabled = false;
+    for (const item of list) {
+      const { face, pts } = item;
+      const src = face.kind === 'cape' ? cape : tex;
+      if (!src) continue;
+      const p0 = pts[0], p1 = pts[1], p3 = pts[3];
+      const a = p1.x - p0.x, b = p1.y - p0.y;
+      const c = p3.x - p0.x, d = p3.y - p0.y;
+      ctx.save();
+      ctx.setTransform(a, b, c, d, p0.x, p0.y);
+      ctx.drawImage(src, face.u, face.v, face.uw, face.vh, 0, 0, 1, 1);
+      ctx.restore();
+    }
+  }
+
+  async function loadSkinTextures() {
+    const token = ++skinView.loadToken;
+    const char = characterData();
+    let skinTex = null;
+    if (char.skin) {
+      try { skinTex = await buildSkinTexture(char.skin); } catch { skinTex = null; }
+    }
+    if (!skinTex) skinTex = makeDefaultSkinCanvas();
+    let capeTex = null;
+    if (char.cape) {
+      try {
+        const img = await loadImage(char.cape);
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 32;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, 0, 0, 64, 32);
+        capeTex = c;
+      } catch { capeTex = null; }
+    }
+    if (!capeTex) capeTex = makeDefaultCapeCanvas();
+    if (token !== skinView.loadToken) return;
+    skinView.skinTex = skinTex;
+    skinView.capeTex = capeTex;
+  }
+
+  function stopSkinViewer() {
+    if (skinView.raf) { cancelAnimationFrame(skinView.raf); skinView.raf = null; }
+    if (skinView.onResize) { window.removeEventListener('resize', skinView.onResize); skinView.onResize = null; }
+    skinView.wrap = null;
+    skinView.canvas = null;
+    skinView.dragging = false;
+  }
+
+  function startSkinViewer(section) {
+    stopSkinViewer();
+    const canvas = $('#skin-canvas', section);
+    const wrap = $('#skin-wrap', section);
+    if (!canvas || !wrap) return;
+    skinView.canvas = canvas;
+    skinView.wrap = wrap;
+    const resize = () => {
+      if (!canvas.isConnected) return;
+      const r = wrap.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(r.width * dpr));
+      const h = Math.max(1, Math.round(r.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    };
+    skinView.onResize = resize;
+    window.addEventListener('resize', resize);
+    resize();
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      skinView.dragging = true;
+      skinView.auto = false;
+      skinView.lastX = e.clientX;
+      skinView.lastY = e.clientY;
+      wrap.classList.add('dragging');
+      try { wrap.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    wrap.addEventListener('pointermove', (e) => {
+      if (!skinView.dragging) return;
+      skinView.yaw += (e.clientX - skinView.lastX) * 0.011;
+      skinView.pitch = Math.max(-0.6, Math.min(0.7, skinView.pitch + (e.clientY - skinView.lastY) * 0.008));
+      skinView.lastX = e.clientX;
+      skinView.lastY = e.clientY;
+    });
+    const endDrag = () => { skinView.dragging = false; wrap.classList.remove('dragging'); };
+    wrap.addEventListener('pointerup', endDrag);
+    wrap.addEventListener('pointercancel', endDrag);
+    wrap.addEventListener('lostpointercapture', endDrag);
+    skinView.skinTex = null;
+    skinView.capeTex = null;
+    loadSkinTextures();
+    const baseYaw = skinView.yaw;
+    const startedAt = performance.now();
+    const tick = () => {
+      if (skinView.canvas !== canvas || !canvas.isConnected) { skinView.raf = null; return; }
+      // Sanftes Hin- und Herschwenken, solange niemand zieht
+      if (!skinView.dragging && skinView.auto) skinView.yaw = baseYaw + Math.sin((performance.now() - startedAt) / 1900) * 0.45;
+      drawSkinScene(canvas);
+      skinView.raf = requestAnimationFrame(tick);
+    };
+    skinView.raf = requestAnimationFrame(tick);
+  }
+
+  function refreshCapeMini(section) {
+    const prev = $('#cape-preview', section);
+    if (!prev) return;
+    const g = prev.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, prev.width, prev.height);
+    const src = makeCapeCanvas(state.skin.capeBase, state.skin.capeAccent, state.skin.capePattern);
+    g.drawImage(src, 1, 1, 10, 16, 0, 0, prev.width, prev.height);
+  }
+
+  function skinHtml() {
+    const char = characterData();
+    const profile = state.config && state.config.profile;
+    const isMs = !!(profile && profile.type === 'microsoft');
+    const playerName = profile && profile.name ? profile.name : t('play.welcomeGuest');
+    const modelLabel = char.model === 'slim' ? t('skin.slim') : t('skin.classic');
+    const msg = state.skin.msg;
+    const busy = state.skin.busy;
+    const patterns = ['bolt', 'stripes', 'chevron', 'solid'].map((p) =>
+      `<button class="pattern-chip${state.skin.capePattern === p ? ' active' : ''}" type="button" data-pattern="${p}">${escapeHtml(t('skin.patterns.' + p))}</button>`
+    ).join('');
+
+    return `
+      <div class="skin-grid">
+        <div class="card skin-stage-card">
+          <div class="skin-stage-head">
+            <div class="chips">
+              <span class="chip">${escapeHtml(t('skin.preview'))}</span>
+              <span class="chip gold">${escapeHtml(t('skin.source' + (char.skin ? (char.skinSource === 'official' ? 'Official' : 'Custom') : 'Default')))}</span>
+            </div>
+            <span class="chip plain">${escapeHtml(modelLabel)}</span>
+          </div>
+          <div class="skin-canvas-wrap" id="skin-wrap"><canvas id="skin-canvas"></canvas></div>
+          <div class="skin-stage-foot">
+            <div class="who">${ICONS.user}<strong>${escapeHtml(playerName)}</strong></div>
+            <span class="skin-drag-hint">${ICONS.rotate}<span>${escapeHtml(t('skin.dragHint'))}</span></span>
+          </div>
+        </div>
+
+        <div class="skin-side">
+          <div class="card skin-card">
+            <div class="skin-card-head">
+              <div class="skin-ico">${ICONS.skin}</div>
+              <div class="set-txt">
+                <div class="set-title">${escapeHtml(t('skin.skinTitle'))}</div>
+                <p class="set-sub">${escapeHtml(t('skin.skinSub'))}</p>
+              </div>
+              <span class="chip">${escapeHtml(skinSourceLabel(char))}</span>
+            </div>
+            <div class="skin-btn-row">
+              <button class="btn btn-cyan" id="skin-upload" type="button"${busy ? ' disabled' : ''}>${ICONS.upload}<span>${escapeHtml(t('skin.upload'))}</span></button>
+              <button class="btn btn-ghost" id="skin-remove" type="button"${!char.skin || busy ? ' disabled' : ''}>${escapeHtml(t('skin.remove'))}</button>
+              <button class="btn btn-ghost" id="skin-official" type="button"${!isMs || busy ? ' disabled' : ''}>${ICONS.download}<span>${escapeHtml(t('skin.official'))}</span></button>
+            </div>
+            <div class="skin-model-row">
+              <span class="lbl">${escapeHtml(t('skin.model'))}</span>
+              <div class="seg" role="group">
+                <button class="seg-btn${char.model === 'classic' ? ' active' : ''}" type="button" data-skin-model="classic"${busy ? ' disabled' : ''}>${escapeHtml(t('skin.classic'))}</button>
+                <button class="seg-btn${char.model === 'slim' ? ' active' : ''}" type="button" data-skin-model="slim"${busy ? ' disabled' : ''}>${escapeHtml(t('skin.slim'))}</button>
+              </div>
+            </div>
+            <div class="skin-apply-row">
+              ${isMs
+                ? `<button class="btn btn-cyan" id="skin-apply" type="button"${!char.skin || busy ? ' disabled' : ''}>${ICONS.check}<span>${escapeHtml(t(busy ? 'skin.applying' : 'skin.applyBtn'))}</span></button>`
+                : `<button class="btn btn-ghost" id="skin-goto-play" type="button">${ICONS.user}<span>${escapeHtml(t('skin.goPlay'))}</span></button>`}
+              <p class="skin-hint">${escapeHtml(isMs ? t('skin.applySub') : t('skin.applyNeedMs'))}</p>
+            </div>
+            <div class="skin-msg${msg && msg.cls ? ' ' + msg.cls : ''}">${msg ? escapeHtml(msg.text) : ''}</div>
+          </div>
+
+          <div class="card skin-card">
+            <div class="skin-card-head">
+              <div class="skin-ico">${ICONS.cape}</div>
+              <div class="set-txt">
+                <div class="set-title">${escapeHtml(t('skin.capeTitle'))}</div>
+                <p class="set-sub">${escapeHtml(t('skin.capeSub'))}</p>
+              </div>
+              <span class="chip ${char.cape ? 'ok' : 'plain'}">${escapeHtml(char.cape ? t('skin.capeActive') : t('skin.capeNone'))}</span>
+            </div>
+            <div class="skin-btn-row">
+              <button class="btn btn-ghost" id="cape-upload" type="button"${busy ? ' disabled' : ''}>${ICONS.upload}<span>${escapeHtml(t('skin.capeUpload'))}</span></button>
+              <button class="btn btn-ghost" id="cape-remove" type="button"${!char.cape || busy ? ' disabled' : ''}>${escapeHtml(t('skin.capeRemove'))}</button>
+            </div>
+            <div class="cape-builder">
+              <div class="cape-builder-top">
+                <span class="cb-title">${escapeHtml(t('skin.capeBuilder'))}</span>
+                <label class="cb-field">${escapeHtml(t('skin.baseColor'))}<input type="color" id="cape-base" value="${escapeHtml(state.skin.capeBase)}"></label>
+                <label class="cb-field">${escapeHtml(t('skin.accentColor'))}<input type="color" id="cape-accent" value="${escapeHtml(state.skin.capeAccent)}"></label>
+              </div>
+              <div class="cb-patterns">
+                <span class="lbl">${escapeHtml(t('skin.pattern'))}</span>
+                ${patterns}
+              </div>
+              <div class="cb-actions">
+                <div class="cb-preview-wrap">
+                  <canvas class="cb-preview" id="cape-preview" width="20" height="32"></canvas>
+                  <span class="skin-hint">${escapeHtml(t('skin.capeNote'))}</span>
+                </div>
+                <button class="btn btn-cyan" id="cape-build" type="button"${busy ? ' disabled' : ''}>${escapeHtml(t('skin.build'))}</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card premium-card">
+            <div class="premium-ico">${ICONS.lock}</div>
+            <div class="premium-txt">
+              <div class="premium-title">${escapeHtml(t('skin.premiumTitle'))}<span class="chip premium">${escapeHtml(t('skin.premiumBadge'))}</span></div>
+              <p>${escapeHtml(t('skin.premiumText'))}</p>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderSkin(section) {
+    stopSkinViewer();
+    section.innerHTML = `
+      <div class="page-head">
+        <h2>${escapeHtml(t('skin.title'))}</h2>
+        <p>${escapeHtml(t('skin.sub'))}</p>
+      </div>
+      ${skinHtml()}`;
+    bindSkin(section);
+    refreshCapeMini(section);
+    startSkinViewer(section);
+  }
+
+  function bindSkin(section) {
+    const say = (text, cls) => {
+      state.skin.msg = { text, cls: cls || '' };
+      if (state.page === 'skin') renderPage('skin');
+    };
+    const setCharacter = async (patch) => {
+      state.config = await window.lagon.setCharacter(patch);
+      return state.config;
+    };
+
+    const uploadBtn = $('#skin-upload', section);
+    if (uploadBtn) {
+      uploadBtn.addEventListener('click', async () => {
+        try {
+          const picked = await window.lagon.pickCharacterPng('skin');
+          if (!picked) return;
+          const okSize = (picked.width === 64 && picked.height === 64) || (picked.width === 64 && picked.height === 32);
+          if (!okSize) { say(t('skin.skinInvalid'), 'error'); return; }
+          let dataUrl = picked.dataUrl;
+          let legacy = false;
+          if (picked.height === 32) {
+            legacy = true;
+            dataUrl = (await buildSkinTexture(dataUrl)).toDataURL('image/png');
+          }
+          await setCharacter({ skin: dataUrl, skinSource: 'custom' });
+          say(legacy ? t('skin.skinLegacy') : t('skin.skinSet'), legacy ? 'info' : '');
+        } catch (err) {
+          say(cleanError(err), 'error');
+        }
+      });
+    }
+
+    const removeBtn = $('#skin-remove', section);
+    if (removeBtn) {
+      removeBtn.addEventListener('click', async () => {
+        try {
+          await setCharacter({ skin: null });
+          say(t('skin.skinRemoved'), 'info');
+        } catch (err) { say(cleanError(err), 'error'); }
+      });
+    }
+
+    const officialBtn = $('#skin-official', section);
+    if (officialBtn) {
+      officialBtn.addEventListener('click', async () => {
+        if (state.skin.busy) return;
+        state.skin.busy = true;
+        state.skin.msg = null;
+        renderPage('skin');
+        try {
+          const res = await window.lagon.fetchOfficialSkin();
+          state.config = res.config;
+          state.skin.busy = false;
+          if (!res.found || !res.found.skin) say(t('skin.officialNone'), 'info');
+          else say(t('skin.officialOk'), '');
+        } catch (err) {
+          state.skin.busy = false;
+          say(cleanError(err), 'error');
+        }
+      });
+    }
+
+    $$('[data-skin-model]', section).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await setCharacter({ model: btn.dataset.skinModel });
+          state.skin.msg = null;
+          renderPage('skin');
+        } catch (err) { say(cleanError(err), 'error'); }
+      });
+    });
+
+    const applyBtn = $('#skin-apply', section);
+    if (applyBtn) {
+      applyBtn.addEventListener('click', async () => {
+        if (state.skin.busy) return;
+        state.skin.busy = true;
+        state.skin.msg = null;
+        renderPage('skin');
+        try {
+          const res = await window.lagon.uploadSkin();
+          state.config = res.config;
+          state.skin.busy = false;
+          say(t('skin.applyOk'), '');
+        } catch (err) {
+          state.skin.busy = false;
+          say(cleanError(err), 'error');
+        }
+      });
+    }
+
+    const gotoPlay = $('#skin-goto-play', section);
+    if (gotoPlay) gotoPlay.addEventListener('click', () => go('play'));
+
+    const capeUpload = $('#cape-upload', section);
+    if (capeUpload) {
+      capeUpload.addEventListener('click', async () => {
+        try {
+          const picked = await window.lagon.pickCharacterPng('cape');
+          if (!picked) return;
+          if (picked.width !== 64 || picked.height !== 32) { say(t('skin.capeInvalid'), 'error'); return; }
+          await setCharacter({ cape: picked.dataUrl });
+          say(t('skin.capeSet'), '');
+        } catch (err) { say(cleanError(err), 'error'); }
+      });
+    }
+
+    const capeRemove = $('#cape-remove', section);
+    if (capeRemove) {
+      capeRemove.addEventListener('click', async () => {
+        try {
+          await setCharacter({ cape: null });
+          say(t('skin.capeRemoved'), 'info');
+        } catch (err) { say(cleanError(err), 'error'); }
+      });
+    }
+
+    const baseInput = $('#cape-base', section);
+    const accentInput = $('#cape-accent', section);
+    if (baseInput) baseInput.addEventListener('input', () => { state.skin.capeBase = baseInput.value; refreshCapeMini(section); });
+    if (accentInput) accentInput.addEventListener('input', () => { state.skin.capeAccent = accentInput.value; refreshCapeMini(section); });
+
+    $$('[data-pattern]', section).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.skin.capePattern = btn.dataset.pattern;
+        $$('[data-pattern]', section).forEach((b) => b.classList.toggle('active', b === btn));
+        refreshCapeMini(section);
+      });
+    });
+
+    const buildBtn = $('#cape-build', section);
+    if (buildBtn) {
+      buildBtn.addEventListener('click', async () => {
+        try {
+          const dataUrl = makeCapeCanvas(state.skin.capeBase, state.skin.capeAccent, state.skin.capePattern).toDataURL('image/png');
+          await setCharacter({ cape: dataUrl });
+          say(t('skin.capeSet'), '');
+        } catch (err) { say(cleanError(err), 'error'); }
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // Spiel-Ereignisse
+  // ------------------------------------------------------------------------
+  function onGameState(s) {
+    if (!s) return;
+    const g = state.game;
+    if (s.launching === true && !s.running) {
+      // Start läuft (z. B. von einem zweiten Fenster angestoßen)
+      g.launching = true;
+      if (!g.stopping) g.cancelled = false;
+      if (state.page === 'play') renderPage('play');
+      return;
+    }
+    if (s.launching === false && !s.running && g.launching) {
+      g.launching = false;
+      g.stopping = false;
+      if (state.page === 'play') renderPage('play');
+      return;
+    }
+    if (s.running) {
+      state.game = {
+        ...g,
+        running: true,
+        launching: false,
+        stopping: false,
+        cancelled: false,
+        pid: s.pid || null,
+        startedAt: s.startedAt || Date.now(),
+        error: null,
+        lastExit: null
+      };
+    } else {
+      const wasRunning = g.running;
+      g.running = false;
+      g.launching = false;
+      g.stopping = false;
+      g.pid = null;
+      g.lastLog = '';
+      if (wasRunning) g.lastExit = { code: s.code, signal: s.signal, stopped: !!s.stopped };
+      if (s.stopped) g.cancelled = false;
+    }
+    if (state.page === 'play') renderPage('play');
+  }
+
+  function onGameLog(p) {
+    if (!p || !p.line) return;
+    const text = cleanLogLine(p.line);
+    if (!text) return;
+    state.game.lastLog = text;
+    const el = $('#game-logline');
+    if (el) el.textContent = text;
+  }
+
+  // ------------------------------------------------------------------------
+  // „Bald verfügbar“-Seiten (Mods / Extras)
+  // ------------------------------------------------------------------------
+  function soonHtml(page) {
+    const name = t('nav.' + page);
+    return `
+      <div class="page-head">
+        <h2>${escapeHtml(name)}</h2>
+        <p>${escapeHtml(t('pages.' + page + '.desc'))}</p>
+      </div>
+      <div class="card soon-card">
+        <div class="soon-ico">${ICONS[page]}</div>
+        <span class="chip">${escapeHtml(t('soon.badge'))}</span>
+        <h3 class="soon-title">${escapeHtml(t('soon.title', { page: name }))}</h3>
+        <p class="soon-sub">${escapeHtml(t('soon.sub'))}</p>
+      </div>`;
+  }
+
+  // ------------------------------------------------------------------------
+  // Updates
+  // ------------------------------------------------------------------------
+  function updateModalHtml() {
+    const u = state.update;
+    const version = u.version ? String(u.version).replace(/^v/i, '') : '';
+    const downloading = u.downloading;
+    const downloaded = u.downloaded;
+    const error = u.error;
+    const pct = Math.max(0, Math.min(100, Number(u.progress) || 0));
+    return `
+      <div class="modal-backdrop" id="upd-backdrop">
+        <div class="modal update-modal" role="dialog" aria-modal="true" aria-labelledby="upd-title">
+          <div class="modal-ico upd-ico">${ICONS.download}</div>
+          <span class="chip gold">${escapeHtml(t('update.badge', { version: 'v' + version }))}</span>
+          <h3 class="modal-title" id="upd-title">${escapeHtml(t('update.note'))}</h3>
+          <p class="modal-sub">${escapeHtml(t('update.version', { version: 'v' + version }))}</p>
+          ${downloading ? `
+            <div class="update-progress">
+              <div class="task-line"><span class="task-detail">${escapeHtml(t('update.downloading', { progress: pct }))}</span><span class="task-pct">${pct}%</span></div>
+              <div class="task-bar"><div class="task-fill" style="width:${pct}%"></div></div>
+            </div>
+          ` : ''}
+          ${downloaded ? `<div class="update-ready"><span class="spinner"></span><span>${escapeHtml(t('update.ready'))}</span></div>` : ''}
+          ${error ? `<div class="ms-error modal-error">${escapeHtml(t('update.error', { error }))}</div>` : ''}
+          <div class="modal-actions-row modal-actions-end">
+            ${downloaded ? '' : `<button class="btn btn-ghost" id="upd-later" type="button"${downloading ? ' disabled' : ''}>${escapeHtml(t('update.later'))}</button>`}
+            ${downloaded ? '' : `<button class="btn btn-cyan" id="upd-download" type="button"${downloading ? ' disabled' : ''}>${ICONS.download}<span>${escapeHtml(t(downloading ? 'update.downloading' : (error ? 'update.install' : 'update.download'))) }</span></button>`}
+          </div>
+          ${downloaded ? '' : `<p class="skin-hint update-note">${escapeHtml(t('update.installNote'))}</p>`}
+        </div>
+      </div>`;
+  }
+
+  function bindUpdateModal(root) {
+    const later = $('#upd-later', root);
+    if (later) later.addEventListener('click', () => {
+      state.update.modal = false;
+      state.update.dismissed = true;
+      renderModal();
+    });
+    const dl = $('#upd-download', root);
+    if (dl) dl.addEventListener('click', startUpdateDownload);
+  }
+
+  async function startUpdateDownload() {
+    const u = state.update;
+    if (u.downloading || u.downloaded) return;
+    u.downloading = true;
+    u.error = null;
+    u.progress = 0;
+    u.modal = true;
+    renderModal();
+    try {
+      const status = await window.lagon.downloadUpdate();
+      state.update = { ...state.update, ...status, modal: true };
+      renderModal();
+      await window.lagon.applyUpdate();
+    } catch (err) {
+      state.update.downloading = false;
+      state.update.error = cleanError(err);
+      renderModal();
+    }
+  }
+
+  function applyUpdateStatus(status) {
+    if (!status) return;
+    const u = state.update;
+    const next = { ...u, ...status };
+    if (next.downloaded || next.applied) next.modal = u.modal;
+    if (next.available && status.available && !u.available && !u.dismissed && !next.modal) {
+      next.modal = true;
+    }
+    state.update = next;
+    renderUpdatePill();
+    const root = $('#modal-root');
+    if (root && state.update.modal) renderModal();
+  }
+
+  function renderUpdatePill() {
+    const pill = $('#update-pill');
+    if (!pill) return;
+    const u = state.update;
+    if (u.available && !u.downloaded) {
+      const version = u.version ? String(u.version).replace(/^v/i, '') : '';
+      pill.textContent = t('update.badge', { version: 'v' + version });
+      pill.title = t('update.available', { version: 'v' + version });
+      pill.classList.remove('hidden');
+      pill.onclick = () => {
+        state.update.dismissed = false;
+        state.update.modal = true;
+        renderModal();
+      };
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+
+  async function initUpdates() {
+    try {
+      const status = await window.lagon.getUpdateStatus();
+      applyUpdateStatus(status);
+    } catch { /* ignore */ }
+    window.lagon.onUpdateAvailable((status) => { applyUpdateStatus(status); });
+    window.addEventListener('lagon-debug-update', (e) => applyUpdateStatus(e.detail));
+    window.lagon.onUpdateProgress((p) => {
+      if (!p) return;
+      state.update.progress = p.progress || 0;
+      const box = $('#modal-root .update-progress');
+      if (box) {
+        const pct = Math.max(0, Math.min(100, Number(p.progress) || 0));
+        const line = box.querySelector('.task-detail');
+        const num = box.querySelector('.task-pct');
+        const fill = box.querySelector('.task-fill');
+        if (line) line.textContent = t('update.downloading', { progress: pct });
+        if (num) num.textContent = pct + '%';
+        if (fill) fill.style.width = pct + '%';
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Start
+  // ------------------------------------------------------------------------
+  async function init() {
+    $$('[data-ico]').forEach((el) => { el.innerHTML = ICONS[el.dataset.ico] || ''; });
+    initTitlebar();
+    initNav();
+    window.lagon.onTaskProgress(onTaskProgress);
+    initUpdates();
+    window.lagon.onGameState(onGameState);
+    window.lagon.onGameLog(onGameLog);
+    window.lagon.onMsDone(onMsDone);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.ms.open) { e.preventDefault(); cancelMsLogin(); }
+    });
+
+    state.config = await window.lagon.getConfig();
+    state.appInfo = await window.lagon.getAppInfo();
+    state.systemInfo = await window.lagon.getSystemInfo();
+    state.pathsInfo = await window.lagon.getPathsInfo();
+    try {
+      const urls = await window.lagon.getAssetUrls();
+      if (urls) {
+        const iconSrc = urls.iconData || urls.icon;
+        const logoSrc = urls.logoData || urls.logo;
+        const tbIcon = $('#tb-icon');
+        if (tbIcon && iconSrc) tbIcon.src = iconSrc;
+        $$('[data-asset="logo"]').forEach((img) => { if (logoSrc) img.src = logoSrc; });
+      }
+    } catch { /* inline dev mode */ }
+    try {
+      const gs = await window.lagon.getGameState();
+      if (gs && gs.running) {
+        state.game.running = true;
+        state.game.launching = false;
+        state.game.pid = gs.pid;
+        state.game.startedAt = gs.startedAt;
+      } else if (gs && gs.launching) {
+        state.game.launching = true;
+      }
+    } catch { /* ignore */ }
+
+    const version = 'v' + ((state.appInfo && state.appInfo.version) || '0.1.0');
+    $('#onb-version').textContent = version;
+    $('#side-version').textContent = version;
+
+    const saved = state.config && state.config.language;
+    if (LANGS.includes(saved)) {
+      state.lang = saved;
+      state.installed = state.config.installed || {};
+      state.selected = state.config.selectedVersion || null;
+      $('#onboarding').classList.add('hidden');
+      enterShell();
+    } else {
+      state.lang = 'de';
+      $('#onboarding').classList.remove('hidden');
+      applyStaticText();
+      initOnboarding();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

@@ -1,0 +1,81 @@
+# Lagon Client
+
+Eigener Minecraft-Launcher im Blitz-Design (Electron) + eigene Fabric-Client-Mods.
+
+## Download
+
+**[⬇ Lagon Client installieren (Windows, 64 Bit)](https://github.com/LUBILUBIJBI/lagon-client/releases/latest/download/Lagon-Setup.exe)**
+
+Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (kein Java, kein Node):
+
+- **Startmenü:** Windows-Taste drücken, „Lagon“ tippen → **Lagon Client** erscheint (wie Lunar Client)
+- **Desktop-Verknüpfung** und Eintrag unter **Apps & Features** mit Deinstaller
+- Installation pro Benutzer nach `%LOCALAPPDATA%\Programs\lagon-client`, keine Admin-Rechte nötig
+- Angezeigt wird die App als **Lagon Client** (Icon + Name, Taskleiste, Startmenü)
+- Windows fragt beim ersten Start evtl. nach „Weitere Informationen → Trotzdem ausführen“
+  (die Datei ist noch nicht signiert – das ist normal bei kostenlosen Eigenbauten)
+- Beim ersten Start wird einmal die Sprache gewählt (Deutsch / English / 中文)
+- Spielordner: `%APPDATA%\.lagon` (in den Einstellungen änderbar)
+
+**Portable Variante (ohne Installation):**
+[Lagon.exe herunterladen](https://github.com/LUBILUBIJBI/lagon-client/releases/latest/download/Lagon.exe)
+– eine einzelne Datei, Doppelklick, fertig. **Alle Releases:**
+[github.com/LUBILUBIJBI/lagon-client/releases](https://github.com/LUBILUBIJBI/lagon-client/releases/latest)
+
+## Features (Stand)
+
+- Frameless Dark-UI, Theme **Inferno** (Rot + Sonnengelb)
+- **Spielen:** Version wählen, Offline-Profil oder Microsoft-Login, RAM automatisch/manuell
+- **Versionen:** 26.4.1, 1.21.11 (mit Fabric), 1.8.9, 1.7.10 (Vanilla) – automatischer Java-Download
+- **Charakter:** 3D-Skin-Vorschau, Skin-Upload (64×64 / 64×32), Modell klassisch/schlank,
+  Cape-Upload + Cape-Designer (kostenlos), animierte Capes später als Premium
+- **Mods:** Modrinth-Suche mit Icons, Ein-Klick-Installation passend zur Version,
+  eigene JAR-Dateien hinzufügen, aktivieren/deaktivieren, entfernen (für Fabric-Instanzen)
+- **Modpacks:** Modrinth-Modpacks (`.mrpack`) als isolierte Instanz installieren, entfernen
+- **Lagon Mods:** eingebaute Fabric-Client-Mods **Zoom** und **Fullbright** (Tasten frei
+  wählbar, an/aus); Quelle in `lagon-mods/`, gebaut mit `lagon-mods/build.ps1`
+- **Stop-Launch:** „Spielen“ wird während Start/Lauf zum Stop-Button (bricht Start ab bzw.
+  beendet das Spiel sauber)
+- **Microsoft-Login:** Device-Code-Flow, Client-ID in den Einstellungen
+- **Echte Windows-App:** Installer mit Startmenü-Eintrag „Lagon Client“, Desktop-Verknüpfung,
+  Apps-&-Features-Eintrag und Deinstaller (pro Benutzer, ohne Admin); zusätzlich portable EXE
+- **Auto-Update:** Beim Start fragt die App das neueste GitHub-Release ab und lädt es auf Klick
+  herunter: die installierte Version führt `Lagon-Setup.exe` still aus und startet neu, die
+  portable Version tauscht `Lagon.exe` aus (auch manuell in den Einstellungen)
+- Offline-Modus läuft ohne Konto (Einzelspieler / lokale Welten / eigene Server)
+
+## Selbst bauen
+
+Voraussetzungen: Node.js + npm, Windows 64 Bit.
+
+```powershell
+cd launcher
+npm install
+npm run dist
+```
+
+Ergebnis:
+- `dist/Lagon-Setup.exe` – Installer (richtige App mit Startmenü/Desktop/Deinstaller, ca. 116 MB)
+- `dist/Lagon.exe` – portable EXE (ca. 105 MB)
+
+`npm run dist` führt `tools/build_exe.js` aus (holt Electron, benennt `electron.exe` → `Lagon.exe`,
+kopiert App + Assets) und verpackt danach mit electron-builder beide Varianten.
+
+**Release auf GitHub:** Tag pushen (z. B. `git tag v0.4.1 && git push --tags`) – der Workflow
+`.github/workflows/release.yml` baut `Lagon-Setup.exe` und `Lagon.exe` automatisch und hängt
+beide an das Release. Die Download-Links oben zeigen immer auf das neueste Release.
+
+**Auto-Update:** In `launcher/package.json` steht unter `repository.url` das Repo
+`LUBILUBIJBI/lagon-client`. Die App liest daraus das Repo und vergleicht ihre Version
+(`package.json` → `version`) mit dem neuesten Release-Tag. Für ein Update reicht ein neuer
+Tag mit höherer Version – der Rest läuft über GitHub Actions und den Auto-Updater.
+
+## Struktur
+
+```
+launcher/        Electron-App (src/main, src/preload, src/renderer)
+tools/           build_exe.js, Icon-Pipeline (tools/icon)
+assets/          Branding / Icons
+docs/            PLAN.md, Screenshots
+dist/            Build-Ergebnis (Lagon-Setup.exe, Lagon.exe)
+```

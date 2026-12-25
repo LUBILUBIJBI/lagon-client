@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Lagon Client</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="titlebar">
+    <div class="tb-brand">
+      <img id="tb-icon" src="../../assets/icon-32.png" alt="">
+      <span>Lagon Client</span>
+    </div>
+    <div class="tb-drag"></div>
+    <div class="tb-controls">
+      <button id="win-min" class="tb-btn" type="button" data-i18n-title="win.min">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+      </button>
+      <button id="win-max" class="tb-btn" type="button" data-i18n-title="win.max">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+      <button id="win-close" class="tb-btn close" type="button" data-i18n-title="win.close">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <!-- ================= Sprachwahl beim ersten Start ================= -->
+    <section id="onboarding" class="screen hidden" aria-labelledby="onb-title">
+      <div class="onb-glow g1"></div>
+      <div class="onb-glow g2"></div>
+      <img class="onb-watermark" data-asset="logo" src="../../assets/lagon-icon-white.svg" alt="" aria-hidden="true">
+      <div class="onb-inner">
+        <div class="onb-logo"><img data-asset="logo" src="../../assets/lagon-icon-white.svg" alt="Lagon Client"></div>
+        <div class="onb-kicker"><span class="dot"></span><span data-i18n="onb.kicker"></span></div>
+        <h1 id="onb-title" data-i18n="onb.title"></h1>
+        <p class="onb-sub" data-i18n="onb.sub"></p>
+
+        <div class="lang-cards" id="lang-cards" role="radiogroup">
+          <button class="lang-card selected" type="button" data-lang="de" role="radio" aria-checked="true">
+            <span class="lang-badge">DE</span>
+            <span class="lang-name">Deutsch</span>
+            <span class="lang-hint" data-i18n="onb.langSub.de"></span>
+            <span class="lang-check" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </button>
+          <button class="lang-card" type="button" data-lang="en" role="radio" aria-checked="false">
+            <span class="lang-badge">EN</span>
+            <span class="lang-name">English</span>
+            <span class="lang-hint" data-i18n="onb.langSub.en"></span>
+            <span class="lang-check" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </button>
+          <button class="lang-card" type="button" data-lang="zh" role="radio" aria-checked="false">
+            <span class="lang-badge zh">中</span>
+            <span class="lang-name">中文</span>
+            <span class="lang-hint" data-i18n="onb.langSub.zh"></span>
+            <span class="lang-check" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <button id="continue-btn" class="btn-primary" type="button">
+          <span data-i18n="onb.continue"></span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10.5 5.5L15 10l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="onb-foot"><span>Lagon Client</span><span class="sep">·</span><span id="onb-version">v0.1.0</span></div>
+    </section>
+
+    <!-- ================= Haupt-App ================= -->
+    <div id="shell" class="hidden">
+      <aside class="sidebar">
+        <nav id="nav" aria-label="Hauptnavigation">
+          <button class="nav-item" type="button" data-nav="play">
+            <span class="nav-ico" data-ico="play"></span><span class="nav-label" data-i18n="nav.play"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="skin">
+            <span class="nav-ico" data-ico="skin"></span><span class="nav-label" data-i18n="nav.skin"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="mods">
+            <span class="nav-ico" data-ico="mods"></span><span class="nav-label" data-i18n="nav.mods"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="modpacks">
+            <span class="nav-ico" data-ico="package"></span><span class="nav-label" data-i18n="nav.modpacks"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="lagonmods">
+            <span class="nav-ico" data-ico="fire"></span><span class="nav-label" data-i18n="nav.lagonmods"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="versions">
+            <span class="nav-ico" data-ico="versions"></span><span class="nav-label" data-i18n="nav.versions"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="settings">
+            <span class="nav-ico" data-ico="settings"></span><span class="nav-label" data-i18n="nav.settings"></span>
+          </button>
+          <button class="nav-item" type="button" data-nav="extras">
+            <span class="nav-ico" data-ico="extras"></span><span class="nav-label" data-i18n="nav.extras"></span>
+          </button>
+        </nav>
+        <div class="side-foot">
+          <button class="side-lang" id="side-lang" type="button">
+            <span class="nav-ico" data-ico="globe"></span>
+            <span id="side-lang-label">Deutsch</span>
+            <span class="side-lang-code" id="side-lang-code">DE</span>
+          </button>
+          <div class="side-ver"><span>Lagon Client</span><span id="side-version">v0.1.0</span></div>
+          <button class="update-pill hidden" id="update-pill" type="button" title=""></button>
+        </div>
+      </aside>
+
+      <main id="main">
+        <section class="page" data-page="play"></section>
+        <section class="page hidden" data-page="skin"></section>
+        <section class="page hidden" data-page="mods"></section>
+        <section class="page hidden" data-page="modpacks"></section>
+        <section class="page hidden" data-page="lagonmods"></section>
+        <section class="page hidden" data-page="versions"></section>
+        <section class="page hidden" data-page="settings"></section>
+        <section class="page hidden" data-page="extras"></section>
+      </main>
+    </div>
+    <div id="modal-root"></div>
+  </div>
+</div>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

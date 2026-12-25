@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Lagon Client – HUD Vorschau</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1280px;height:720px;overflow:hidden;font-family:Consolas,"Cascadia Mono","Courier New",monospace}
+  .scene{position:relative;width:1280px;height:720px;
+    background:linear-gradient(180deg,#4a86d8 0%,#6ea8e8 45%,#a9d3f7 70%)}
+  .sun{position:absolute;left:1010px;top:70px;width:64px;height:64px;background:#fff4b8;box-shadow:0 0 40px 18px #fff4b855}
+  .cloud{position:absolute;background:#fff;opacity:.92}
+  .c1{left:320px;top:110px;width:150px;height:26px}
+  .c2{left:370px;top:84px;width:80px;height:26px}
+  .c3{left:600px;top:150px;width:120px;height:22px}
+  .c4{left:660px;top:128px;width:60px;height:22px}
+  .hill{position:absolute;bottom:212px;background:#3f7d3a}
+  .h1{left:0;width:190px;height:120px}
+  .h2{left:190px;width:150px;height:70px}
+  .h3{left:860px;width:240px;height:150px}
+  .h4{left:1100px;width:180px;height:90px}
+  .ground{position:absolute;left:0;top:508px;width:1280px;height:28px;
+    background:repeating-linear-gradient(90deg,#6abe30 0 64px,#5fb22b 64px 128px)}
+  .dirt{position:absolute;left:0;top:536px;width:1280px;height:184px;
+    background:repeating-linear-gradient(90deg,#8b5a2b 0 64px,#7c4f25 64px 128px),
+               repeating-linear-gradient(0deg,#00000022 0 32px,#00000000 32px 64px)}
+  .dirt{background-blend-mode:multiply}
+  .cross{position:absolute;left:636px;top:356px;width:8px;height:8px}
+  .cross:before{content:"";position:absolute;left:3px;top:-6px;width:2px;height:20px;background:#fff;box-shadow:0 0 0 1px #0006}
+  .cross:after{content:"";position:absolute;left:-6px;top:3px;width:20px;height:2px;background:#fff;box-shadow:0 0 0 1px #0006}
+
+  /* ---------- Lagon HUD ---------- */
+  .hud{position:absolute;color:#dff7ff;text-shadow:1px 1px 0 #04101f}
+  .panel{background:#0b1730cc;border:1px solid #5fe3ff55;border-radius:6px;box-shadow:0 0 0 1px #04101faa, 0 4px 14px #00000055}
+  .brand{left:18px;top:16px;display:flex;align-items:center;gap:9px;font-weight:700;font-size:19px;letter-spacing:1px}
+  .brand i{display:inline-block;width:9px;height:22px;background:linear-gradient(180deg,#fff2c0,#f7c14f,#b87512);border-radius:2px}
+  .brand b{color:#5fe3ff}
+  .brand em{font-style:normal;color:#f7c14f;font-size:12px;letter-spacing:2px;margin-left:2px}
+  .stats{left:18px;top:56px;padding:9px 12px 8px;font-size:15px;line-height:1.55;min-width:212px}
+  .stats .k{color:#8fb6d8}
+  .stats .v{color:#eaffff}
+  .stats .gold{color:#ffd257}
+  .stats .cy{color:#5fe3ff}
+
+  .keys{left:50%;transform:translateX(-50%);top:560px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .krow{display:flex;gap:6px}
+  .key{width:54px;height:50px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#dff7ff;background:#0b1730cc;border:1px solid #5fe3ff66;border-radius:6px;box-shadow:0 3px 0 #04101fcc}
+  .key.wide{width:114px;height:40px;font-size:13px;letter-spacing:1px}
+  .key.down{background:linear-gradient(180deg,#9af0ff,#38c9ff);color:#062038;border-color:#eaffff;box-shadow:0 0 14px #5fe3ffaa, 0 3px 0 #04101fcc;text-shadow:none}
+  .key.gold{border-color:#ffd25788}
+
+  .mods{right:18px;top:56px;text-align:right;font-size:15px;font-weight:700}
+  .mods div{background:linear-gradient(90deg,#0b173000,#0b1730cc 45%);border-right:3px solid #f7c14f;padding:3px 9px 3px 26px;margin-bottom:4px;color:#eaffff}
+  .mods div span{color:#5fe3ff}
+
+  .sprint{right:18px;top:300px;padding:7px 11px;font-size:13px;letter-spacing:1px}
+  .sprint b{color:#ffd257}
+  .sprint i{font-style:normal;color:#8fb6d8}
+
+  .tag{right:16px;bottom:12px;font-size:12px;color:#04101f;background:#5fe3ff;padding:3px 8px;border-radius:5px;text-shadow:none;font-weight:700}
+</style></head>
+<body><div class="scene">
+  <div class="sun"></div>
+  <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div>
+  <div class="hill h1"></div><div class="hill h2"></div><div class="hill h3"></div><div class="hill h4"></div>
+  <div class="ground"></div><div class="dirt"></div>
+  <div class="cross"></div>
+
+  <div class="hud brand"><i></i><b>LAGON</b><em>CLIENT</em></div>
+
+  <div class="hud panel stats">
+    <div><span class="k">FPS&nbsp;&nbsp;</span><span class="cy">144</span></div>
+    <div><span class="k">CPS&nbsp;&nbsp;</span><span class="gold">7</span> <span class="k">|</span> <span class="gold">5</span></div>
+    <div><span class="k">XYZ&nbsp;&nbsp;</span><span class="v">124 / 64 / -318</span></div>
+    <div><span class="k">TIME </span><span class="v">18:42</span></div>
+  </div>
+
+  <div class="hud mods">
+    <div><span>Keystrokes</span></div>
+    <div><span>CPS</span></div>
+    <div><span>FPS</span></div>
+    <div><span>Coordinates</span></div>
+    <div><span>Armor HUD</span></div>
+    <div><span>Toggle Sprint</span></div>
+  </div>
+
+  <div class="hud panel sprint"><b>TOGGLE SPRINT</b> <i>· AUS</i></div>
+
+  <div class="hud keys">
+    <div class="krow"><div class="key down">W</div></div>
+    <div class="krow"><div class="key down">A</div><div class="key">S</div><div class="key">D</div></div>
+    <div class="krow"><div class="key wide gold">LMB · 7 CPS</div><div class="key wide">RMB · 5 CPS</div></div>
+  </div>
+
+  <div class="hud tag">HUD-VORSCHAU · so ähnlich sieht es ingame aus</div>
+</div></body></html>

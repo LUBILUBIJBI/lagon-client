@@ -1,0 +1,79 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+function on(channel, callback) {
+  const listener = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+contextBridge.exposeInMainWorld('lagon', {
+  // config & system
+  getConfig: () => ipcRenderer.invoke('config:get'),
+  setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
+  getAssetUrls: () => ipcRenderer.invoke('assets:urls'),
+  getSystemInfo: () => ipcRenderer.invoke('system:info'),
+  getPathsInfo: () => ipcRenderer.invoke('paths:info'),
+  openExternal: (url) => ipcRenderer.invoke('shell:open', url),
+  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
+  openFolder: (which) => ipcRenderer.invoke('folder:open', which),
+
+  // versions
+  getCatalog: () => ipcRenderer.invoke('versions:catalog'),
+  installVersion: (mcVersion, fabric) => ipcRenderer.invoke('versions:install', { mcVersion, fabric: !!fabric }),
+  selectVersion: (key) => ipcRenderer.invoke('versions:select', key),
+  onTaskProgress: (callback) => on('task:progress', callback),
+
+  // game
+  getGameState: () => ipcRenderer.invoke('game:state'),
+  launchGame: () => ipcRenderer.invoke('game:launch'),
+  stopGame: () => ipcRenderer.invoke('game:stop'),
+  cancelLaunch: () => ipcRenderer.invoke('launch:cancel'),
+  onGameState: (callback) => on('game:state', callback),
+  onGameLog: (callback) => on('game:log', callback),
+
+  // Updates
+  getUpdateStatus: () => ipcRenderer.invoke('update:status'),
+  checkForUpdates: (force) => ipcRenderer.invoke('update:check', !!force),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  applyUpdate: () => ipcRenderer.invoke('update:apply'),
+  onUpdateAvailable: (callback) => on('update:available', callback),
+  onUpdateProgress: (callback) => on('update:progress', callback),
+
+  // Mods
+  listMods: (key) => ipcRenderer.invoke('mods:list', key),
+  searchModrinth: (query, mcVersion) => ipcRenderer.invoke('mods:search', query, mcVersion),
+  getModVersions: (projectId, mcVersion, loader) => ipcRenderer.invoke('mods:versions', projectId, mcVersion, loader),
+  installModrinth: (args) => ipcRenderer.invoke('mods:install-modrinth', args),
+  pickLocalMods: () => ipcRenderer.invoke('mods:install-local'),
+  removeMod: (args) => ipcRenderer.invoke('mods:remove', args),
+  toggleMod: (args) => ipcRenderer.invoke('mods:toggle', args),
+  openModsFolder: (key) => ipcRenderer.invoke('mods:open-folder', key),
+
+  // Modpacks (Modrinth)
+  listModpacks: () => ipcRenderer.invoke('modpacks:list'),
+  searchModpacks: (query) => ipcRenderer.invoke('modpacks:search', query),
+  installModpack: (args) => ipcRenderer.invoke('modpacks:install', args),
+  removeModpack: (key) => ipcRenderer.invoke('modpacks:remove', key),
+
+  // Charakter (Skin & Cape)
+  setCharacter: (patch) => ipcRenderer.invoke('character:set', patch),
+  pickCharacterPng: (kind) => ipcRenderer.invoke('character:pick-png', kind),
+  fetchOfficialSkin: () => ipcRenderer.invoke('character:fetch-official'),
+  uploadSkin: () => ipcRenderer.invoke('character:upload-skin'),
+
+  // Microsoft login
+  msStart: () => ipcRenderer.invoke('auth:ms-start'),
+  msCancel: () => ipcRenderer.invoke('auth:ms-cancel'),
+  logout: () => ipcRenderer.invoke('auth:logout'),
+  onMsDone: (callback) => on('auth:ms-done', callback),
+
+  // window controls
+  minimize: () => ipcRenderer.send('win:minimize'),
+  toggleMaximize: () => ipcRenderer.send('win:toggle-maximize'),
+  close: () => ipcRenderer.send('win:close'),
+  onMaximized: (callback) => on('win:maximized', callback)
+});

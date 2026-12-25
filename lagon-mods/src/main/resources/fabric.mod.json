@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "lagonmods",
+  "version": "0.1.0",
+  "name": "Lagon Mods",
+  "description": "Lagon Client Client-Mods: Zoom und Fullbright.",
+  "authors": [
+    "Lagon"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "lagon.mods.LagonModsClient"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "lagonmods.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=1.14",
+    "java": ">=21"
+  }
+}

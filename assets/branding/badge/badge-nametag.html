@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Lagon Badge – Nametag-Vorschau</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;background:#080b13;color:#e9edf6;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden}
+  .wrap{width:1180px;height:640px;padding:26px 34px}
+  h1{font-size:24px;font-weight:600;margin:0 0 4px}
+  .sub{color:#8b94a8;font-size:13.5px;margin:0 0 18px}
+  .sky{height:250px;border-radius:20px;background:linear-gradient(180deg,#7e9be9 0%,#8ba7ee 55%,#9db5f2 100%);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+  .sky:before{content:"";position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(180deg,#6fae4a,#5d9a3c)}
+  .plaque{position:relative;display:flex;align-items:center;gap:14px;background:rgba(20,26,44,.62);border-radius:6px;padding:10px 22px 10px 14px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+  .plaque img{width:78px;height:78px;display:block;image-rendering:auto}
+  .name{font-family:Consolas,'Cascadia Mono',monospace;font-weight:700;font-size:46px;letter-spacing:1px;color:#fff;text-shadow:3px 3px 0 rgba(0,0,0,.55)}
+  .row{display:flex;gap:18px;margin-top:18px}
+  .card{flex:1;background:#0d1526;border:1px solid #ffffff10;border-radius:16px;padding:14px 16px}
+  .card h2{font-size:11.5px;letter-spacing:1.3px;color:#5fe3ff;margin:0 0 10px;font-weight:600}
+  .gui{display:flex;align-items:flex-end;gap:26px}
+  .g{text-align:center}
+  .g .box{display:flex;align-items:center;justify-content:center;height:84px}
+  .g span{display:block;font-size:11px;color:#8794ab;margin-top:6px}
+  .files{font-size:12.5px;color:#aab3c5;line-height:1.7;margin-top:16px}
+  .code{color:#5fe3ff;background:#101624;padding:1px 6px;border-radius:6px}
+  .note{font-size:12px;color:#f7c14f;background:#f7c14f14;border:1px solid #f7c14f33;border-radius:10px;padding:8px 11px;line-height:1.45;margin-top:12px}
+</style></head>
+<body><div class="wrap">
+  <h1>Lagon-Badge – hochauflösende Textur</h1>
+  <p class="sub">Weißes Emblem im Neuneck-Rahmen als Badge vor dem Spielernamen (Nametag / Tab-Liste / Chat). Hier mit 256-px-Textur in der Vorschau.</p>
+  <div class="sky">
+    <div class="plaque"><img src="lagon-badge-256.png"><span class="name">Lubi</span></div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <h2>BADGE-GRÖSSEN IM SPIEL (GERÄTEPIXEL BEI GUI-SCALE 2)</h2>
+      <div class="gui">
+        <div class="g"><div class="box"><img src="lagon-badge-128.png" width="32" height="32"></div><span>16 GUI-px<br>= 32 Gerätepixel</span></div>
+        <div class="g"><div class="box"><img src="lagon-badge-128.png" width="40" height="40"></div><span>20 GUI-px<br>= 40 Gerätepixel</span></div>
+        <div class="g"><div class="box"><img src="lagon-badge-128.png" width="48" height="48"></div><span>24 GUI-px<br>= 48 Gerätepixel</span></div>
+        <div class="g"><div class="box"><img src="lagon-badge-128.png" width="64" height="64"></div><span>32 GUI-px<br>= 64 Gerätepixel</span></div>
+      </div>
+    </div>
+    <div class="card" style="flex:.9">
+      <h2>TEXTUREN</h2>
+      <div class="gui" style="align-items:center;gap:20px">
+        <div class="g"><div class="box" style="height:64px"><img src="lagon-badge-32.png" width="32" height="32"></div><span>32</span></div>
+        <div class="g"><div class="box" style="height:64px"><img src="lagon-badge-64.png" width="64" height="64"></div><span>64</span></div>
+        <div class="g"><div class="box" style="height:64px"><img src="lagon-badge-128.png" width="64" height="64"></div><span>128 (Master)</span></div>
+        <div class="g"><div class="box" style="height:64px"><img src="lagon-badge-256.png" width="64" height="64"></div><span>256</span></div>
+      </div>
+      <div class="note">Die Badge-Textur ist unabhängig von der Schriftgröße: 128×128 px Master (Neuneck-Rahmen + Emblem), im Spiel auf 16–24 GUI-Pixel gezeichnet → bei GUI-Scale 2–4 immer scharf, kein Pixelbrei.</div>
+    </div>
+  </div>
+  <div class="files"><span class="code">lagon-badge.svg</span> · <span class="code">lagon-badge-{32,64,128,256}.png</span> (transparent, mit Neuneck-Rahmen) in <span class="code">assets\branding\badge\</span></div>
+</div></body></html>

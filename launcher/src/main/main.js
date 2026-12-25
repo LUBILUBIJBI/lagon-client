@@ -1,0 +1,1162 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain, Menu, shell, clipboard, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { Store } = require('./store');
+const paths = require('./paths');
+const mojang = require('./mojang');
+const auth = require('./auth');
+const character = require('./character');
+const mods = require('./mods');
+const modpackLib = require('./modpacks');
+const updater = require('./updater');
+const { installInstance } = require('./installer');
+const { spawn } = require('child_process');
+const { launchGame, resolveMemoryMb } = require('./launch');
+
+const argv = process.argv.slice(1);
+const hasFlag = (flag) => argv.includes(flag);
+const argValue = (prefix) => {
+  const hit = argv.find((a) => a.startsWith(prefix + '='));
+  return hit ? hit.slice(prefix.length + 1) : null;
+};
+
+const SMOKE = hasFlag('--smoke');
+const SMOKE_OUT = argValue('--smoke-out');
+const DATA_DIR = argValue('--data-dir');
+
+if (DATA_DIR) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  app.setPath('userData', DATA_DIR);
+}
+app.setName('Lagon Client');
+if (process.platform === 'win32') app.setAppUserModelId('client.lagon.launcher');
+
+/** @type {BrowserWindow | null} */
+let win = null;
+/** @type {Store | null} */
+let store = null;
+let runningGame = null;
+let launchStoppedReason = null;
+let launchingGame = null;
+let launchCancelToken = { cancelled: false };
+let gameLogCount = 0;
+let gameLogWindowStart = 0;
+let msLoginSession = null;
+const tasks = new Map();
+const updateState = { checked: false, available: false, info: null, downloading: false, progress: 0, downloaded: null, error: null, applied: false };
+/** Wird in registerIpc gesetzt; createWindow liegt außerhalb und darf die Funktion nicht direkt aufrufen. */
+let triggerBackgroundUpdateCheck = null;
+
+function appRoot() {
+  const dir = path.join(__dirname, '..', '..');
+  return dir;
+}
+
+function assetPath(name) {
+  const packed = path.join(__dirname, '..', '..', 'assets', name);
+  if (fs.existsSync(packed)) return packed;
+  const unpacked = process.resourcesPath ? path.join(process.resourcesPath, 'lagon-assets', name) : packed;
+  return fs.existsSync(unpacked) ? unpacked : packed;
+}
+
+function assetUrl(name) {
+  const packed = path.join(__dirname, '..', '..', 'assets', name);
+  if (fs.existsSync(packed)) return '../'.repeat(3) + 'assets/' + name;
+  if (process.resourcesPath) return 'file:///' + path.join(process.resourcesPath, 'lagon-assets', name).replace(/\\/g, '/');
+  return '../'.repeat(3) + 'assets/' + name;
+}
+
+function assetDataUrl(name) {
+  for (const p of [path.join(__dirname, '..', '..', 'assets', name), process.resourcesPath ? path.join(process.resourcesPath, 'lagon-assets', name) : null]) {
+    if (p && fs.existsSync(p)) {
+      try {
+        const ext = path.extname(name).toLowerCase();
+        const mime = ext === '.svg' ? 'image/svg+xml' : (ext === '.ico' ? 'image/x-icon' : 'image/png');
+        return `data:${mime};base64,` + fs.readFileSync(p).toString('base64');
+      } catch { /* ignore */ }
+    }
+  }
+  return null;
+}
+
+function send(channel, payload) {
+  if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+    win.webContents.send(channel, payload);
+  }
+}
+
+function publicConfig() {
+  const data = JSON.parse(JSON.stringify(store.data));
+  if (data.profile && data.profile.type === 'microsoft') {
+    delete data.profile.accessToken;
+    delete data.profile.refreshToken;
+    delete data.profile.msAccessExpiresAt;
+  }
+  return data;
+}
+
+function refreshInstalled() {
+  let changed = false;
+  const gameDir = paths.resolveGameDir(store.data);
+  const installed = store.data.installed || (store.data.installed = {});
+  for (const key of Object.keys(installed)) {
+    const instFile = path.join(gameDir, 'versions', key, 'instance.json');
+    if (!fs.existsSync(instFile)) {
+      delete installed[key];
+      changed = true;
+    }
+  }
+  // pick up instances that exist on disk but are missing in the config
+  try {
+    const versionsDir = path.join(gameDir, 'versions');
+    for (const entry of fs.readdirSync(versionsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      let inst = null;
+      try { inst = JSON.parse(fs.readFileSync(path.join(versionsDir, entry.name, 'instance.json'), 'utf8')); } catch { inst = null; }
+      if (!inst || !inst.mcVersion) continue;
+      const base = {
+        id: entry.name,
+        mcVersion: inst.mcVersion,
+        fabric: !!inst.fabric,
+        loaderVersion: inst.loaderVersion || null,
+        installedAt: inst.installedAt || new Date().toISOString()
+      };
+      if (inst.modpack) base.modpack = inst.modpack;
+      if (inst.isolation) base.isolation = inst.isolation;
+      const prev = installed[entry.name];
+      if (!prev) { installed[entry.name] = base; changed = true; }
+      else if (JSON.stringify(prev) !== JSON.stringify(base)) { installed[entry.name] = base; changed = true; }
+    }
+  } catch { /* versions dir does not exist yet */ }
+  const keys = Object.keys(installed);
+  if (store.data.selectedVersion && !installed[store.data.selectedVersion]) {
+    store.data.selectedVersion = null;
+    changed = true;
+  }
+  if (!store.data.selectedVersion && keys.length) {
+    keys.sort((a, b) => String(installed[b].installedAt || '').localeCompare(String(installed[a].installedAt || '')));
+    store.data.selectedVersion = keys[0];
+    changed = true;
+  }
+  if (changed) store.save();
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1200,
+    height: 780,
+    minWidth: 1000,
+    minHeight: 660,
+    frame: false,
+    show: false,
+    backgroundColor: '#070b14',
+    title: 'Lagon Client',
+    icon: assetPath('icon.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: false
+    }
+  });
+
+  win.setMenuBarVisibility(false);
+  win.once('ready-to-show', () => {
+    if (!win) return;
+    win.show();
+    if (!SMOKE && !hasFlag('--no-update-check')) {
+      setTimeout(() => {
+        if (!win || win.isDestroyed()) return;
+        if (triggerBackgroundUpdateCheck) triggerBackgroundUpdateCheck();
+      }, 2500);
+    }
+  });
+  win.on('maximize', () => win && win.webContents.send('win:maximized', true));
+  win.on('unmaximize', () => win && win.webContents.send('win:maximized', false));
+  win.on('closed', () => { win = null; });
+
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+}
+
+function registerIpc() {
+  ipcMain.handle('config:get', () => {
+    refreshInstalled();
+    return publicConfig();
+  });
+
+  ipcMain.handle('config:set', (_event, patch) => {
+    if (!patch || typeof patch !== 'object') return publicConfig();
+    const clean = {};
+    if (typeof patch.language === 'string' && ['de', 'en', 'zh'].includes(patch.language)) clean.language = patch.language;
+    if ('profile' in patch) {
+      if (patch.profile === null) clean.profile = null;
+      else if (patch.profile && patch.profile.type === 'offline') {
+        const name = String(patch.profile.name || '').trim();
+        if (name.length >= 3 && name.length <= 16 && /^[A-Za-z0-9_.]+$/.test(name)) {
+          clean.profile = { type: 'offline', name };
+        }
+      }
+    }
+    if ('gameDir' in patch) {
+      clean.gameDir = typeof patch.gameDir === 'string' && patch.gameDir.trim() ? patch.gameDir.trim() : null;
+    }
+    if (patch.memory && typeof patch.memory === 'object') {
+      clean.memory = {};
+      if ('auto' in patch.memory) clean.memory.auto = !!patch.memory.auto;
+      if ('mb' in patch.memory) {
+        const mb = Number(patch.memory.mb);
+        clean.memory.mb = Number.isFinite(mb) && mb > 0 ? Math.round(mb) : null;
+      }
+    }
+    if ('clientId' in patch) {
+      clean.clientId = typeof patch.clientId === 'string' && patch.clientId.trim() ? patch.clientId.trim() : null;
+    }
+    if ('selectedVersion' in patch) {
+      const key = patch.selectedVersion;
+      if (key === null || (store.data.installed && store.data.installed[key])) clean.selectedVersion = key;
+    }
+    if (patch.lagonMods && typeof patch.lagonMods === 'object') {
+      const lm = {};
+      const validKey = (v) => Number.isInteger(v) && v >= 32 && v <= 348;
+      if ('zoom' in patch.lagonMods) lm.zoom = !!patch.lagonMods.zoom;
+      if ('fullbright' in patch.lagonMods) lm.fullbright = !!patch.lagonMods.fullbright;
+      if ('zoomKey' in patch.lagonMods && validKey(Number(patch.lagonMods.zoomKey))) lm.zoomKey = Number(patch.lagonMods.zoomKey);
+      if ('fullbrightKey' in patch.lagonMods && validKey(Number(patch.lagonMods.fullbrightKey))) lm.fullbrightKey = Number(patch.lagonMods.fullbrightKey);
+      if ('fullbrightLevel' in patch.lagonMods) {
+        const lvl = Number(patch.lagonMods.fullbrightLevel);
+        lm.fullbrightLevel = Number.isFinite(lvl) ? Math.max(0, Math.min(16, Math.round(lvl))) : 15;
+      }
+      if (Object.keys(lm).length) clean.lagonMods = lm;
+    }
+    store.set(clean);
+    if ('gameDir' in clean) {
+      refreshInstalled();
+      return publicConfig();
+    }
+    return publicConfig();
+  });
+
+  ipcMain.handle('assets:urls', () => ({
+    icon: assetUrl('icon-32.png'),
+    logo: assetUrl('lagon-icon-white.svg'),
+    iconData: assetDataUrl('icon-32.png'),
+    logoData: assetDataUrl('lagon-icon-white.svg')
+  }));
+
+  // -------------------------------------------------------------------------
+  // Modpacks (Modrinth, Fabric, isolierte Instanz)
+  // -------------------------------------------------------------------------
+  ipcMain.handle('modpacks:list', () => {
+    refreshInstalled();
+    const packs = [];
+    for (const [key, info] of Object.entries(store.data.installed || {})) {
+      if (info && info.modpack) packs.push({ key, ...info.modpack, mcVersion: info.mcVersion, fabric: !!info.fabric });
+    }
+    return packs;
+  });
+
+  ipcMain.handle('modpacks:search', async (_event, query) => {
+    return modpackLib.searchModrinth(String(query || ''));
+  });
+
+  ipcMain.handle('modpacks:install', async (_event, args) => {
+    const projectId = String((args && args.projectId) || '').trim();
+    const slug = String((args && args.slug) || '').trim();
+    if (!projectId && !slug) throw new Error('Kein Modpack angegeben.');
+    const emit = (p) => send('task:progress', { taskId: `pack:${projectId}`, kind: 'modpack', projectId, ...p });
+    const gameDir = paths.resolveGameDir(store.data);
+    const result = await modpackLib.installModpack({ gameDir, project: { projectId, slug }, emit, httpPost: (u, body) => fetchBuffer(u, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }) });
+    store.data.installed[result.key] = {
+      id: result.key,
+      mcVersion: result.mcVersion,
+      fabric: true,
+      loaderVersion: result.loaderVersion || null,
+      installedAt: new Date().toISOString(),
+      modpack: result.modpack,
+      isolation: result.isolation
+    };
+    store.data.selectedVersion = result.key;
+    store.save();
+    return { ...result, config: publicConfig() };
+  });
+
+  ipcMain.handle('modpacks:remove', async (_event, key) => {
+    refreshInstalled();
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Modpack nicht gefunden.');
+    if (!info.modpack) throw new Error('Diese Instanz ist kein Modpack.');
+    if (runningGame) throw new Error('Bitte beende zuerst das laufende Spiel.');
+    const gameDir = paths.resolveGameDir(store.data);
+    const instDir = path.join(gameDir, 'versions', key);
+    const resolved = path.resolve(instDir);
+    if (resolved.startsWith(path.resolve(path.join(gameDir, 'versions')) + path.sep)) {
+      fs.rmSync(resolved, { recursive: true, force: true });
+    }
+    delete store.data.installed[key];
+    if (store.data.selectedVersion === key) {
+      store.data.selectedVersion = Object.keys(store.data.installed)[0] || null;
+    }
+    store.save();
+    return publicConfig();
+  });
+
+  // -------------------------------------------------------------------------
+  // Updates (GitHub Releases)
+  // -------------------------------------------------------------------------
+  function updateStatus() {
+    return {
+      current: app.getVersion(),
+      checked: updateState.checked,
+      available: updateState.available,
+      version: updateState.info ? updateState.info.version : null,
+      url: updateState.info ? updateState.info.url : null,
+      size: updateState.info ? updateState.info.size : null,
+      downloading: updateState.downloading,
+      progress: updateState.progress,
+      downloaded: !!updateState.downloaded,
+      applied: updateState.applied,
+      error: updateState.error
+    };
+  }
+
+  ipcMain.handle('update:status', () => updateStatus());
+
+  async function checkForUpdates(force) {
+    if (updateState.checked && !force) return updateStatus();
+    const repo = updater.resolveRepo(app, appRoot());
+    if (!repo) {
+      updateState.checked = true;
+      updateState.error = null;
+      updateState.repoMissing = true;
+      return updateStatus();
+    }
+    updateState.repoMissing = false;
+    try {
+      const res = await updater.checkForUpdate({ currentVersion: app.getVersion(), repo });
+      updateState.checked = true;
+      updateState.repoMissing = false;
+      updateState.error = null;
+      if (res.available) {
+        updateState.available = true;
+        updateState.info = res;
+      } else {
+        updateState.available = false;
+      }
+    } catch (err) {
+      updateState.checked = true;
+      updateState.error = err && err.message ? err.message : String(err);
+    }
+    return updateStatus();
+  }
+
+  async function checkUpdateInBackground() {
+    if (updateState.checked) return;
+    if (!updater.canSelfUpdate()) return;
+    const status = await checkForUpdates(false);
+    if (status.available) send('update:available', status);
+  }
+  triggerBackgroundUpdateCheck = checkUpdateInBackground;
+
+  ipcMain.handle('update:check', (_event, force) => checkForUpdates(!!force));
+
+  ipcMain.handle('update:download', async () => {
+    if (!updateState.available || !updateState.info) throw new Error('Kein Update verfügbar.');
+    if (updateState.downloading) throw new Error('Update wird bereits geladen.');
+    const exe = updater.launcherExePath();
+    if (!updater.canSelfUpdate()) {
+      throw new Error('Updates gehen nur in der installierten oder portablen Lagon-App (nicht im Entwicklungsmodus).');
+    }
+    updateState.downloading = true;
+    updateState.progress = 0;
+    updateState.error = null;
+    const startedAt = Date.now();
+    let lastSent = 0;
+    try {
+      const res = await updater.downloadUpdate(updateState.info, {
+        currentExePath: exe,
+        onProgress: (got, total) => {
+          const now = Date.now();
+          if (now - lastSent > 250 || got >= total) {
+            lastSent = now;
+            updateState.progress = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+            send('update:progress', { progress: updateState.progress, got, total });
+          }
+        }
+      });
+      updateState.downloaded = res.file;
+      updateState.downloading = false;
+      updateState.progress = 100;
+      send('update:progress', { progress: 100, done: true, elapsedMs: Date.now() - startedAt });
+      return updateStatus();
+    } catch (err) {
+      updateState.downloading = false;
+      updateState.error = err && err.message ? err.message : String(err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle('update:apply', () => {
+    if (!updateState.downloaded) throw new Error('Update wurde noch nicht geladen.');
+    const exe = updater.launcherExePath();
+    const mode = updateState.info && updateState.info.mode ? updateState.info.mode : undefined;
+    const ok = updater.applyUpdateOnExit(exe, updateState.downloaded, true, { mode, pid: process.pid });
+    if (ok) {
+      updateState.applied = true;
+      setTimeout(() => app.quit(), 200);
+    }
+    return ok;
+  });
+
+  ipcMain.handle('app:info', () => ({
+    name: 'Lagon Client',
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node
+  }));
+
+  ipcMain.handle('system:info', () => ({
+    totalMemMb: Math.round(os.totalmem() / 1048576),
+    freeMemMb: Math.round(os.freemem() / 1048576),
+    cpus: os.cpus().length,
+    platform: process.platform,
+    arch: process.arch,
+    autoMemoryMb: resolveMemoryMb({ memory: { auto: true } })
+  }));
+
+  ipcMain.handle('paths:info', () => ({
+    defaultGameDir: paths.defaultGameDir(),
+    defaultMinecraftDir: paths.defaultMinecraftDir(),
+    effectiveGameDir: paths.resolveGameDir(store.data)
+  }));
+
+  ipcMain.on('win:minimize', () => win && win.minimize());
+  ipcMain.on('win:toggle-maximize', () => {
+    if (!win) return;
+    if (win.isMaximized()) win.unmaximize(); else win.maximize();
+  });
+  ipcMain.on('win:close', () => win && win.close());
+
+  ipcMain.handle('shell:open', (_event, url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url);
+    return false;
+  });
+
+  ipcMain.handle('clipboard:write', (_event, text) => {
+    clipboard.writeText(String(text || ''));
+    return true;
+  });
+
+  ipcMain.handle('dialog:pickFolder', async () => {
+    if (!win) return null;
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Spielordner wählen',
+      properties: ['openDirectory', 'createDirectory']
+    });
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+  });
+
+  ipcMain.handle('folder:open', async (_event, which) => {
+    const gameDir = paths.resolveGameDir(store.data);
+    const map = {
+      game: gameDir,
+      logs: path.join(gameDir, 'logs'),
+      versions: path.join(gameDir, 'versions'),
+      runtime: path.join(gameDir, 'runtime')
+    };
+    const target = map[which];
+    if (!target) return 'Unbekannter Ordner.';
+    fs.mkdirSync(target, { recursive: true });
+    return shell.openPath(target);
+  });
+
+  // -------------------------------------------------------------------------
+  // Versionen / Installation
+  // -------------------------------------------------------------------------
+  ipcMain.handle('versions:catalog', async () => {
+    refreshInstalled();
+    const catalog = await mojang.getCatalog();
+    return {
+      catalog,
+      installed: store.data.installed || {},
+      selected: store.data.selectedVersion || null
+    };
+  });
+
+  ipcMain.handle('versions:install', async (_event, args) => {
+    const mcVersion = String((args && args.mcVersion) || '').trim();
+    const fabric = !!(args && args.fabric);
+    if (!mcVersion) throw new Error('Keine Version angegeben.');
+    if (fabric && !mojang.supportsFabric(mcVersion)) throw new Error(`Fabric ist für ${mcVersion} nicht verfügbar.`);
+    const key = paths.instanceKey(mcVersion, fabric);
+    if (tasks.has(key)) throw new Error('Diese Version wird bereits installiert.');
+    refreshInstalled();
+    tasks.set(key, true);
+    const gameDir = paths.resolveGameDir(store.data);
+    const emit = (progress) => send('task:progress', { taskId: key, instanceKey: key, ...progress });
+    try {
+      const info = await installInstance({ gameDir, mcVersion, fabric, emit });
+      // bestehende Modpack-Metadaten (Name/Icon/Modliste) beim Neu-Installieren erhalten
+      const prevInst = store.data.installed[key] || {};
+      store.data.installed[key] = {
+        ...prevInst,
+        id: key,
+        mcVersion,
+        fabric,
+        loaderVersion: info.loaderVersion || null,
+        installedAt: info.installedAt
+      };
+      if (!store.data.selectedVersion || !store.data.installed[store.data.selectedVersion]) {
+        store.data.selectedVersion = key;
+      }
+      store.save();
+      return { instance: store.data.installed[key], config: publicConfig() };
+    } finally {
+      tasks.delete(key);
+    }
+  });
+
+  ipcMain.handle('versions:select', (_event, key) => {
+    refreshInstalled();
+    if (key && !(store.data.installed && store.data.installed[key])) throw new Error('Diese Version ist nicht installiert.');
+    store.set({ selectedVersion: key || null });
+    return publicConfig();
+  });
+
+  // -------------------------------------------------------------------------
+  // Microsoft-Login (Device-Code-Flow)
+  // -------------------------------------------------------------------------
+  ipcMain.handle('auth:ms-start', async () => {
+    const clientId = store.data.clientId;
+    if (!clientId) throw new Error('Bitte trage zuerst in den Einstellungen deine Microsoft Client-ID ein.');
+    if (msLoginSession) msLoginSession.cancelled = true;
+    const dc = await auth.startDeviceCode(clientId);
+    const session = { cancelled: false };
+    msLoginSession = session;
+    (async () => {
+      try {
+        const profile = await auth.waitForMicrosoftLogin({
+          clientId,
+          deviceCode: dc.device_code,
+          interval: dc.interval,
+          expiresIn: dc.expires_in,
+          isCancelled: () => session.cancelled || msLoginSession !== session
+        });
+        if (session.cancelled) return;
+        msLoginSession = null;
+        store.set({ profile });
+        send('auth:ms-done', { ok: true, config: publicConfig() });
+      } catch (err) {
+        if (session.cancelled) return;
+        msLoginSession = null;
+        send('auth:ms-done', { ok: false, error: err && err.message ? err.message : String(err) });
+      }
+    })();
+    return {
+      userCode: dc.user_code,
+      verificationUri: dc.verification_uri || dc.verification_url || 'https://microsoft.com/devicelogin',
+      expiresIn: dc.expires_in,
+      interval: dc.interval
+    };
+  });
+
+  ipcMain.handle('auth:ms-cancel', () => {
+    if (msLoginSession) msLoginSession.cancelled = true;
+    msLoginSession = null;
+    return true;
+  });
+
+  ipcMain.handle('auth:logout', () => {
+    if (msLoginSession) msLoginSession.cancelled = true;
+    msLoginSession = null;
+    store.set({ profile: null });
+    return publicConfig();
+  });
+
+  // -------------------------------------------------------------------------
+  // Mods (Modrinth + lokale Downloads)
+  // -------------------------------------------------------------------------
+  function requireFabricInstance(key) {
+    refreshInstalled();
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Bitte installiere und wähle zuerst eine Version.');
+    if (!info.fabric) {
+      throw new Error('Mods brauchen Fabric. Installiere die Version in „Versionen“ neu und wähle dort Fabric.');
+    }
+    return info;
+  }
+
+  // Mods-Ordner einer Instanz: Modpacks nutzen versions/<key>/game/mods, normale Fabric-Instanzen versions/<key>/mods
+  function modsDirFor(key, info) {
+    const gameDir = paths.resolveGameDir(store.data);
+    const instDir = path.join(gameDir, 'versions', key);
+    if (info && info.isolation) return path.join(instDir, 'game', 'mods');
+    return path.join(instDir, 'mods');
+  }
+
+  ipcMain.handle('mods:dir-info', (_event, key) => {
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) return null;
+    return { dir: modsDirFor(key, info), isolation: !!info.isolation };
+  });
+
+  ipcMain.handle('mods:list', async (_event, key) => {
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) return { key: key || null, fabric: false, installed: [], disabled: [], dir: null };
+    const gameDir = paths.resolveGameDir(store.data);
+    const res = await mods.listLocalMods(modsDirFor(key, info));
+    return { key, fabric: !!info.fabric, mcVersion: info.mcVersion, isolation: !!info.isolation, ...res };
+  });
+
+  ipcMain.handle('mods:search', async (_event, query, mcVersion) => {
+    return mods.searchModrinth(String(query || ''), mcVersion || null);
+  });
+
+  ipcMain.handle('mods:versions', async (_event, projectId, mcVersion, loader) => {
+    return mods.getProjectVersions(String(projectId || ''), mcVersion || null, loader || 'fabric');
+  });
+
+  ipcMain.handle('mods:install-modrinth', async (_event, args) => {
+    const key = args && args.key;
+    const info = requireFabricInstance(key);
+    const gameDir = paths.resolveGameDir(store.data);
+    return mods.installFromModrinth({
+      gameDir,
+      key,
+      destDir: modsDirFor(key, info),
+      projectId: String((args && args.projectId) || ''),
+      versionId: (args && args.versionId) || null,
+      mcVersion: info.mcVersion,
+      loader: args && args.loader
+    });
+  });
+
+  ipcMain.handle('mods:install-local', async () => {
+    if (!win) return null;
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Mod-Dateien wählen',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Mod-JAR', extensions: ['jar'] }]
+    });
+    if (result.canceled || !result.filePaths.length) return [];
+    const key = store.data.selectedVersion;
+    const info = requireFabricInstance(key);
+    const gameDir = paths.resolveGameDir(store.data);
+    const installed = [];
+    const errors = [];
+    for (const file of result.filePaths) {
+      try {
+        installed.push(await mods.installLocalJar({ gameDir, key, destDir: modsDirFor(key, info), sourcePath: file }));
+      } catch (err) {
+        errors.push(`${path.basename(file)}: ${err.message}`);
+      }
+    }
+    return { installed, errors };
+  });
+
+  ipcMain.handle('mods:remove', async (_event, args) => {
+    const key = args && args.key;
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Instance nicht gefunden.');
+    const gameDir = paths.resolveGameDir(store.data);
+    return mods.removeLocalMod({ gameDir, key, destDir: modsDirFor(key, info), file: args && args.file });
+  });
+
+  ipcMain.handle('mods:toggle', async (_event, args) => {
+    const key = args && args.key;
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Instance nicht gefunden.');
+    const gameDir = paths.resolveGameDir(store.data);
+    return mods.toggleLocalMod({ gameDir, key, destDir: modsDirFor(key, info), file: args && args.file });
+  });
+
+  ipcMain.handle('mods:open-folder', async (_event, key) => {
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) return 'Instance nicht gefunden.';
+    const dir = modsDirFor(key, info);
+    fs.mkdirSync(dir, { recursive: true });
+    return shell.openPath(dir);
+  });
+
+  // -------------------------------------------------------------------------
+  // Charakter: Skin & Cape
+  // -------------------------------------------------------------------------
+  function persistCharacter() {
+    try {
+      character.saveCharacterFiles(paths.resolveGameDir(store.data), store.data.character);
+    } catch (err) {
+      console.error('[character] Dateien konnten nicht gespeichert werden:', err.message);
+    }
+  }
+
+  ipcMain.handle('character:set', (_event, patch) => {
+    if (!patch || typeof patch !== 'object') return publicConfig();
+    const next = { ...store.data.character };
+    if ('model' in patch && (patch.model === 'classic' || patch.model === 'slim')) next.model = patch.model;
+    if ('skin' in patch) {
+      if (patch.skin === null || patch.skin === '') {
+        next.skin = null;
+        next.skinSource = 'default';
+      } else {
+        const { buffer, width, height } = character.parsePngDataUrl(patch.skin);
+        if (!((width === 64 && height === 64) || (width === 64 && height === 32))) {
+          throw new Error('Skin muss 64×64 oder 64×32 Pixel groß sein.');
+        }
+        character.validateSkin(buffer);
+        next.skin = patch.skin;
+        next.skinSource = patch.skinSource === 'official' ? 'official' : 'custom';
+      }
+    }
+    if ('cape' in patch) {
+      if (patch.cape === null || patch.cape === '') {
+        next.cape = null;
+      } else {
+        const { buffer } = character.parsePngDataUrl(patch.cape);
+        character.validateCape(buffer);
+        next.cape = patch.cape;
+      }
+    }
+    store.set({ character: next });
+    persistCharacter();
+    return publicConfig();
+  });
+
+  ipcMain.handle('character:pick-png', async (_event, kind) => {
+    if (!win) return null;
+    const isCape = kind === 'cape';
+    const result = await dialog.showOpenDialog(win, {
+      title: isCape ? 'Cape-PNG wählen' : 'Skin-PNG wählen',
+      properties: ['openFile'],
+      filters: [{ name: 'PNG-Bilder', extensions: ['png'] }]
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    const file = result.filePaths[0];
+    const buffer = fs.readFileSync(file);
+    if (buffer.length > 2 * 1024 * 1024) throw new Error('Die Datei ist zu groß (maximal 2 MB).');
+    const info = character.parsePngBuffer(buffer);
+    return {
+      name: path.basename(file),
+      width: info.width,
+      height: info.height,
+      dataUrl: 'data:image/png;base64,' + buffer.toString('base64')
+    };
+  });
+
+  ipcMain.handle('character:fetch-official', async () => {
+    const profile = store.data.profile;
+    if (!profile || profile.type !== 'microsoft') {
+      throw new Error('Melde dich zuerst mit Microsoft an, um deinen Minecraft-Skin zu laden.');
+    }
+    const fresh = await auth.ensureFreshProfile(profile);
+    if (fresh !== profile) store.set({ profile: fresh });
+    const textures = await character.fetchOfficialTextures(fresh);
+    const next = { ...store.data.character };
+    let found = false;
+    if (textures.skin) {
+      next.skin = textures.skin;
+      next.skinSource = 'official';
+      found = true;
+    }
+    if (textures.cape) next.cape = textures.cape;
+    if (found) {
+      store.set({ character: next });
+      persistCharacter();
+    }
+    return { config: publicConfig(), found: { skin: !!textures.skin, cape: !!textures.cape } };
+  });
+
+  ipcMain.handle('character:upload-skin', async () => {
+    let profile = store.data.profile;
+    if (!profile || profile.type !== 'microsoft') {
+      throw new Error('Melde dich zuerst mit Microsoft an, um deinen Skin im Spiel zu ändern.');
+    }
+    const next = store.data.character;
+    if (!next.skin) throw new Error('Lade zuerst einen eigenen Skin hoch.');
+    const { buffer } = character.parsePngDataUrl(next.skin);
+    character.validateSkin(buffer);
+    const gameDir = paths.resolveGameDir(store.data);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let result;
+      try {
+        result = await character.uploadSkinToMinecraft(profile, buffer, next.model);
+      } catch (err) {
+        throw new Error('Minecraft konnte nicht erreicht werden: ' + (err && err.message ? err.message : err));
+      }
+      if (result.ok) {
+        store.set({ character: { ...next, appliedAt: new Date().toISOString() } });
+        persistCharacter();
+        return { config: publicConfig(), ok: true };
+      }
+      if (result.unauthorized && attempt === 0) {
+        try {
+          profile = await auth.refreshMicrosoftProfile(profile);
+          store.set({ profile });
+          continue;
+        } catch (err) {
+          throw new Error('Microsoft-Sitzung abgelaufen. Bitte melde dich neu an.');
+        }
+      }
+      throw new Error(result.error || 'Skin konnte nicht hochgeladen werden.');
+    }
+    throw new Error('Skin konnte nicht hochgeladen werden.');
+  });
+
+  // -------------------------------------------------------------------------
+  // Spiel starten
+  // -------------------------------------------------------------------------
+  ipcMain.handle('game:state', () => ({
+    running: !!runningGame,
+    launching: !!launchingGame,
+    pid: runningGame ? runningGame.pid : null,
+    startedAt: runningGame ? runningGame.startedAt : null
+  }));
+
+  async function stopRunningGame(reason) {
+    const rg = runningGame;
+    if (!rg || !rg.child) return false;
+    const child = rg.child;
+    launchStoppedReason = reason || 'user';
+    try {
+      if (process.platform === 'win32') {
+        // Java-Prozess beenden (kein Fenster, das Programmende reicht nicht immer)
+        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        await new Promise((resolve) => {
+          const t = setTimeout(() => { try { child.kill(); } catch { /* ignore */ } resolve(); }, 2500);
+          child.once('exit', () => { clearTimeout(t); resolve(); });
+        });
+      } else {
+        child.kill('SIGTERM');
+      }
+    } catch { /* ignore */ }
+    return true;
+  }
+
+  ipcMain.handle('game:stop', () => stopRunningGame('user'));
+
+  ipcMain.handle('launch:cancel', () => {
+    if (!launchingGame) return { cancelled: false };
+    launchCancelToken.cancelled = true;
+    return { cancelled: true };
+  });
+
+  ipcMain.handle('game:launch', async () => {
+    if (runningGame) throw new Error('Es läuft bereits ein Spiel.');
+    if (launchingGame) throw new Error('Das Spiel wird bereits gestartet.');
+    const cancelToken = { cancelled: false };
+    launchCancelToken = cancelToken;
+    launchingGame = { startedAt: Date.now() };
+    send('game:state', { launching: true });
+    const profile = store.data.profile;
+    if (!profile) throw new Error('Bitte melde dich zuerst an.');
+    refreshInstalled();
+    const key = store.data.selectedVersion;
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Bitte installiere und wähle zuerst eine Version.');
+
+    let launchProfile = profile;
+    if (profile.type === 'microsoft') {
+      const fresh = await auth.ensureFreshProfile(profile);
+      if (fresh !== profile) {
+        store.set({ profile: fresh });
+        launchProfile = fresh;
+      }
+    }
+
+    try {
+    const gameDir = paths.resolveGameDir(store.data);
+    gameLogCount = 0;
+    gameLogWindowStart = Date.now();
+    let launchedPid = null;
+    let earlyExit = null;
+    // Eingebaute Lagon-Mods (Zoom + Fullbright) für Fabric-Instanzen bereitstellen
+    try {
+      if (info.fabric) {
+        const srcJar = assetPath('lagon-mods/lagon-mods.jar');
+        if (fs.existsSync(srcJar)) {
+          const lm = store.data.lagonMods || {};
+          const modsOff = (k) => k === 'zoom' ? lm.zoom === false : (k === 'fullbright' ? lm.fullbright === false : false);
+          // Modpack-Instanzen: versions/<key>/game/mods (isolierter Spielordner); normale Instanzen: lagon-mods/
+          const targetDir = info.isolation
+            ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
+            : path.join(gameDir, 'lagon-mods');
+          fs.mkdirSync(targetDir, { recursive: true });
+          if (modsOff('zoom') && modsOff('fullbright')) {
+            fs.rmSync(path.join(targetDir, 'lagon-mods.jar'), { force: true });
+          } else {
+            fs.copyFileSync(srcJar, path.join(targetDir, 'lagon-mods.jar'));
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[lagon-mods] konnte nicht bereitgestellt werden:', err && err.message ? err.message : err);
+    }
+    // Modpack-Instanzen: eigener Spielordner versions/<key>/game
+    const workDir = info.isolation ? path.join(gameDir, 'versions', info.id, 'game') : gameDir;
+    if (info.isolation) fs.mkdirSync(workDir, { recursive: true });
+    const result = await launchGame({
+      gameDir: workDir,
+      config: store.data,
+      instance: info,
+      profile: launchProfile,
+      onLog: (line) => {
+        const now = Date.now();
+        if (now - gameLogWindowStart > 1000) {
+          gameLogWindowStart = now;
+          gameLogCount = 0;
+        }
+        if (gameLogCount < 15) {
+          gameLogCount += 1;
+          send('game:log', { line: line.slice(0, 500) });
+        }
+      },
+      shouldCancel: () => cancelToken.cancelled,
+      onExit: (exitInfo) => {
+        if (!runningGame || runningGame.pid !== launchedPid) {
+          earlyExit = exitInfo;
+          return;
+        }
+        const stopped = !!launchStoppedReason;
+        launchStoppedReason = null;
+        runningGame = null;
+        send('game:state', { running: false, ...exitInfo, stopped });
+      }
+    });
+
+    if (cancelToken.cancelled && result.child) {
+      try { result.child.kill(); } catch { /* ignore */ }
+      launchingGame = null;
+      return { running: false, cancelled: true, pid: result.pid };
+    }
+    launchedPid = result.pid;
+    if (earlyExit) {
+      const state = { running: false, pid: result.pid, code: earlyExit.code, signal: earlyExit.signal, early: true, tail: earlyExit.tail || [] };
+      send('game:state', state);
+      return state;
+    }
+    runningGame = {
+      pid: result.pid,
+      child: result.child,
+      startedAt: Date.now(),
+      logFile: result.logFile
+    };
+    const state = { running: true, pid: result.pid, startedAt: runningGame.startedAt, memMb: result.plan.memMb };
+    send('game:state', state);
+    return state;
+    } catch (err) {
+      if (cancelToken.cancelled) return { running: false, cancelled: true };
+      throw err;
+    } finally {
+      if (launchCancelToken === cancelToken) {
+        launchingGame = null;
+        if (!runningGame) send('game:state', { launching: false });
+      }
+    }
+  });
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function runningGameStoppedReason(exitInfo) { return !!(exitInfo && exitInfo.stopped) || (exitInfo && exitInfo.code === null && exitInfo.signal === 'SIGTERM'); }
+
+async function runSmoke() {
+  if (!SMOKE_OUT || !win) {
+    if (win) win.webContents.once('did-finish-load', () => app.quit());
+    return;
+  }
+  fs.mkdirSync(SMOKE_OUT, { recursive: true });
+  const wc = win.webContents;
+  const shot = async (name) => {
+    const image = await wc.capturePage();
+    fs.writeFileSync(path.join(SMOKE_OUT, name + '.png'), image.toPNG());
+    console.log('[smoke] ' + name);
+  };
+  const run = async (js) => {
+    try {
+      return await wc.executeJavaScript(js, true);
+    } catch (err) {
+      console.error('[smoke] step failed:', err && err.message ? err.message : err);
+      return null;
+    }
+  };
+  const waitFor = async (js, timeout = 8000) => {
+    const start = Date.now();
+    while (Date.now() - start < timeout) {
+      try {
+        if (await wc.executeJavaScript(js, true)) return true;
+      } catch { /* page still loading */ }
+      await sleep(100);
+    }
+    return false;
+  };
+  try {
+    await wc.insertCSS('*,*::before,*::after{animation:none!important;transition:none!important}');
+    await waitFor(`!!document.querySelector('#onboarding:not(.hidden), #shell:not(.hidden)')`);
+    await sleep(350);
+    await shot('01-onboarding-de');
+    await run(`document.querySelector('[data-lang="en"]').click()`);
+    await sleep(400);
+    await shot('02-onboarding-en');
+    await run(`document.querySelector('[data-lang="zh"]').click()`);
+    await sleep(400);
+    await shot('03-onboarding-zh');
+    await run(`document.querySelector('[data-lang="de"]').click()`);
+    await sleep(250);
+    await run(`document.querySelector('#continue-btn').click()`);
+    await waitFor(`!!document.querySelector('#shell:not(.hidden)')`);
+    await sleep(500);
+    await shot('04-play');
+    await run(`document.querySelector('[data-nav="skin"]').click()`);
+    await waitFor(`!!document.querySelector('#skin-canvas')`);
+    await sleep(900);
+    await shot('05-skin');
+    await run(`document.querySelector('#cape-build').click()`);
+    await waitFor(`!!document.querySelector('.skin-msg') && document.querySelector('.skin-msg').textContent.trim().length > 0`, 6000);
+    await sleep(600);
+    await shot('06-skin-cape');
+    await run(`document.querySelector('[data-nav="settings"]').click()`);
+    await sleep(700);
+    await run(`(() => { const main = document.querySelector('#main'); if (main) main.scrollTop = main.scrollHeight; })()`);
+    await sleep(250);
+    await shot('07-settings-updates');
+    await run(`(() => { const main = document.querySelector('#main'); if (main) main.scrollTop = 0; })()`);
+    await run(`document.querySelector('[data-nav="versions"]').click()`);
+    await run(`document.querySelector('[data-nav="versions"]').click()`);
+    await waitFor(`!!document.querySelector('.version-card')`, 8000);
+    await sleep(300);
+    await shot('08-versions');
+    await run(`document.querySelector('[data-nav="play"]').click()`);
+    await sleep(450);
+    await run(`(() => { const i = document.querySelector('#offline-name'); i.value = 'Lubi'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#offline-form').requestSubmit(); })()`);
+    await waitFor(`!!document.querySelector('.acc-signed')`);
+    await sleep(350);
+    await shot('09-play-logged-in');
+    await run(`document.querySelector('[data-nav="mods"]').click()`);
+    await waitFor(`!!document.querySelector('.mods-bar, .mods-empty')`, 6000);
+    await sleep(350);
+    await shot('10-mods-installed');
+    await run(`(() => { const b = document.querySelector('[data-mods-tab="browse"]'); if (b) b.click(); })()`);
+    await sleep(350);
+    await shot('10b-mods-browse');
+    await run(`document.querySelector('[data-nav="modpacks"]').click()`);
+    await sleep(700);
+    await shot('10m-modpacks-installed');
+    await run(`(() => { const b = document.querySelector('[data-packs-tab="browse"]'); if (b) b.click(); })()`);
+    await sleep(400);
+    await shot('10n-modpacks-browse');
+    if (hasFlag('--smoke-modpacks-search')) {
+      await run(`(() => { const i = document.querySelector('#packs-query'); if (i) { i.value = 'fabulously optimized'; i.dispatchEvent(new Event('input', { bubbles: true })); } const b = document.querySelector('#packs-search-btn'); if (b) b.click(); })()`);
+      await waitFor(`document.querySelectorAll('.pack-result').length > 0`, 20000);
+      await sleep(500);
+      await shot('10o-modpacks-search');
+    }
+    await run(`document.querySelector('[data-nav="lagonmods"]').click()`);
+    await sleep(500);
+    await shot('10p-lagonmods');
+    await run(`(() => { const b = document.querySelector('#lm-fb-key'); if (b) b.click(); })()`);
+    await sleep(300);
+    await shot('10p2-lagonmods-capture');
+    await run(`document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true, cancelable: true }))`);
+    await sleep(500);
+    await shot('10p3-lagonmods-key');
+    await run(`(() => { const t = document.querySelector('#lm-fb-toggle'); if (t) t.click(); })()`);
+    await sleep(500);
+    await shot('10q-lagonmods-off');
+    await run(`(() => { const t = document.querySelector('#lm-fb-toggle'); if (t) t.click(); })()`);
+    await sleep(300);
+    await run(`document.querySelector('[data-nav="mods"]').click()`);
+    await sleep(500);
+    if (hasFlag('--smoke-mods-search')) {
+      await run(`(() => { const b = document.querySelector('[data-mods-tab="browse"]'); if (b) b.click(); })()`);
+      await sleep(300);
+      await run(`(() => { const i = document.querySelector('#mods-query'); if (i) { i.value = 'sodium'; i.dispatchEvent(new Event('input', { bubbles: true })); } const b = document.querySelector('#mods-search-btn'); if (b) b.click(); })()`);
+      await waitFor(`document.querySelectorAll('.mod-result').length > 0`, 20000);
+      await sleep(500);
+      await shot('10c-mods-search');
+      if (hasFlag('--smoke-mods-install')) {
+        // echte Installation über Modrinth (Sodium) austesten
+        await run(`document.querySelector('.mod-result [data-install-project]').click()`);
+        await waitFor(`!!document.querySelector('.mod-row')`, 90000);
+        await sleep(500);
+        await shot('10d-mods-installed-row');
+        await run(`document.querySelector('[data-mods-tab="installed"]').click()`);
+        await sleep(500);
+        await shot('10e-mods-installed-list');
+      }
+    }
+    if (hasFlag('--smoke-update-modal')) {
+      await run(`(() => { window.dispatchEvent(new CustomEvent('lagon-debug-update', { detail: { checked: true, available: true, version: 'v9.9.9', url: 'https://example.invalid/Lagon.exe', size: 100, downloading: false, progress: 0, downloaded: false, applied: false, error: null } })); })()`);
+      await waitFor(`!!document.querySelector('.update-modal')`, 5000);
+      await sleep(350);
+      await shot('10f-update-modal');
+      await run(`(() => { const b = document.querySelector('#upd-later'); if (b) b.click(); })()`);
+      await sleep(300);
+      await shot('10g-update-pill');
+    }
+    await run(`document.querySelector('[data-nav="settings"]').click()`);
+    await sleep(450);
+    await run(`document.querySelector('[data-set-lang="en"]').click()`);
+    await waitFor(`document.documentElement.lang === 'en'`);
+    await sleep(350);
+    await shot('11-settings-en');
+    await run(`document.querySelector('[data-nav="skin"]').click()`);
+    await waitFor(`!!document.querySelector('#skin-canvas')`);
+    await sleep(900);
+    await shot('12-skin-en');
+    await run(`document.querySelector('[data-nav="play"]').click()`);
+    await sleep(600);
+    await shot('13-play-en');
+    if (hasFlag('--smoke-launch')) {
+      await run(`document.querySelector('#play-btn').click()`);
+      const started = await waitFor(`window.lagon.getGameState().then(s => !!(s && s.running))`, 25000);
+      await sleep(3500);
+      await shot(started ? '14-game-running' : '14-game-failed');
+      if (runningGame) {
+        try { runningGame.child.kill(); } catch { /* ignore */ }
+        await waitFor(`window.lagon.getGameState().then(s => !(s && s.running))`, 15000);
+        await sleep(700);
+        await shot('15-game-after');
+      }
+    }
+  } catch (err) {
+    console.error('[smoke] failed:', err);
+  } finally {
+    setTimeout(() => app.quit(), 300);
+  }
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock && !SMOKE) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    store = new Store(path.join(app.getPath('userData'), 'config.json'));
+    refreshInstalled();
+    registerIpc();
+    createWindow();
+    if (SMOKE) {
+      win.webContents.once('did-finish-load', () => { runSmoke(); });
+    }
+  });
+
+  app.on('before-quit', () => {
+    if (runningGame && runningGame.child) {
+      try { spawn('taskkill', ['/PID', String(runningGame.child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { /* ignore */ }
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
