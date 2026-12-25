@@ -127,7 +127,10 @@ Theme: chinesisch inspirierter, moderner **Blitzdrache** (schlangenartig, kein f
   Eintrag „Lagon Client“ (AUMID `client.lagon.launcher` → erscheint bei Windows-Suche), Desktop-
   Verknüpfung, Apps-&-Features-Eintrag und Deinstaller an. Portable `Lagon.exe` bleibt als
   Alternative. Getestet: Silent-Install, `Get-StartApps` zeigt „Lagon Client“, Start des
-  installierten Spiels per Smoke-Test.
+  installierten Spiels per Smoke-Test. Wichtig: electron-builder direkt aus `launcher/`
+  bauen (ohne `--prepackaged`) – nur so bekommt die installierte `Lagon.exe` Lagon-Icon
+  und Versionsinfos (ProductName Lagon, 0.4.0) statt Electron-Icon/45.8.2; `app.asar` +
+  `extraResources` (lagon-assets, lagon-runtime) werden dabei ebenfalls korrekt gepackt.
 - **Auto-Update v2 (neu, v0.4.0):** Repo `LUBILUBIJBI/lagon-client` in package.json.
   Installierte App lädt `Lagon-Setup.exe` nach `%TEMP%\LagonUpdate`, ein Helfer (per
   `cmd /c start` + verstecktem PowerShell, weil direkt detached gestartetes powershell.exe
@@ -140,11 +143,13 @@ Theme: chinesisch inspirierter, moderner **Blitzdrache** (schlangenartig, kein f
   über die Mods-Seite in die Instanz `26.4.1-fabric` installiert; Starttest des Spiels mit
   Mod/Lagon-Mods steht aus. Skin/Cape im Spiel (Lagon-Mods, geplant), CurseForge, Extras-Seite.
   Animierte Capes sind als spätere Premium-Funktion vorgemerkt.
-- **Download/EXE:** `npm run dist` in `launcher/` baut `dist/Lagon-Setup.exe` (Installer, ca.
-  116 MB) und `dist/Lagon.exe` (Portable, ca. 105 MB). GitHub-Workflow
-  `.github/workflows/release.yml` baut beide bei Tags `v*` und hängt sie an das Release;
-  README verlinkt die direkten Latest-Downloads (`releases/latest/download/Lagon-Setup.exe`
-  bzw. `Lagon.exe`). (Code-Signing fehlt noch → SmartScreen-Hinweis „Trotzdem ausführen“.)
+- **Download/EXE:** `npm run build` in `launcher/` startet electron-builder direkt
+  (`electron-builder --win --x64`, kein `tools/build_exe.js` mehr, Ausgabe nach `release/`)
+  und baut `release/Lagon-Setup.exe` (Installer, ca. 116 MB) und `release/Lagon.exe`
+  (Portable, ca. 105 MB). GitHub-Workflow `.github/workflows/release.yml` baut beide bei
+  Tags `v*` und hängt sie an das Release; README verlinkt die direkten Latest-Downloads
+  (`releases/latest/download/Lagon-Setup.exe` bzw. `Lagon.exe`). (Code-Signing fehlt noch →
+  SmartScreen-Hinweis „Trotzdem ausführen“.)
 
 ## Nächste Schritte (Roadmap)
 

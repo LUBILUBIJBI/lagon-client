@@ -10,9 +10,7 @@
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke",
-    "build": "electron-builder --win --x64 --prepackaged ..\\dist\\win-unpacked",
-    "dist": "node ..\\tools\\build_exe.js && electron-builder --win --x64 --prepackaged ..\\dist\\win-unpacked",
-    "release": "node ..\\tools\\build_exe.js --release"
+    "build": "electron-builder --win --x64"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -26,7 +24,7 @@
     "productName": "Lagon",
     "copyright": "Lagon",
     "directories": {
-      "output": "..\\dist",
+      "output": "..\\release",
       "buildResources": "build"
     },
     "win": {

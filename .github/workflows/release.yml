@@ -24,8 +24,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build Lagon.exe
-        run: npm run dist
+      - name: Build Lagon Client
+        run: npm run build
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
@@ -33,8 +33,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/Lagon.exe
-            dist/Lagon-Setup.exe
+            release/Lagon.exe
+            release/Lagon-Setup.exe
           name: Lagon Client ${{ github.ref_name }}
           generate_release_notes: true
         env:

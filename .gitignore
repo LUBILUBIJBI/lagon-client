@@ -1,6 +1,7 @@
 # Node / Build
 node_modules/
 dist/
+release/
 lagon-mods/build/
 
 # Temp / OS

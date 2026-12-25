@@ -51,15 +51,16 @@ Voraussetzungen: Node.js + npm, Windows 64 Bit.
 ```powershell
 cd launcher
 npm install
-npm run dist
+npm run build
 ```
 
 Ergebnis:
-- `dist/Lagon-Setup.exe` – Installer (richtige App mit Startmenü/Desktop/Deinstaller, ca. 116 MB)
-- `dist/Lagon.exe` – portable EXE (ca. 105 MB)
+- `release/Lagon-Setup.exe` – Installer (richtige App mit Startmenü/Desktop/Deinstaller, ca. 116 MB)
+- `release/Lagon.exe` – portable EXE (ca. 105 MB)
 
-`npm run dist` führt `tools/build_exe.js` aus (holt Electron, benennt `electron.exe` → `Lagon.exe`,
-kopiert App + Assets) und verpackt danach mit electron-builder beide Varianten.
+`npm run build` startet direkt electron-builder: verpackt die App als ASAR, setzt Lagon-Icon
+und Versionsinfos in `Lagon.exe`, legt Assets + adm-zip als `extraResources` dazu und baut
+daraus Installer und portable Variante.
 
 **Release auf GitHub:** Tag pushen (z. B. `git tag v0.4.1 && git push --tags`) – der Workflow
 `.github/workflows/release.yml` baut `Lagon-Setup.exe` und `Lagon.exe` automatisch und hängt
@@ -74,8 +75,8 @@ Tag mit höherer Version – der Rest läuft über GitHub Actions und den Auto-U
 
 ```
 launcher/        Electron-App (src/main, src/preload, src/renderer)
-tools/           build_exe.js, Icon-Pipeline (tools/icon)
+tools/           Icon-Pipeline (tools/icon), Testmod
 assets/          Branding / Icons
 docs/            PLAN.md, Screenshots
-dist/            Build-Ergebnis (Lagon-Setup.exe, Lagon.exe)
+release/         Build-Ergebnis (Lagon-Setup.exe, Lagon.exe)
 ```
