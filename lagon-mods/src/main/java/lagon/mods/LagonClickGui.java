@@ -44,7 +44,11 @@ public class LagonClickGui extends Screen {
 
     private static final String[] FLAT_MODS = {
         "keystrokes", "cps", "fps", "coords", "armor", "inventory",
-        "crosshair", "attackindicator", "sprint", "freelook", "fpsboost", "zoom", "fullbright"
+        "crosshair", "attackindicator", "sprint", "freelook", "fpsboost", "zoom", "fullbright",
+        "watermark", "clock", "ping", "gameTime", "session", "memory", "speed", "players", "biome",
+        "compass", "nether", "totems", "reach", "health", "xp", "held", "itemName", "blockName",
+        "stopwatch", "effects", "togglesneak", "autoRespawn", "hitboxes", "noHurtCam", "noViewBobbing",
+        "noVignette", "noPortal", "noNausea", "noFire", "noPowder"
     };
     private static final String[] UNUSED_CATEGORIES = { "hud", "movement", "crosshair", "style" };
 
@@ -327,7 +331,7 @@ public class LagonClickGui extends Screen {
     private boolean hasSettings(String id) {
         switch (id) {
             case "keystrokes": case "coords": case "armor": case "inventory":
-            case "sprint": case "freelook": case "zoom": case "fullbright":
+            case "sprint": case "togglesneak": case "freelook": case "zoom": case "fullbright":
             case "crosshair": case "attackindicator":
                 return true;
             default:
@@ -340,6 +344,7 @@ public class LagonClickGui extends Screen {
             case "keystrokes": return ROW_CHOICE + ROW_SUB;
             case "coords": case "armor": case "inventory": return ROW_SUB;
             case "sprint": return ROW_CHOICE + ROW_KEY;
+            case "togglesneak": return ROW_KEY;
             case "freelook": return ROW_KEY;
             case "zoom": case "fullbright": return ROW_KEY + ROW_SLIDER;
             case "crosshair": return ROW_CHOICE + ROW_SLIDER + ROW_SWATCH + ROW_SUB
@@ -374,6 +379,9 @@ public class LagonClickGui extends Screen {
                 cy += drawChoice(g, x, cy, w, tr("sprintMode"), "sprintMode",
                     new String[] { tr("sprintToggle"), tr("sprintAlways") }, LagonModsClient.sprintMode, mx, my);
                 cy += drawKeyRow(g, x, cy, w, tr("sprintKey"), "sprintKey", LagonModsClient.sprintKey, mx, my);
+                break;
+            case "togglesneak":
+                cy += drawKeyRow(g, x, cy, w, tr("sneakKey"), "toggleSneakKey", LagonModsClient.toggleSneakKey, mx, my);
                 break;
             case "freelook":
                 cy += drawKeyRow(g, x, cy, w, tr("key"), "freeLookKey", LagonModsClient.freeLookKey, mx, my);
@@ -860,7 +868,24 @@ public class LagonClickGui extends Screen {
             case "fullbright": return LagonModsClient.fullbright;
             case "crosshair": return LagonModsClient.crosshairEnabled;
             case "attackindicator": return LagonModsClient.attackIndicatorEnabled;
-            default: return false;
+            default: return reflectBool(id + "Enabled", false);
+        }
+    }
+
+    private static boolean reflectBool(String fieldName, boolean fallback) {
+        try {
+            return LagonModsClient.class.getField(fieldName).getBoolean(null);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static void reflectToggle(String fieldName) {
+        try {
+            java.lang.reflect.Field f = LagonModsClient.class.getField(fieldName);
+            f.setBoolean(null, !f.getBoolean(null));
+        } catch (Throwable ignored) {
+            // unbekanntes Modul
         }
     }
 
@@ -896,7 +921,11 @@ public class LagonClickGui extends Screen {
             case "crosshair": LagonModsClient.crosshairEnabled = !LagonModsClient.crosshairEnabled; break;
             case "attackindicator": LagonModsClient.attackIndicatorEnabled = !LagonModsClient.attackIndicatorEnabled; break;
             case "bgEnabled": LagonModsClient.hudBgEnabled = !LagonModsClient.hudBgEnabled; break;
-            default: break;
+            default:
+                reflectToggle(id + "Enabled");
+                if ("togglesneak".equals(id) && !LagonModsClient.toggleSneakEnabled) LagonModsClient.sneakToggled = false;
+                if ("hitboxes".equals(id)) LagonModsClient.ensureHitboxes(Minecraft.getInstance());
+                break;
         }
         LagonModsClient.saveConfig();
     }
@@ -957,15 +986,17 @@ public class LagonClickGui extends Screen {
             String cap = capturing;
             boolean conflict = false;
             if ("zoomKey".equals(cap)) {
-                conflict = key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey;
+                conflict = key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey || key == LagonModsClient.toggleSneakKey;
             } else if ("fullbrightKey".equals(cap)) {
-                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey;
+                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey || key == LagonModsClient.toggleSneakKey;
             } else if ("openKey".equals(cap)) {
-                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey;
+                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey || key == LagonModsClient.toggleSneakKey;
             } else if ("sprintKey".equals(cap)) {
-                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.freeLookKey;
+                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.freeLookKey || key == LagonModsClient.toggleSneakKey;
             } else if ("freeLookKey".equals(cap)) {
-                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey;
+                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey || key == LagonModsClient.toggleSneakKey;
+            } else if ("toggleSneakKey".equals(cap)) {
+                conflict = key == LagonModsClient.zoomKey || key == LagonModsClient.fullbrightKey || key == LagonModsClient.openKey || key == LagonModsClient.sprintKey || key == LagonModsClient.freeLookKey;
             }
             if (conflict || !LagonModsClient.isUsableKey(key)) {
                 capturing = null;
@@ -984,6 +1015,9 @@ public class LagonClickGui extends Screen {
                 LagonModsClient.freeLookKeyDown = false;
                 LagonModsClient.freeLookYaw = 0f;
                 LagonModsClient.freeLookPitch = 0f;
+            } else if ("toggleSneakKey".equals(cap)) {
+                LagonModsClient.toggleSneakKey = key;
+                LagonModsClient.sneakToggled = false;
             }
             capturing = null;
             LagonModsClient.saveConfig();
@@ -1107,6 +1141,67 @@ public class LagonClickGui extends Screen {
             case "editHint": return de ? "Ziehen zum Verschieben · Esc = fertig" : zh ? "拖动以移动 · Esc 完成" : "Drag to move · Esc = done";
             case "done": return de ? "Fertig" : zh ? "完成" : "Done";
             case "targetColors": return de ? "Ziel-Farben (Gegner/Freund/Block)" : zh ? "目标颜色（敌人/友好/方块）" : "Target colors (enemy/friendly/block)";
+            case "sneakKey": return de ? "Sneak-Taste" : zh ? "潜行键" : "Sneak key";
+            case "mod.ping": return "Ping";
+            case "desc.ping": return de ? "Zeigt deinen Ping in ms" : zh ? "显示延迟 (ms)" : "Shows your ping in ms";
+            case "mod.clock": return de ? "Uhrzeit" : zh ? "时间" : "Clock";
+            case "desc.clock": return de ? "Echte Uhrzeit (HH:MM:SS)" : zh ? "真实时间 (HH:MM:SS)" : "Real time (HH:MM:SS)";
+            case "mod.gameTime": return de ? "Minecraft-Zeit" : zh ? "游戏时间" : "Minecraft Time";
+            case "desc.gameTime": return de ? "Tag und Tageszeit im Spiel" : zh ? "游戏中的天数与时间" : "In-game day and time";
+            case "mod.session": return "Session";
+            case "desc.session": return de ? "Spielzeit seit dem Start" : zh ? "启动后的游戏时长" : "Time since game start";
+            case "mod.memory": return "RAM";
+            case "desc.memory": return de ? "Belegter und maximaler Speicher" : zh ? "已用与最大内存" : "Used and max memory";
+            case "mod.speed": return "Speed";
+            case "desc.speed": return de ? "Bewegungsgeschwindigkeit in m/s" : zh ? "移动速度 (m/s)" : "Movement speed in m/s";
+            case "mod.players": return de ? "Spieler" : zh ? "玩家" : "Players";
+            case "desc.players": return de ? "Spieler auf dem Server" : zh ? "服务器上的玩家" : "Players on the server";
+            case "mod.biome": return de ? "Biom" : zh ? "生物群系" : "Biome";
+            case "desc.biome": return de ? "Aktuelles Biom" : zh ? "当前生物群系" : "Current biome";
+            case "mod.compass": return de ? "Kompass" : zh ? "指南针" : "Compass";
+            case "desc.compass": return de ? "Blickrichtung + Gradzahl" : zh ? "朝向与角度" : "Facing direction + degrees";
+            case "mod.nether": return de ? "Nether-Koordinaten" : zh ? "下界坐标" : "Nether Coords";
+            case "desc.nether": return de ? "X/Z geteilt durch 8 für den Nether" : zh ? "X/Z 除以 8 换算下界" : "X/Z divided by 8 for the Nether";
+            case "mod.totems": return "Totems";
+            case "desc.totems": return de ? "Anzahl Totems im Inventar" : zh ? "物品栏中的图腾数量" : "Totem count in inventory";
+            case "mod.reach": return "Reach";
+            case "desc.reach": return de ? "Entfernung zum Ziel" : zh ? "到目标的距离" : "Distance to target";
+            case "mod.health": return de ? "Leben & Hunger" : zh ? "生命与饥饿" : "Health & Food";
+            case "desc.health": return de ? "HP und Hungerwert" : zh ? "生命值和饥饿值" : "HP and hunger level";
+            case "mod.xp": return "XP-Level";
+            case "desc.xp": return de ? "Erfahrungsstufe und Fortschritt" : zh ? "经验等级与进度" : "Experience level and progress";
+            case "mod.held": return de ? "Haltbarkeit" : zh ? "耐久度" : "Durability";
+            case "desc.held": return de ? "Haltbarkeit der Hand-Items in %" : zh ? "手持物品耐久百分比" : "Durability of held items in %";
+            case "mod.itemName": return de ? "Item-Name" : zh ? "物品名称" : "Item Name";
+            case "desc.itemName": return de ? "Name des Items in der Hand" : zh ? "手持物品的名称" : "Name of the held item";
+            case "mod.blockName": return de ? "Block-Name" : zh ? "方块名称" : "Block Name";
+            case "desc.blockName": return de ? "Name des angeschauten Blocks" : zh ? "所看方块的名称" : "Name of the targeted block";
+            case "mod.watermark": return de ? "Wasserzeichen" : zh ? "水印" : "Watermark";
+            case "desc.watermark": return de ? "Lagon-Wasserzeichen oben" : zh ? "顶部 Lagon 水印" : "Lagon watermark at top";
+            case "mod.stopwatch": return de ? "Stoppuhr" : zh ? "秒表" : "Stopwatch";
+            case "desc.stopwatch": return de ? "F9 Start/Stop · F10 Reset" : zh ? "F9 开始/停止 · F10 重置" : "F9 start/stop · F10 reset";
+            case "mod.effects": return de ? "Effekte" : zh ? "状态效果" : "Effects";
+            case "desc.effects": return de ? "Aktive Potion-Effekte mit Zeit" : zh ? "当前药水效果与时间" : "Active potion effects with time";
+            case "mod.togglesneak": return "Toggle Sneak";
+            case "desc.togglesneak": return de ? "Schleichen per Taste umschalten" : zh ? "按键切换潜行" : "Toggle sneaking with a key";
+            case "mod.autoRespawn": return "Auto Respawn";
+            case "desc.autoRespawn": return de ? "Todesbildschirm automatisch bestätigen" : zh ? "自动确认死亡界面" : "Automatically confirm death screen";
+            case "mod.hitboxes": return "Hitboxes";
+            case "desc.hitboxes": return de ? "Entity-Hitboxen anzeigen (wie F3+B)" : zh ? "显示实体碰撞箱（如 F3+B）" : "Show entity hitboxes (like F3+B)";
+            case "mod.noHurtCam": return "No Hurt Cam";
+            case "desc.noHurtCam": return de ? "Kamera-Wackeln bei Schaden aus" : zh ? "关闭受伤镜头抖动" : "Disable hurt camera tilt";
+            case "mod.noViewBobbing": return "No View Bobbing";
+            case "desc.noViewBobbing": return de ? "Geh-Wackeln der Kamera aus" : zh ? "关闭行走镜头晃动" : "Disable view bobbing";
+            case "mod.noVignette": return "No Vignette";
+            case "desc.noVignette": return de ? "Dunkle Ränder (Vignette) aus" : zh ? "关闭暗角" : "Disable vignette";
+            case "mod.noPortal": return "No Portal Overlay";
+            case "desc.noPortal": return de ? "Nether-Portal-Overlay aus" : zh ? "关闭传送门特效" : "Disable portal overlay";
+            case "mod.noNausea": return "No Nausea";
+            case "desc.noNausea": return de ? "Verwirrungs-Overlay aus" : zh ? "关闭反胃特效" : "Disable nausea overlay";
+            case "mod.noFire": return "No Fire Overlay";
+            case "desc.noFire": return de ? "Feuer-Overlay aus" : zh ? "关闭火焰遮罩" : "Disable fire overlay";
+            case "mod.noPowder": return "No Powder Snow";
+            case "desc.noPowder": return de ? "Pulverschnee-Overlay aus" : zh ? "关闭细雪遮罩" : "Disable powder snow overlay";
             default: return key;
         }
     }

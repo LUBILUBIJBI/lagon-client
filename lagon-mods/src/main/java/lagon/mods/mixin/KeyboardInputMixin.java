@@ -57,6 +57,12 @@ public class KeyboardInputMixin {
             } else if (LagonModsClient.sprintEnabled && LagonModsClient.sprintMode == 0
                 && key == LagonModsClient.sprintKey) {
                 LagonModsClient.handleSprintKey();
+            } else if (LagonModsClient.toggleSneakEnabled && key == LagonModsClient.toggleSneakKey) {
+                LagonModsClient.sneakToggled = !LagonModsClient.sneakToggled;
+            } else if (key == LagonModsClient.stopwatchKey) {
+                LagonModsClient.toggleStopwatch();
+            } else if (key == LagonModsClient.stopwatchResetKey) {
+                LagonModsClient.resetStopwatch();
             }
         }
     }

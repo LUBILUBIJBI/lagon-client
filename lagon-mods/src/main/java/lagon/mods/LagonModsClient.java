@@ -7,9 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.lang.reflect.Field;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -149,56 +151,134 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile float attackIndicatorSize = 1.0f;
     public static volatile int attackIndicatorColor = 0xFFFFFF;
 
-    // ------------------------------------------------------------ HUD-Positionen (verschiebbar, -1 = Standard)
-    public static volatile int posFpsX = -1, posFpsY = -1;
-    public static volatile int posTpsX = -1, posTpsY = -1;
-    public static volatile int posCoordsX = -1, posCoordsY = -1;
-    public static volatile int posKeystrokesX = -1, posKeystrokesY = -1;
-    public static volatile int posCpsX = -1, posCpsY = -1;
-    public static volatile int posArmorX = -1, posArmorY = -1;
-    public static volatile int posInventoryX = -1, posInventoryY = -1;
+    // ------------------------------------------------------------ Neue Info-/HUD-Module (30 Stueck)
+    public static volatile boolean pingEnabled = false;
+    public static volatile boolean clockEnabled = false;
+    public static volatile boolean gameTimeEnabled = false;
+    public static volatile boolean sessionEnabled = false;
+    public static volatile boolean speedEnabled = false;
+    public static volatile boolean reachEnabled = false;
+    public static volatile boolean totemsEnabled = false;
+    public static volatile boolean healthEnabled = false;
+    public static volatile boolean xpEnabled = false;
+    public static volatile boolean heldEnabled = false;
+    public static volatile boolean biomeEnabled = false;
+    public static volatile boolean effectsEnabled = false;
+    public static volatile boolean compassEnabled = false;
+    public static volatile boolean memoryEnabled = false;
+    public static volatile boolean netherEnabled = false;
+    public static volatile boolean playersEnabled = false;
+    public static volatile boolean itemNameEnabled = false;
+    public static volatile boolean blockNameEnabled = false;
+    public static volatile boolean watermarkEnabled = false;
+    public static volatile boolean stopwatchEnabled = false;
+
+    // ------------------------------------------------------------ Visuelle / Funktions-Module
+    public static volatile boolean noHurtCamEnabled = false;
+    public static volatile boolean noViewBobbingEnabled = false;
+    public static volatile boolean noVignetteEnabled = false;
+    public static volatile boolean noPortalEnabled = false;
+    public static volatile boolean noNauseaEnabled = false;
+    public static volatile boolean noFireEnabled = false;
+    public static volatile boolean noPowderEnabled = false;
+    public static volatile boolean toggleSneakEnabled = false;
+    public static volatile boolean autoRespawnEnabled = false;
+    public static volatile boolean hitboxesEnabled = false;
+
+    /** Alle neuen Modul-Schalter (Property-Name == Feldname) fuer Laden/Speichern. */
+    public static final String[] MODULE_BOOLS = {
+        "pingEnabled", "clockEnabled", "gameTimeEnabled", "sessionEnabled", "speedEnabled", "reachEnabled",
+        "totemsEnabled", "healthEnabled", "xpEnabled", "heldEnabled", "biomeEnabled", "effectsEnabled",
+        "compassEnabled", "memoryEnabled", "netherEnabled", "playersEnabled", "itemNameEnabled",
+        "blockNameEnabled", "watermarkEnabled", "stopwatchEnabled",
+        "noHurtCamEnabled", "noViewBobbingEnabled", "noVignetteEnabled", "noPortalEnabled", "noNauseaEnabled",
+        "noFireEnabled", "noPowderEnabled", "toggleSneakEnabled", "autoRespawnEnabled", "hitboxesEnabled"
+    };
+
+    // ------------------------------------------------------------ HUD-Positionen (verschiebbar, Map statt Einzelfelder)
+    private static final String[] POS_IDS = {
+        "fps", "tps", "coords", "keystrokes", "cps", "armor", "inventory",
+        "ping", "clock", "gameTime", "session", "speed", "reach", "totems", "health", "xp", "held",
+        "biome", "effects", "compass", "memory", "nether", "players", "itemName", "blockName", "watermark", "stopwatch"
+    };
+    private static final Map<String, int[]> POSITIONS = new ConcurrentHashMap<>();
 
     public static int[] getPos(String id) {
-        switch (id) {
-            case "fps": return new int[] { posFpsX, posFpsY };
-            case "tps": return new int[] { posTpsX, posTpsY };
-            case "coords": return new int[] { posCoordsX, posCoordsY };
-            case "keystrokes": return new int[] { posKeystrokesX, posKeystrokesY };
-            case "cps": return new int[] { posCpsX, posCpsY };
-            case "armor": return new int[] { posArmorX, posArmorY };
-            case "inventory": return new int[] { posInventoryX, posInventoryY };
-            default: return new int[] { -1, -1 };
-        }
+        int[] p = POSITIONS.get(id);
+        return p != null ? p.clone() : new int[] { -1, -1 };
     }
 
     public static void setPos(String id, int x, int y) {
-        switch (id) {
-            case "fps": posFpsX = x; posFpsY = y; break;
-            case "tps": posTpsX = x; posTpsY = y; break;
-            case "coords": posCoordsX = x; posCoordsY = y; break;
-            case "keystrokes": posKeystrokesX = x; posKeystrokesY = y; break;
-            case "cps": posCpsX = x; posCpsY = y; break;
-            case "armor": posArmorX = x; posArmorY = y; break;
-            case "inventory": posInventoryX = x; posInventoryY = y; break;
-            default: break;
-        }
+        POSITIONS.put(id, new int[] { x, y });
     }
 
     public static void resetPositions() {
-        posFpsX = -1; posFpsY = -1;
-        posTpsX = -1; posTpsY = -1;
-        posCoordsX = -1; posCoordsY = -1;
-        posKeystrokesX = -1; posKeystrokesY = -1;
-        posCpsX = -1; posCpsY = -1;
-        posArmorX = -1; posArmorY = -1;
-        posInventoryX = -1; posInventoryY = -1;
+        POSITIONS.clear();
         saveConfig();
     }
 
     // ------------------------------------------------------------ Laufzeit
     public static volatile boolean zoomKeyDown = false;
+    public static volatile int toggleSneakKey = 230; // Right Alt
+    public static volatile boolean sneakToggled = false;
+    public static volatile int stopwatchKey = 66; // F9
+    public static volatile int stopwatchResetKey = 67; // F10
+    public static volatile boolean stopwatchRunning = false;
+    public static volatile long stopwatchStart = 0L;
+    public static volatile long stopwatchElapsed = 0L;
+    public static volatile long sessionStart = System.currentTimeMillis();
+    private static boolean hitboxesApplied = false;
     public static final Set<Integer> keysDown = ConcurrentHashMap.newKeySet();
     public static final Set<Integer> mouseDown = ConcurrentHashMap.newKeySet();
+
+    public static void toggleStopwatch() {
+        if (stopwatchRunning) {
+            stopwatchElapsed += System.currentTimeMillis() - stopwatchStart;
+            stopwatchRunning = false;
+        } else {
+            stopwatchStart = System.currentTimeMillis();
+            stopwatchRunning = true;
+        }
+    }
+
+    public static void resetStopwatch() {
+        stopwatchRunning = false;
+        stopwatchElapsed = 0L;
+        stopwatchStart = 0L;
+    }
+
+    public static long stopwatchMillis() {
+        return stopwatchElapsed + (stopwatchRunning ? System.currentTimeMillis() - stopwatchStart : 0L);
+    }
+
+    /** Schaltet die Vanilla-Entity-Hitboxen (F3+B) passend zum Hitboxes-Modul. */
+    public static void ensureHitboxes(Minecraft mc) {
+        if (mc == null || mc.debugEntries == null) return;
+        try {
+            // 26.4.1 nutzt ResourceKey<DebugScreenEntry>, 26.3 Identifier -> per Reflection kompatibel
+            Class<?> entries = Class.forName("net.minecraft.client.gui.components.debug.DebugScreenEntries");
+            Object key = entries.getField("ENTITY_HITBOXES").get(null);
+            Class<?> listCls = mc.debugEntries.getClass();
+            java.lang.reflect.Method isEnabled = null;
+            java.lang.reflect.Method toggle = null;
+            for (java.lang.reflect.Method m : listCls.getMethods()) {
+                if (m.getParameterCount() != 1) continue;
+                if ("isCurrentlyEnabled".equals(m.getName())) isEnabled = m;
+                else if ("toggleStatus".equals(m.getName())) toggle = m;
+            }
+            if (isEnabled == null || toggle == null) return;
+            boolean on = (Boolean) isEnabled.invoke(mc.debugEntries, key);
+            if (hitboxesEnabled && !hitboxesApplied) {
+                if (!on) toggle.invoke(mc.debugEntries, key);
+                hitboxesApplied = true;
+            } else if (!hitboxesEnabled && hitboxesApplied) {
+                if (on) toggle.invoke(mc.debugEntries, key);
+                hitboxesApplied = false;
+            }
+        } catch (Throwable ignored) {
+            // Debug-Eintrag in dieser Version nicht verfuegbar
+        }
+    }
 
     private static final ArrayDeque<Long> leftClicks = new ArrayDeque<>();
     private static final ArrayDeque<Long> rightClicks = new ArrayDeque<>();
@@ -214,6 +294,7 @@ public final class LagonModsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         configFile = FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+        sessionStart = System.currentTimeMillis();
         loadConfig();
         Mixins selfTest = checkMixins();
         System.out.println("[LagonMods] geladen – Zoom=" + zoomEnabled + " (Taste " + zoomKey + ", Stärke "
@@ -462,13 +543,21 @@ public final class LagonModsClient implements ClientModInitializer {
         inventoryEnabled = bool(p, "inventoryEnabled", inventoryEnabled);
         inventoryShowEmpty = bool(p, "inventoryShowEmpty", inventoryShowEmpty);
 
-        posFpsX = posX(p, "fps", posFpsX); posFpsY = posY(p, "fps", posFpsY);
-        posTpsX = posX(p, "tps", posTpsX); posTpsY = posY(p, "tps", posTpsY);
-        posCoordsX = posX(p, "coords", posCoordsX); posCoordsY = posY(p, "coords", posCoordsY);
-        posKeystrokesX = posX(p, "keystrokes", posKeystrokesX); posKeystrokesY = posY(p, "keystrokes", posKeystrokesY);
-        posCpsX = posX(p, "cps", posCpsX); posCpsY = posY(p, "cps", posCpsY);
-        posArmorX = posX(p, "armor", posArmorX); posArmorY = posY(p, "armor", posArmorY);
-        posInventoryX = posX(p, "inventory", posInventoryX); posInventoryY = posY(p, "inventory", posInventoryY);
+        POSITIONS.clear();
+        for (String id : POS_IDS) {
+            int x = posX(p, id, -1);
+            int y = posY(p, id, -1);
+            if (x >= 0 && y >= 0) POSITIONS.put(id, new int[] { x, y });
+        }
+        for (String name : MODULE_BOOLS) {
+            try {
+                Field f = LagonModsClient.class.getField(name);
+                f.setBoolean(null, bool(p, name, f.getBoolean(null)));
+            } catch (Throwable ignored) { /* unbekanntes Feld */ }
+        }
+        toggleSneakKey = key(p, "toggleSneakKey", toggleSneakKey);
+        stopwatchKey = key(p, "stopwatchKey", stopwatchKey);
+        stopwatchResetKey = key(p, "stopwatchResetKey", stopwatchResetKey);
 
         crosshairEnabled = bool(p, "crosshairEnabled", crosshairEnabled);
         crosshairPreset = Math.max(0, Math.min(5, parseInt(p.getProperty("crosshairPreset"), crosshairPreset)));
@@ -524,13 +613,19 @@ public final class LagonModsClient implements ClientModInitializer {
         p.setProperty("inventoryEnabled", String.valueOf(inventoryEnabled));
         p.setProperty("inventoryShowEmpty", String.valueOf(inventoryShowEmpty));
 
-        p.setProperty("pos.fps.x", String.valueOf(posFpsX)); p.setProperty("pos.fps.y", String.valueOf(posFpsY));
-        p.setProperty("pos.tps.x", String.valueOf(posTpsX)); p.setProperty("pos.tps.y", String.valueOf(posTpsY));
-        p.setProperty("pos.coords.x", String.valueOf(posCoordsX)); p.setProperty("pos.coords.y", String.valueOf(posCoordsY));
-        p.setProperty("pos.keystrokes.x", String.valueOf(posKeystrokesX)); p.setProperty("pos.keystrokes.y", String.valueOf(posKeystrokesY));
-        p.setProperty("pos.cps.x", String.valueOf(posCpsX)); p.setProperty("pos.cps.y", String.valueOf(posCpsY));
-        p.setProperty("pos.armor.x", String.valueOf(posArmorX)); p.setProperty("pos.armor.y", String.valueOf(posArmorY));
-        p.setProperty("pos.inventory.x", String.valueOf(posInventoryX)); p.setProperty("pos.inventory.y", String.valueOf(posInventoryY));
+        for (String id : POS_IDS) {
+            int[] pos = POSITIONS.get(id);
+            p.setProperty("pos." + id + ".x", String.valueOf(pos != null ? pos[0] : -1));
+            p.setProperty("pos." + id + ".y", String.valueOf(pos != null ? pos[1] : -1));
+        }
+        for (String name : MODULE_BOOLS) {
+            try {
+                p.setProperty(name, String.valueOf(LagonModsClient.class.getField(name).getBoolean(null)));
+            } catch (Throwable ignored) { /* unbekanntes Feld */ }
+        }
+        p.setProperty("toggleSneakKey", String.valueOf(toggleSneakKey));
+        p.setProperty("stopwatchKey", String.valueOf(stopwatchKey));
+        p.setProperty("stopwatchResetKey", String.valueOf(stopwatchResetKey));
 
         p.setProperty("crosshairEnabled", String.valueOf(crosshairEnabled));
         p.setProperty("crosshairPreset", String.valueOf(crosshairPreset));

@@ -6,6 +6,8 @@ import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -59,5 +61,33 @@ public abstract class HudMixin {
     private Object lagon$hideVanillaHotbarIndicator(OptionInstance<?> instance) {
         if (LagonModsClient.attackIndicatorEnabled) return AttackIndicatorStatus.OFF;
         return instance.get();
+    }
+
+    @Inject(method = "extractTextureOverlay", at = @At("HEAD"), cancellable = true)
+    private void lagon$noOverlayTexture(GuiGraphicsExtractor g, Identifier id, float alpha, CallbackInfo ci) {
+        if (id == null) return;
+        String path = id.getPath();
+        if (LagonModsClient.noFireEnabled && path.contains("fire")) {
+            ci.cancel();
+            return;
+        }
+        if (LagonModsClient.noPowderEnabled && path.contains("powder_snow")) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true)
+    private void lagon$noVignette(GuiGraphicsExtractor g, Entity entity, CallbackInfo ci) {
+        if (LagonModsClient.noVignetteEnabled) ci.cancel();
+    }
+
+    @Inject(method = "extractPortalOverlay", at = @At("HEAD"), cancellable = true)
+    private void lagon$noPortal(GuiGraphicsExtractor g, float alpha, CallbackInfo ci) {
+        if (LagonModsClient.noPortalEnabled) ci.cancel();
+    }
+
+    @Inject(method = "extractConfusionOverlay", at = @At("HEAD"), cancellable = true)
+    private void lagon$noNausea(GuiGraphicsExtractor g, float alpha, CallbackInfo ci) {
+        if (LagonModsClient.noNauseaEnabled) ci.cancel();
     }
 }
