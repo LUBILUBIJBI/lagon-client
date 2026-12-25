@@ -8,7 +8,8 @@ param(
   [string]$Jdk = $env:JAVA_HOME,
   [string]$LibDir = (Join-Path $env:APPDATA '.lagon\libraries'),
   [string]$McJar = (Join-Path $env:APPDATA '.lagon\versions\26.4.1\26.4.1.jar'),
-  [string]$Out = (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\launcher\assets\lagon-mods\lagon-mods.jar')
+  [string]$Out = (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\launcher\assets\lagon-mods\lagon-mods.jar'),
+  [string]$FabricDep = ''
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Jdk) { throw 'JDK-Pfad fehlt (-Jdk)' }
@@ -36,13 +37,30 @@ $jars.Add((Resolve-Path -LiteralPath $McJar).Path)
 $cp = ($jars -join ';')
 Write-Host "Classpath ($($jars.Count) Jars, inkl. Minecraft-Client-Jar)"
 
-$srcs = Get-ChildItem -Path (Join-Path $root 'src\main\java') -Recurse -Filter '*.java' | ForEach-Object { $_.FullName }
+$srcs = @(Get-ChildItem -Path (Join-Path $root 'src\main\java') -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
+$mcId = (Split-Path -Leaf $McJar) -replace '\.jar$', ''
+if ($mcId -like '26.3*') {
+  # 26.3: Hud-Mixin mit DeltaTracker-Signaturen verwenden
+  $srcs = @($srcs | Where-Object { $_ -notmatch '\\mixin\\HudMixin\.java$' })
+  $overlay = Join-Path $root 'src\26.3\java\lagon\mods\mixin\HudMixin.java'
+  if (-not (Test-Path -LiteralPath $overlay)) { throw "26.3-Overlay fehlt: $overlay" }
+  $srcs += $overlay
+  Write-Host '26.3-Build: HudMixin-Overlay aktiv'
+}
 # -proc:none: Mixin-APT braucht den vollständigen Fabric-Kontext – das Jar wird direkt gebaut
 & (Join-Path $Jdk 'bin\javac.exe') -encoding UTF-8 -source 21 -target 21 -nowarn -proc:none -cp $cp -d $classes @srcs
 if ($LASTEXITCODE -ne 0) { throw 'javac fehlgeschlagen' }
 
 Copy-Item (Join-Path $root 'src\main\resources\fabric.mod.json') $classes -Force
 Copy-Item (Join-Path $root 'src\main\resources\lagonmods.mixins.json') $classes -Force
+
+# Minecraft-Abhängigkeit passend zur Ziel-Jar setzen (26.3-Build: >=26.3, sonst >=26.4.1)
+$dep = if ($FabricDep) { $FabricDep } elseif ($mcId -like '26.3*') { '>=26.3' } else { '>=26.4.1' }
+$fmj = Join-Path $classes 'fabric.mod.json'
+$fmjText = [System.IO.File]::ReadAllText($fmj, [System.Text.Encoding]::UTF8)
+$fmjText = $fmjText.Replace('"minecraft": ">=26.4.1"', '"minecraft": "' + $dep + '"')
+[System.IO.File]::WriteAllText($fmj, $fmjText, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "Minecraft-Abhaengigkeit: $dep"
 
 $outFull = [System.IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $outFull) | Out-Null

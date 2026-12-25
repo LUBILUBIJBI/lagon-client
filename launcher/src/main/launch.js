@@ -178,10 +178,18 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
   // Einstellungen werden im Spiel (Lagon-Menü, Standard: Rechts-Shift) gesetzt und
   // in config/lagon-mods.properties gespeichert – der Launcher überschreibt nichts.
   if (instanceJson.fabric && !isolated) {
-    const lagonModsJar = path.join(gameDir, 'lagon-mods', 'lagon-mods.jar');
-    if (fs.existsSync(lagonModsJar)) {
-      // Fabric Loader lädt zusätzliche Mod-Jars über die System-Property fabric.addMods
-      jvmArgs.unshift('-Dfabric.addMods=' + lagonModsJar);
+    // Fabric scannt standardmäßig nur <gameDir>/mods (= .lagon/mods). Die Mods der Instanz liegen
+    // aber in versions/<key>/mods, deshalb werden Instanz-Modordner + Lagon-Mods per addMods geladen.
+    const extraMods = [];
+    const instanceModsDir = path.join(gameDir, 'versions', key, 'mods');
+    if (fs.existsSync(instanceModsDir)) extraMods.push(instanceModsDir);
+    const mcVerStr = String(instanceJson.mcVersion || '');
+    const lagonJarName = mcVerStr.startsWith('26.3') ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
+    const lagonModsJar = path.join(gameDir, 'lagon-mods', lagonJarName);
+    if (fs.existsSync(lagonModsJar)) extraMods.push(lagonModsJar);
+    if (extraMods.length) {
+      // Fabric Loader akzeptiert Dateien und Ordner, getrennt durch den System-Pfadtrenner
+      jvmArgs.unshift('-Dfabric.addMods=' + extraMods.join(path.delimiter));
     }
   }
 

@@ -141,8 +141,12 @@ public class LagonClickGui extends Screen {
         return y + (isCompact() ? 10 : 12);
     }
 
-    @Override
+    // 26.4.1: extractBackground(GuiGraphicsExtractor); 26.3: extractBackground(GuiGraphicsExtractor, int, int, float)
     public void extractBackground(GuiGraphicsExtractor g) {
+        g.fill(0, 0, this.width, this.height, editMode ? 0x55000000 : 0x99000000);
+    }
+
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         g.fill(0, 0, this.width, this.height, editMode ? 0x55000000 : 0x99000000);
     }
 
@@ -177,14 +181,30 @@ public class LagonClickGui extends Screen {
         g.text(font, tr("editHint"), hx, by + 9, TEXT);
     }
 
-    @Override
+    private static int mouseFromExtractor(GuiGraphicsExtractor g, String method) {
+        try {
+            Object v = g.getClass().getMethod(method).invoke(g);
+            return v instanceof Number ? ((Number) v).intValue() : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    // 26.4.1: extractRenderState(GuiGraphicsExtractor)
     public void extractRenderState(GuiGraphicsExtractor g) {
+        renderGui(g, mouseFromExtractor(g, "mouseX"), mouseFromExtractor(g, "mouseY"));
+    }
+
+    // 26.3: extractRenderState(GuiGraphicsExtractor, int mouseX, int mouseY, float partialTick)
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        renderGui(g, mouseX, mouseY);
+    }
+
+    private void renderGui(GuiGraphicsExtractor g, int mx, int my) {
         hits.clear();
         sliderRects.clear();
         gridRect = null;
 
-        int mx = g.mouseX();
-        int my = g.mouseY();
         if (editMode) {
             renderEditMode(g, mx, my);
             return;
@@ -624,7 +644,7 @@ public class LagonClickGui extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (!event.isLeftMouse()) return true;
+        if (event.button() != 1) return true;
         double mx = event.x();
         double my = event.y();
         if (editMode) {
@@ -782,12 +802,12 @@ public class LagonClickGui extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (editMode && draggingId != null && event.isLeftMouse()) {
+        if (editMode && draggingId != null && event.button() == 1) {
             draggingId = null;
             LagonModsClient.saveConfig();
             return true;
         }
-        if (activeSlider != null && event.isLeftMouse()) {
+        if (activeSlider != null && event.button() == 1) {
             activeSlider = null;
             LagonModsClient.saveConfig();
             return true;

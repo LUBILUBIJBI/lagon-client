@@ -25,6 +25,7 @@ public class KeyboardInputMixin {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
         int key = event.key();
+        boolean wasDown = LagonModsClient.isKeyDown(key);
         LagonModsClient.onKeyState(key, action != 0);
         if (mc.gui == null) return;
         boolean noScreen = mc.gui.screen() == null;
@@ -46,7 +47,7 @@ public class KeyboardInputMixin {
             }
         }
 
-        if (action == 1 && !event.repeat() && noScreen) {
+        if (action == 1 && !wasDown && noScreen) {
             if (key == LagonModsClient.fullbrightKey) {
                 LagonModsClient.toggleFullbright();
             } else if (key == LagonModsClient.openKey) {

@@ -717,6 +717,38 @@ function registerIpc() {
     return path.join(instDir, 'mods');
   }
 
+  function hasFabricApi(dir) {
+    try {
+      return fs.readdirSync(dir).some((n) => /^fabric-api.*\.jar$/i.test(n));
+    } catch {
+      return false;
+    }
+  }
+
+  /** Stellt sicher, dass Fabric API im Mods-Ordner liegt (viele Mods brauchen sie als Abhängigkeit). */
+  async function ensureFabricApi(gameDir, key, info, dir) {
+    try {
+      if (!info || !info.fabric || hasFabricApi(dir)) return { installed: false };
+      const res = await mods.installFromModrinth({ gameDir, key, destDir: dir, projectId: 'P7dR8mSH', mcVersion: info.mcVersion, loader: 'fabric', projectType: 'mod' });
+      try {
+        await content.upsertItem(gameDir, key, {
+          dir: 'mods',
+          file: res.file,
+          source: 'modrinth',
+          projectId: 'P7dR8mSH',
+          slug: 'fabric-api',
+          title: 'Fabric API',
+          projectType: 'mod',
+          versionId: (res.version && res.version.id) || null,
+          versionNumber: res.version ? (res.version.versionNumber || res.version.name || '') : ''
+        });
+      } catch { /* Metadaten optional */ }
+      return { installed: true, file: res.file };
+    } catch (err) {
+      return { installed: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
   ipcMain.handle('mods:dir-info', (_event, key) => {
     const info = key && store.data.installed ? store.data.installed[key] : null;
     if (!info) return null;
@@ -768,6 +800,10 @@ function registerIpc() {
         versionNumber: result.version ? (result.version.versionNumber || result.version.name || '') : ''
       });
     } catch { /* Metadaten sind optional */ }
+    const pid = String((args && args.projectId) || '');
+    if (projectType === 'mod' && pid !== 'P7dR8mSH') {
+      await ensureFabricApi(gameDir, key, info, modsDirFor(key, info));
+    }
     return result;
   });
 
@@ -1049,25 +1085,39 @@ function registerIpc() {
     try {
       if (info.fabric) {
         const mcVer = String(info.mcVersion || info.version || info.id || '');
-        const modCompatible = !mcVer.startsWith('26.3');
-        const srcJar = assetPath('lagon-mods/lagon-mods.jar');
-        if (modCompatible && fs.existsSync(srcJar)) {
-          // Modpack-Instanzen: versions/<key>/game/mods (isolierten Spielordner); normale Instanzen: lagon-mods/
-          const targetDir = info.isolation
-            ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
-            : path.join(gameDir, 'lagon-mods');
-          fs.mkdirSync(targetDir, { recursive: true });
-          fs.copyFileSync(srcJar, path.join(targetDir, 'lagon-mods.jar'));
-        } else if (!modCompatible) {
-          // Lagon-Mods sind fuer 26.4.1+ gebaut; 26.3-Fabric startet vorerst ohne Lagon-Mods
-          const targetDir = info.isolation
-            ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
-            : path.join(gameDir, 'lagon-mods');
-          try { fs.rmSync(path.join(targetDir, 'lagon-mods.jar'), { force: true }); } catch { /* egal */ }
+        const is263 = mcVer.startsWith('26.3');
+        const jarName = is263 ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
+        const srcJar = assetPath('lagon-mods/' + jarName);
+        // Modpack-Instanzen: versions/<key>/game/mods (Fabric scannt den Ordner automatisch)
+        // Normale Instanzen: lagon-mods/<versionsspezifisches Jar> (wird per -Dfabric.addMods geladen)
+        const targetDir = info.isolation
+          ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
+          : path.join(gameDir, 'lagon-mods');
+        fs.mkdirSync(targetDir, { recursive: true });
+        if (info.isolation) {
+          for (const oldName of ['lagon-mods.jar', 'lagon-mods-26.3.jar']) {
+            if (oldName !== 'lagon-mods.jar') { try { fs.rmSync(path.join(targetDir, oldName), { force: true }); } catch { /* egal */ } }
+          }
+        }
+        if (fs.existsSync(srcJar)) {
+          fs.copyFileSync(srcJar, path.join(targetDir, info.isolation ? 'lagon-mods.jar' : jarName));
         }
       }
     } catch (err) {
       console.error('[lagon-mods] konnte nicht bereitgestellt werden:', err && err.message ? err.message : err);
+    }
+    // Fabric API automatisch ergänzen, wenn Mods installiert sind, aber Fabric API fehlt
+    if (info.fabric) {
+      try {
+        const launchModsDir = info.isolation
+          ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
+          : path.join(gameDir, 'versions', info.id, 'mods');
+        const hasAnyMod = fs.existsSync(launchModsDir) && fs.readdirSync(launchModsDir).some((n) => /\.jar$/i.test(n) && !/^lagon-mods/i.test(n));
+        if (hasAnyMod && !hasFabricApi(launchModsDir)) {
+          pushConsoleLog('[Lagon] Fabric API fehlt – wird automatisch nachinstalliert …', 'launcher');
+          await ensureFabricApi(gameDir, info.id, info, launchModsDir);
+        }
+      } catch { /* nicht kritisch */ }
     }
     // Modpack-Instanzen: eigener Spielordner versions/<key>/game
     const workDir = info.isolation ? path.join(gameDir, 'versions', info.id, 'game') : gameDir;

@@ -1,0 +1,63 @@
+package lagon.mods.mixin;
+
+import lagon.mods.LagonHud;
+import lagon.mods.LagonModsClient;
+import net.minecraft.client.AttackIndicatorStatus;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * HUD-Overlay fuer Minecraft 26.3 (Hud-Methoden haben hier einen DeltaTracker-Parameter).
+ * Ziel: net.minecraft.client.gui.Hud
+ */
+@Mixin(targets = "net.minecraft.client.gui.Hud")
+public abstract class HudMixin {
+    @Shadow
+    public abstract boolean isHidden();
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void lagon$renderHud(GuiGraphicsExtractor g, DeltaTracker delta, CallbackInfo ci) {
+        if (!this.isHidden()) {
+            LagonHud.renderAll(g);
+        }
+    }
+
+    @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
+    private void lagon$customCrosshair(GuiGraphicsExtractor g, DeltaTracker delta, CallbackInfo ci) {
+        if (LagonModsClient.crosshairEnabled && LagonHud.canReplaceCrosshair(Minecraft.getInstance())) {
+            LagonHud.renderCrosshair(g, true);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "extractCrosshair", at = @At("RETURN"))
+    private void lagon$customAttackIndicator(GuiGraphicsExtractor g, DeltaTracker delta, CallbackInfo ci) {
+        if (!LagonModsClient.crosshairEnabled && LagonModsClient.attackIndicatorEnabled) {
+            LagonHud.renderCrosshair(g, false);
+        }
+    }
+
+    /** Vanilla-Crosshair-Attack-Indicator ausblenden, wenn der eigene aktiv ist. */
+    @Redirect(method = "extractCrosshair",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
+    private Object lagon$hideVanillaCrosshairIndicator(OptionInstance<?> instance) {
+        if (LagonModsClient.attackIndicatorEnabled) return AttackIndicatorStatus.OFF;
+        return instance.get();
+    }
+
+    /** Vanilla-Hotbar-Attack-Indicator ausblenden, wenn der eigene aktiv ist. */
+    @Redirect(method = "extractItemHotbar",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
+    private Object lagon$hideVanillaHotbarIndicator(OptionInstance<?> instance) {
+        if (LagonModsClient.attackIndicatorEnabled) return AttackIndicatorStatus.OFF;
+        return instance.get();
+    }
+}
