@@ -864,14 +864,22 @@ function registerIpc() {
     // Eingebaute Lagon-Mods (Zoom, Fullbright, In-Game-Menü) für Fabric-Instanzen bereitstellen
     try {
       if (info.fabric) {
+        const mcVer = String(info.mcVersion || info.version || info.id || '');
+        const modCompatible = !mcVer.startsWith('26.3');
         const srcJar = assetPath('lagon-mods/lagon-mods.jar');
-        if (fs.existsSync(srcJar)) {
+        if (modCompatible && fs.existsSync(srcJar)) {
           // Modpack-Instanzen: versions/<key>/game/mods (isolierten Spielordner); normale Instanzen: lagon-mods/
           const targetDir = info.isolation
             ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
             : path.join(gameDir, 'lagon-mods');
           fs.mkdirSync(targetDir, { recursive: true });
           fs.copyFileSync(srcJar, path.join(targetDir, 'lagon-mods.jar'));
+        } else if (!modCompatible) {
+          // Lagon-Mods sind fuer 26.4.1+ gebaut; 26.3-Fabric startet vorerst ohne Lagon-Mods
+          const targetDir = info.isolation
+            ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
+            : path.join(gameDir, 'lagon-mods');
+          try { fs.rmSync(path.join(targetDir, 'lagon-mods.jar'), { force: true }); } catch { /* egal */ }
         }
       }
     } catch (err) {
