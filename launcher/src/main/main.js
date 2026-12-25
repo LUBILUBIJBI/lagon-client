@@ -10,6 +10,7 @@ const mojang = require('./mojang');
 const auth = require('./auth');
 const character = require('./character');
 const mods = require('./mods');
+const content = require('./content');
 const modpackLib = require('./modpacks');
 const updater = require('./updater');
 const { installInstance } = require('./installer');
@@ -250,6 +251,52 @@ function registerIpc() {
     return modpackLib.searchModrinth(String(query || ''));
   });
 
+  ipcMain.handle('modpacks:search-content', async (_event, args) => {
+    return modpackLib.searchContent(
+      String((args && args.projectType) || 'mod'),
+      String((args && args.query) || ''),
+      (args && args.mcVersion) || null,
+      { limit: (args && args.limit) || 24, offset: (args && args.offset) || 0 }
+    );
+  });
+
+  ipcMain.handle('modpacks:cf-resolve', async (_event, args) => {
+    return mods.resolveCurseForge(
+      String((args && args.input) || ''),
+      (args && args.mcVersion) || null,
+      (args && args.projectType) || null
+    );
+  });
+
+  ipcMain.handle('modpacks:create', async (_event, args) => {
+    const name = String((args && args.name) || '').trim();
+    const mcVersion = String((args && args.mcVersion) || '').trim();
+    const items = Array.isArray(args && args.items) ? args.items : [];
+    const taskId = 'pack:create';
+    const emit = (p) => send('task:progress', { taskId, kind: 'modpack', ...p });
+    const gameDir = paths.resolveGameDir(store.data);
+    const result = await modpackLib.createCustomModpack({
+      gameDir,
+      name,
+      mcVersion,
+      items,
+      includeFabricApi: !(args && args.includeFabricApi === false),
+      emit
+    });
+    store.data.installed[result.key] = {
+      id: result.key,
+      mcVersion: result.mcVersion,
+      fabric: true,
+      loaderVersion: result.loaderVersion || null,
+      installedAt: new Date().toISOString(),
+      modpack: result.modpack,
+      isolation: true
+    };
+    store.data.selectedVersion = result.key;
+    store.save();
+    return { ...result, instance: store.data.installed[result.key], config: publicConfig() };
+  });
+
   ipcMain.handle('modpacks:install', async (_event, args) => {
     const projectId = String((args && args.projectId) || '').trim();
     const slug = String((args && args.slug) || '').trim();
@@ -401,6 +448,7 @@ function registerIpc() {
   ipcMain.handle('app:info', () => ({
     name: 'Lagon Client',
     version: app.getVersion(),
+    smoke: SMOKE,
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     node: process.versions.node
@@ -596,30 +644,47 @@ function registerIpc() {
     if (!info) return { key: key || null, fabric: false, installed: [], disabled: [], dir: null };
     const gameDir = paths.resolveGameDir(store.data);
     const res = await mods.listLocalMods(modsDirFor(key, info));
-    return { key, fabric: !!info.fabric, mcVersion: info.mcVersion, isolation: !!info.isolation, ...res };
+    return { key, fabric: !!info.fabric, mcVersion: info.mcVersion, isolation: !!info.isolation, ...res, meta: content.readMeta(gameDir, key) };
   });
 
-  ipcMain.handle('mods:search', async (_event, query, mcVersion) => {
-    return mods.searchModrinth(String(query || ''), mcVersion || null);
+  ipcMain.handle('mods:search', async (_event, query, mcVersion, opts) => {
+    return mods.searchModrinth(String(query || ''), mcVersion || null, opts || {});
   });
 
-  ipcMain.handle('mods:versions', async (_event, projectId, mcVersion, loader) => {
-    return mods.getProjectVersions(String(projectId || ''), mcVersion || null, loader || 'fabric');
+  ipcMain.handle('mods:versions', async (_event, projectId, mcVersion, loader, opts) => {
+    return mods.getProjectVersions(String(projectId || ''), mcVersion || null, loader || 'fabric', opts || {});
   });
 
   ipcMain.handle('mods:install-modrinth', async (_event, args) => {
     const key = args && args.key;
     const info = requireFabricInstance(key);
     const gameDir = paths.resolveGameDir(store.data);
-    return mods.installFromModrinth({
+    const projectType = ['mod', 'resourcepack', 'shader'].includes(args && args.projectType) ? args.projectType : 'mod';
+    const result = await mods.installFromModrinth({
       gameDir,
       key,
       destDir: modsDirFor(key, info),
       projectId: String((args && args.projectId) || ''),
       versionId: (args && args.versionId) || null,
       mcVersion: info.mcVersion,
-      loader: args && args.loader
+      loader: args && args.loader,
+      projectType
     });
+    try {
+      const dirName = projectType === 'resourcepack' ? 'resourcepacks' : projectType === 'shader' ? 'shaderpacks' : 'mods';
+      await content.upsertItem(gameDir, key, {
+        dir: dirName,
+        file: result.file,
+        source: 'modrinth',
+        projectId: String((args && args.projectId) || ''),
+        slug: (args && args.slug) || null,
+        title: (args && args.title) || result.title || String((args && args.projectId) || ''),
+        projectType,
+        versionId: (result.version && result.version.id) || null,
+        versionNumber: result.version ? (result.version.versionNumber || result.version.name || '') : ''
+      });
+    } catch { /* Metadaten sind optional */ }
+    return result;
   });
 
   ipcMain.handle('mods:install-local', async () => {
@@ -650,7 +715,9 @@ function registerIpc() {
     const info = key && store.data.installed ? store.data.installed[key] : null;
     if (!info) throw new Error('Instance nicht gefunden.');
     const gameDir = paths.resolveGameDir(store.data);
-    return mods.removeLocalMod({ gameDir, key, destDir: modsDirFor(key, info), file: args && args.file });
+    const res = await mods.removeLocalMod({ gameDir, key, destDir: modsDirFor(key, info), file: args && args.file });
+    try { await content.removeItemByFile(gameDir, key, 'mods', args && args.file); } catch { /* egal */ }
+    return res;
   });
 
   ipcMain.handle('mods:toggle', async (_event, args) => {
@@ -667,6 +734,23 @@ function registerIpc() {
     const dir = modsDirFor(key, info);
     fs.mkdirSync(dir, { recursive: true });
     return shell.openPath(dir);
+  });
+
+  ipcMain.handle('content:check', async (_event, key) => {
+    refreshInstalled();
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) return [];
+    const gameDir = paths.resolveGameDir(store.data);
+    return content.checkUpdates({ gameDir, key, info });
+  });
+
+  ipcMain.handle('content:set-version', async (_event, args) => {
+    const key = args && args.key;
+    refreshInstalled();
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Instance nicht gefunden.');
+    const gameDir = paths.resolveGameDir(store.data);
+    return content.setVersion({ gameDir, key, info, itemKey: args && args.itemKey, versionId: args && args.versionId });
   });
 
   // -------------------------------------------------------------------------
@@ -1038,6 +1122,9 @@ async function runSmoke() {
     await run(`(() => { const b = document.querySelector('[data-packs-tab="browse"]'); if (b) b.click(); })()`);
     await sleep(400);
     await shot('10n-modpacks-browse');
+    await run(`(() => { const b = document.querySelector('[data-packs-tab="create"]'); if (b) b.click(); })()`);
+    await sleep(3000);
+    await shot('10o-modpacks-create');
     if (hasFlag('--smoke-modpacks-search')) {
       await run(`(() => { const i = document.querySelector('#packs-query'); if (i) { i.value = 'fabulously optimized'; i.dispatchEvent(new Event('input', { bubbles: true })); } const b = document.querySelector('#packs-search-btn'); if (b) b.click(); })()`);
       await waitFor(`document.querySelectorAll('.pack-result').length > 0`, 20000);

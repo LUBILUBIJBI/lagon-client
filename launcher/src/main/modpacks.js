@@ -343,4 +343,163 @@ async function sha1File(file) {
   });
 }
 
-module.exports = { searchModrinth, pickVersion, installModpack, slugify };
+/** Durchsucht Modrinth-Inhalte für den eigenen Modpack-Baukasten (Mods, Resourcepacks, Shader). */
+async function searchContent(projectType, query, mcVersion, opts = {}) {
+  const type = ['mod', 'resourcepack', 'shader'].includes(projectType) ? projectType : 'mod';
+  const limit = Math.max(1, Math.min(50, Number(opts.limit) || 24));
+  const offset = Math.max(0, Number(opts.offset) || 0);
+  return modsLib.searchModrinth(String(query || ''), mcVersion || null, { projectType: type, limit, offset });
+}
+
+function safeName(name) {
+  return String(name || 'file').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '').slice(0, 180) || 'file';
+}
+
+/**
+ * Erstellt ein eigenes Modpack: Name + Minecraft-Version (Fabric) + ausgewählte Inhalte
+ * (Mods, Resourcepacks, Shader von Modrinth oder CurseForge) → isolierte Instanz versions/<slug>.
+ */
+async function createCustomModpack({ gameDir, name, mcVersion, items = [], includeFabricApi = true, emit = () => {} }) {
+  const startedAt = Date.now();
+  const title = String(name || '').trim();
+  const mc = String(mcVersion || '').trim();
+  if (!title) throw new Error('Bitte gib einen Namen für das Modpack ein.');
+  if (!mc) throw new Error('Bitte wähle eine Minecraft-Version.');
+  if (!mojang.supportsFabric(mc)) throw new Error(`Fabric ist für ${mc} nicht verfügbar.`);
+  const base = slugify(title);
+  let slug = base;
+  let n = 2;
+  while (fs.existsSync(path.join(gameDir, 'versions', slug))) { slug = `${base}-${n}`; n += 1; }
+
+  emit({ phase: 'search', label: 'Modpack', detail: `Basis ${mc} + Fabric wird vorbereitet…`, current: 0, total: 1 });
+  if (!fs.existsSync(path.join(gameDir, 'versions', mc, 'instance.json'))) {
+    await installInstance({ gameDir, mcVersion: mc, fabric: false, emit: (p) => emit({ ...p, label: p.label || 'Basis' }) });
+  }
+  const fabricKey = `${mc}-fabric`;
+  if (!fs.existsSync(path.join(gameDir, 'versions', fabricKey, 'instance.json'))) {
+    await installInstance({ gameDir, mcVersion: mc, fabric: true, emit: (p) => emit({ ...p, label: p.label || 'Fabric' }) });
+  }
+  const baseInstance = JSON.parse(fs.readFileSync(path.join(gameDir, 'versions', fabricKey, 'instance.json'), 'utf8'));
+
+  const instanceDir = path.join(gameDir, 'versions', slug);
+  const gameFilesDir = path.join(instanceDir, 'game');
+  const dirs = {
+    mod: path.join(gameFilesDir, 'mods'),
+    resourcepack: path.join(gameFilesDir, 'resourcepacks'),
+    shader: path.join(gameFilesDir, 'shaderpacks')
+  };
+  await fsp.mkdir(dirs.mod, { recursive: true });
+  await fsp.mkdir(dirs.resourcepack, { recursive: true });
+  await fsp.mkdir(dirs.shader, { recursive: true });
+  await fsp.mkdir(path.join(instanceDir, 'mods'), { recursive: true });
+  await fsp.mkdir(path.join(instanceDir, 'natives'), { recursive: true });
+
+  const work = (Array.isArray(items) ? items : [])
+    .filter((it) => it && (it.projectId || it.slug))
+    .map((it) => ({
+      source: it.source === 'curseforge' ? 'curseforge' : 'modrinth',
+      projectId: it.projectId || null,
+      slug: it.slug || null,
+      title: it.title || it.slug || it.projectId,
+      projectType: ['mod', 'resourcepack', 'shader'].includes(it.projectType) ? it.projectType : 'mod',
+      cfType: it.cfType || null,
+      cfFile: it.cfFile || null,
+      cfUrl: it.cfUrl || null
+    }));
+  const hasMods = work.some((w) => w.projectType === 'mod');
+  if (includeFabricApi && hasMods && !work.some((w) => w.projectId === 'P7dR8mSH' || w.slug === 'fabric-api')) {
+    work.unshift({ source: 'modrinth', projectId: 'P7dR8mSH', slug: 'fabric-api', title: 'Fabric API', projectType: 'mod', cfType: null, cfFile: null, cfUrl: null });
+  }
+  const total = work.length;
+  const installedList = [];
+  const metaItems = [];
+  let done = 0;
+  emit({ phase: 'mods', label: 'Inhalte', detail: `${total} Dateien`, current: 0, total });
+  for (const item of work) {
+    try {
+      const dirName = item.projectType === 'resourcepack' ? 'resourcepacks' : item.projectType === 'shader' ? 'shaderpacks' : 'mods';
+      let file = null;
+      let versionLabel = '';
+      let versionId = null;
+      let cfFile = null;
+      if (item.source === 'curseforge') {
+        let cf = item.cfFile;
+        if (!cf || !cf.url) {
+          const resolved = await modsLib.resolveCurseForge(item.cfUrl || `${item.cfType || 'mc-mods'}/${item.slug}`, mc, item.projectType);
+          cf = resolved.cfFile;
+          if (!item.title || item.title === item.slug) item.title = resolved.title;
+        }
+        if (!cf || !cf.url) throw new Error('CurseForge-Datei nicht gefunden.');
+        const buf = await downloadBuffer(cf.url);
+        const ext = item.projectType === 'mod' ? '.jar' : '.zip';
+        const fname = new RegExp(`\\${ext}$`, 'i').test(cf.name || '') ? cf.name : `${cf.name || cf.id}${ext}`;
+        const dir = dirs[item.projectType] || dirs.mod;
+        await fsp.mkdir(dir, { recursive: true });
+        await fsp.writeFile(path.join(dir, safeName(fname)), buf);
+        file = safeName(fname);
+        versionLabel = cf.version || '';
+        versionId = 'cf:' + cf.id;
+        cfFile = cf;
+      } else {
+        const res = await modsLib.installFromModrinth({
+          gameDir, key: slug, destDir: dirs[item.projectType] || dirs.mod,
+          projectId: item.projectId || item.slug, mcVersion: mc, projectType: item.projectType
+        });
+        file = res.file;
+        versionLabel = (res.version && (res.version.versionNumber || res.version.name)) || '';
+        versionId = res.version && res.version.id ? res.version.id : null;
+      }
+      installedList.push({ file, projectId: item.projectId, title: item.title, projectType: item.projectType, source: item.source, version: versionLabel });
+      metaItems.push({
+        key: `${dirName}/${file}`, dir: dirName, file,
+        source: item.source, projectId: item.projectId || null, slug: item.slug || null,
+        title: item.title, projectType: item.projectType,
+        versionId, versionNumber: versionLabel,
+        cfType: item.cfType || null, cfFile,
+        updatedAt: new Date().toISOString()
+      });
+    } catch (err) {
+      throw new Error(`„${item.title}“: ${err && err.message ? err.message : err}`);
+    }
+    done += 1;
+    emit({ phase: 'mods', label: 'Inhalte', detail: `${done} / ${total} Dateien`, current: done, total });
+  }
+  await fsp.writeFile(path.join(instanceDir, 'lagon-meta.json'), JSON.stringify({ items: metaItems }, null, 2), 'utf8');
+
+  const instanceInfo = {
+    id: slug,
+    mcVersion: mc,
+    fabric: true,
+    loaderVersion: baseInstance.loaderVersion || null,
+    fabricLibraries: baseInstance.fabricLibraries || [],
+    javaComponent: baseInstance.javaComponent || null,
+    installedAt: new Date().toISOString(),
+    isolation: true,
+    modpack: {
+      projectId: null,
+      custom: true,
+      name: title,
+      slug,
+      title,
+      iconUrl: null,
+      versionNumber: '1.0.0',
+      mods: installedList,
+      files: installedList.length,
+      installedAt: new Date().toISOString()
+    }
+  };
+  await fsp.writeFile(path.join(instanceDir, 'instance.json'), JSON.stringify(instanceInfo, null, 2), 'utf8');
+  emit({ phase: 'done', label: 'Fertig', detail: `${title} ist fertig`, current: 1, total: 1, done: true });
+  return {
+    key: slug,
+    name: title,
+    mcVersion: mc,
+    loaderVersion: instanceInfo.loaderVersion,
+    isolation: true,
+    mods: installedList,
+    modpack: instanceInfo.modpack,
+    seconds: Math.round((Date.now() - startedAt) / 1000)
+  };
+}
+
+module.exports = { searchModrinth, searchContent, pickVersion, installModpack, createCustomModpack, slugify };

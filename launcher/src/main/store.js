@@ -15,6 +15,12 @@ const DEFAULTS = {
   installed: {},             // instanceKey -> { id, mcVersion, fabric, loaderVersion, installedAt }
   selectedVersion: null,     // instanceKey
   clientId: DEFAULT_CLIENT_ID, // Azure application (client) ID for Microsoft login (vorbelegt)
+  // Premium kommt spaeter: alle Nutzer von vor dem Premium-Update erhalten 1 Jahr Premium gratis.
+  premium: {
+    founder: true,
+    founderSince: null,
+    freePremiumUntil: null
+  },
   character: {               // Skin & Cape (Charakter-Seite)
     model: 'classic',        // 'classic' | 'slim'
     skin: null,              // data:image/png;base64,... (64x64)
@@ -28,6 +34,12 @@ class Store {
     this.file = file;
     this.data = JSON.parse(JSON.stringify(DEFAULTS));
     this.load();
+    if (!this.data.premium) this.data.premium = { ...DEFAULTS.premium };
+    if (this.data.premium.founder === undefined) this.data.premium.founder = true;
+    if (!this.data.premium.founderSince) {
+      this.data.premium.founderSince = new Date().toISOString();
+      try { this.save(); } catch { /* egal */ }
+    }
   }
 
   load() {
@@ -38,6 +50,7 @@ class Store {
       this.data.memory = { ...DEFAULTS.memory, ...(parsed.memory && typeof parsed.memory === 'object' ? parsed.memory : {}) };
       this.data.installed = parsed.installed && typeof parsed.installed === 'object' ? parsed.installed : {};
       this.data.character = { ...DEFAULTS.character, ...(parsed.character && typeof parsed.character === 'object' ? parsed.character : {}) };
+      this.data.premium = { ...DEFAULTS.premium, ...(parsed.premium && typeof parsed.premium === 'object' ? parsed.premium : {}) };
       this.data.lagonMods = { ...(DEFAULTS.lagonMods || {}), ...(parsed.lagonMods && typeof parsed.lagonMods === 'object' ? parsed.lagonMods : {}) };
       if (!this.data.clientId) this.data.clientId = DEFAULT_CLIENT_ID;
     } catch {

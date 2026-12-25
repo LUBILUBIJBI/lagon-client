@@ -15,6 +15,7 @@
     loginError: null,
     msError: null,
     maximized: false,
+    confirm: null,
     catalog: null,
     catalogError: null,
     catalogLoading: false,
@@ -37,13 +38,13 @@
       browseLoaded: false,
       browseError: null
     },
-    modpacks: { tab: 'installed', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false },
     update: { checked: false, available: false, version: null, url: null, size: null, downloading: false, progress: 0, downloaded: false, applied: false, error: null, modal: false, dismissed: false, busy: false },
     mods: {
       key: null,
       tab: 'installed',
       query: '',
       searching: false,
+      loadingMore: false,
       results: [],
       searched: false,
       searchError: null,
@@ -52,8 +53,12 @@
       list: { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null },
       listLoading: false,
       msg: null,
-      localBusy: false
-    }
+      localBusy: false,
+      updates: null,
+      updatesLoading: false,
+      busyContent: {}
+    },
+    modpacks: { tab: 'installed', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false, wizard: null }
   };
 
   const skinView = {
@@ -89,6 +94,7 @@
     upload: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13.6V4.2M6.3 7.7L10 4l3.7 3.7M3.8 16.4h12.4"/></svg>',
     rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.2v4.4h-4.4"/></svg>',
     stop: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="2.2" fill="currentColor"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.8 7l.9 12.2h8.6L17.2 7"/><path d="M10 10.6v5.4M14 10.6v5.4"/></svg>',
     package: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8.6 4.6v9.2L12 21.2l-8.6-4.6V7.4L12 2.8z"/><path d="M3.6 7.5L12 12l8.4-4.5"/><path d="M12 12v9"/><path d="M7.6 5.1l8.6 4.7v3.1"/></svg>',
     fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2c.9 2.9 3.9 4.4 4.7 7.5 1 3.9-1.3 8.2-4.7 8.2s-5.7-3.4-4.7-7.3c.4-1.6 1.3-2.6 1.6-4.1 1.2.9 1.8 2 2 3.3 1-1.6 1.3-4.6 1.1-7.6z"/><path d="M12 19c1.5 0 2.6-1.4 2.4-2.9"/></svg>',
     zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6L20.4 20.4M8.2 10.8h5.2M10.8 8.2v5.2"/></svg>',
@@ -262,6 +268,7 @@
         state.selected = res.selected || null;
         if (state.config) state.config.selectedVersion = state.selected;
         state.catalogError = null;
+        setTimeout(() => { autoInstallMissingVersions(); }, 700);
       } catch (err) {
         state.catalogError = cleanError(err);
       } finally {
@@ -272,6 +279,27 @@
     state.libraryPromise = p;
     p.finally(() => { state.libraryPromise = null; });
     return p;
+  }
+
+  let autoInstallRunning = false;
+  async function autoInstallMissingVersions() {
+    if (autoInstallRunning) return;
+    if (state.appInfo && state.appInfo.smoke) return;
+    if (!Array.isArray(state.catalog) || !state.catalog.length) return;
+    autoInstallRunning = true;
+    try {
+      for (const v of state.catalog) {
+        const fabricDefault = !!v.fabricSupported;
+        const choice = state.variant[v.id] || (fabricDefault ? 'fabric' : 'vanilla');
+        const useFabric = fabricDefault && choice !== 'vanilla';
+        const key = useFabric ? `${v.id}-fabric` : v.id;
+        if (state.installed && state.installed[key]) continue;
+        if (state.tasks[key] && !state.tasks[key].done) continue;
+        await startInstall(key, v.id, useFabric);
+      }
+    } finally {
+      autoInstallRunning = false;
+    }
   }
 
   async function retryLibrary() {
@@ -1071,9 +1099,51 @@
     if (state.page === 'play') renderPage('play');
   }
 
+  function confirmDialog({ title, text, confirmLabel, cancelLabel }) {
+    return new Promise((resolve) => {
+      state.confirm = {
+        title: title || t('confirm.removeTitle'),
+        text: text || '',
+        confirmLabel: confirmLabel || t('confirm.remove'),
+        cancelLabel: cancelLabel || t('confirm.cancel'),
+        resolve
+      };
+      renderModal();
+    });
+  }
+
+  function closeConfirm(result) {
+    const c = state.confirm;
+    state.confirm = null;
+    renderModal();
+    if (c && c.resolve) c.resolve(result);
+  }
+
   function renderModal() {
     const root = $('#modal-root');
     if (!root) return;
+    if (state.confirm) {
+      const c = state.confirm;
+      root.innerHTML = `
+        <div class="modal-backdrop" id="confirm-backdrop">
+          <div class="modal confirm-modal" role="alertdialog" aria-modal="true">
+            <div class="modal-ico confirm-ico">${ICONS.trash}</div>
+            <h3 class="modal-title">${escapeHtml(c.title)}</h3>
+            <p class="modal-sub">${escapeHtml(c.text)}</p>
+            <div class="confirm-actions">
+              <button class="btn btn-ghost" id="confirm-cancel" type="button">${escapeHtml(c.cancelLabel)}</button>
+              <button class="btn btn-danger" id="confirm-ok" type="button">${escapeHtml(c.confirmLabel)}</button>
+            </div>
+          </div>
+        </div>`;
+      const backdrop = $('#confirm-backdrop', root);
+      if (backdrop) backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) closeConfirm(false); });
+      const cancel = $('#confirm-cancel', root);
+      if (cancel) cancel.addEventListener('click', () => closeConfirm(false));
+      const ok = $('#confirm-ok', root);
+      if (ok) ok.addEventListener('click', () => closeConfirm(true));
+      return;
+    }
     if (state.update.modal) {
       root.innerHTML = updateModalHtml();
       bindUpdateModal(root);
@@ -1190,6 +1260,55 @@
     }
     state.mods.listLoading = false;
     if (state.page === 'mods') renderMods($('.page[data-page="mods"]'));
+    if (state.mods.key === key && state.mods.list && state.mods.list.fabric) {
+      state.mods.updates = null;
+      checkModUpdates(key);
+    }
+  }
+
+  let modUpdatesToken = 0;
+  async function checkModUpdates(key) {
+    const token = ++modUpdatesToken;
+    state.mods.updatesLoading = true;
+    try {
+      const res = await window.lagon.checkContentUpdates(key);
+      if (token === modUpdatesToken && state.mods.key === key) state.mods.updates = Array.isArray(res) ? res : [];
+    } catch {
+      if (token === modUpdatesToken && state.mods.key === key) state.mods.updates = [];
+    }
+    if (token === modUpdatesToken) {
+      state.mods.updatesLoading = false;
+      if (state.page === 'mods') renderMods($('.page[data-page="mods"]'));
+    }
+  }
+
+  const MODS_BROWSE_LIMIT = 40;
+
+  async function loadModsBrowse({ append = false } = {}) {
+    const m = state.mods;
+    if (m.searching || m.loadingMore) return;
+    const info = modsSelectedInfo();
+    if (!info || !info.fabric) return;
+    if (append) {
+      m.loadingMore = true;
+    } else {
+      m.searching = true;
+      m.searched = true;
+      m.results = [];
+      m.searchError = null;
+    }
+    if (state.page === 'mods') renderMods($('.page[data-page="mods"]'));
+    try {
+      const offset = append ? (m.results || []).length : 0;
+      const res = await window.lagon.searchModrinth(m.query || '', info.mcVersion || null, { offset, limit: MODS_BROWSE_LIMIT });
+      m.results = append ? [...(m.results || []), ...(res || [])] : (res || []);
+    } catch (err) {
+      if (!append) m.results = [];
+      m.searchError = cleanError(err);
+    }
+    m.searching = false;
+    m.loadingMore = false;
+    if (state.page === 'mods') renderMods($('.page[data-page="mods"]'));
   }
 
   function formatCount(n) {
@@ -1249,7 +1368,12 @@
           ${m.msg ? `<div class="mods-msg${m.msg.cls ? ' ' + m.msg.cls : ''}">${escapeHtml(m.msg.text)}</div>` : ''}
           ${total === 0
             ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.mods}</span><div><div class="soon-title">${escapeHtml(t('mods.emptyTitle'))}</div><p class="soon-sub">${escapeHtml(t('mods.emptySub'))}</p></div></div>`
-            : `<div class="mods-list">${(m.list.installed || []).map((mod) => modRowHtml(mod, false)).join('')}${(m.list.disabled || []).map((mod) => modRowHtml(mod, true)).join('')}</div>`}`;
+            : `<div class="mods-list">${(m.list.installed || []).map((mod) => modRowHtml(mod, false)).join('')}${(m.list.disabled || []).map((mod) => modRowHtml(mod, true)).join('')}</div>`}
+          ${(() => {
+            const extra = (m.updates || []).filter((u) => u.dir !== 'mods');
+            return extra.length ? `<div class="mods-section-head"><span class="set-title">${escapeHtml(t('mods.contentTitle'))}</span><span class="chip plain">${escapeHtml(t('mods.contentSub'))}</span></div><div class="mods-list">${extra.map(contentRowHtml).join('')}</div>` : '';
+          })()}
+          ${m.updatesLoading ? `<p class="mods-note">${escapeHtml(t('mods.checkingUpdates'))}</p>` : ''}`;
       } else {
         const res = m.results || [];
         body = `
@@ -1260,14 +1384,15 @@
             </div>
             <button class="btn btn-cyan" id="mods-search-btn" type="button"${m.searching ? ' disabled' : ''}>${escapeHtml(m.searching ? t('mods.searching') : t('mods.search'))}</button>
           </div>
-          <p class="mods-note">${escapeHtml(t('mods.resultsNote', { version: info.mcVersion }))}</p>
+          <p class="mods-note">${escapeHtml(m.query ? t('mods.resultsNote', { version: info.mcVersion }) : t('mods.browseNote', { version: info.mcVersion }))}</p>
           ${m.searchError ? `<div class="mods-msg error">${escapeHtml(t('mods.searchError', { error: m.searchError }))}</div>` : ''}
           ${m.searching && !res.length
             ? `<div class="mods-loading"><span class="spinner big"></span><span>${escapeHtml(t('mods.searching'))}</span></div>`
             : (m.searched && !res.length && !m.searchError
               ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.search}</span><div><div class="soon-title">${escapeHtml(t('mods.noResults'))}</div></div></div>`
               : (res.length
-                ? `<div class="mods-results">${res.map((r) => modResultHtml(r, info.mcVersion, installedNames, installedIds)).join('')}</div>`
+                ? `<div class="mods-results">${res.map((r) => modResultHtml(r, info.mcVersion, installedNames, installedIds)).join('')}</div>
+                   ${res.length % MODS_BROWSE_LIMIT === 0 ? `<div class="mods-more"><button class="btn btn-ghost" id="mods-more-btn" type="button"${m.loadingMore ? ' disabled' : ''}>${m.loadingMore ? `<span class="spinner"></span>${escapeHtml(t('mods.loadingMore'))}` : escapeHtml(t('mods.loadMore'))}</button></div>` : ''}`
                 : ''))}
           <div class="mods-local-hint"><span>${escapeHtml(t('mods.localSub'))}</span></div>`;
       }
@@ -1296,18 +1421,53 @@
       ${instanceBar}`;
   }
 
+  function contentVersionControls(meta) {
+    if (!meta) return '';
+    const busy = !!state.mods.busyContent[meta.key];
+    const options = meta.options || [];
+    const cur = meta.installedVersionId || '';
+    const hasCur = options.some((o) => o.id === cur);
+    const optHtml = `${!hasCur && cur ? `<option value="${escapeHtml(cur)}" selected>${escapeHtml(meta.versionNumber || cur)}</option>` : ''}${options.map((o) => `<option value="${escapeHtml(o.id)}"${o.id === cur ? ' selected' : ''}>${escapeHtml(String(o.label || '').slice(0, 40))}${o.versionType && o.versionType !== 'release' ? ' · ' + escapeHtml(o.versionType) : ''}</option>`).join('')}`;
+    const sel = options.length || cur
+      ? `<select class="mods-select mod-version-select" data-content-switch="${escapeHtml(meta.key)}" title="${escapeHtml(t('mods.versionSwitch'))}"${busy ? ' disabled' : ''}>${optHtml}</select>`
+      : '';
+    const upd = meta.available && meta.latest
+      ? `<button class="btn btn-cyan btn-sm mod-update-btn" type="button" data-content-update="${escapeHtml(meta.key)}"${busy ? ' disabled' : ''}>${busy ? '<span class="spinner"></span>' : ICONS.download}<span>${escapeHtml(t('mods.updateTo', { v: String(meta.latest.label || '').slice(0, 18) }))}</span></button>`
+      : '';
+    return upd + sel;
+  }
+
+  function contentRowHtml(meta) {
+    const typeLabel = meta.projectType === 'resourcepack' ? t('modpacks.wizTypePack') : meta.projectType === 'shader' ? t('modpacks.wizTypeShader') : t('modpacks.wizTypeMod');
+    const src = meta.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
+    return `
+      <div class="mod-row content-row" data-content-dir="${escapeHtml(meta.dir)}">
+        <div class="mod-ico">${ICONS.cube}</div>
+        <div class="mod-txt">
+          <div class="mod-name"><span>${escapeHtml(meta.title || meta.file)}</span><span class="chip plain">${escapeHtml(typeLabel)}</span>${meta.available ? `<span class="chip gold">${escapeHtml(t('mods.updateAvailable'))}</span>` : ''}</div>
+          <div class="mod-sub">${escapeHtml([meta.versionNumber ? t('mods.version', { v: meta.versionNumber }) : null, meta.file, src].filter(Boolean).join(' · '))}</div>
+        </div>
+        <div class="mod-actions">${contentVersionControls(meta)}</div>
+      </div>`;
+  }
+
   function modRowHtml(mod, disabled) {
     const key = state.mods.key;
     const title = mod.name || mod.file;
+    const baseFile = mod.file.replace(/\.disabled$/i, '');
+    const meta = state.mods.updates
+      ? state.mods.updates.find((u) => u.dir === 'mods' && (u.file === mod.file || u.file === baseFile))
+      : null;
     const sub = [mod.version ? t('mods.version', { v: mod.version }) : null, mod.file].filter(Boolean).join(' · ');
     return `
       <div class="mod-row${disabled ? ' disabled' : ''}" data-mod-file="${escapeHtml(mod.file)}">
         <div class="mod-ico${disabled ? ' off' : ''}">${ICONS.cube}</div>
         <div class="mod-txt">
-          <div class="mod-name"><span>${escapeHtml(title)}</span>${disabled ? `<span class="chip plain">${escapeHtml(t('mods.disabledTag'))}</span>` : ''}</div>
+          <div class="mod-name"><span>${escapeHtml(title)}</span>${disabled ? `<span class="chip plain">${escapeHtml(t('mods.disabledTag'))}</span>` : ''}${meta && meta.available ? `<span class="chip gold">${escapeHtml(t('mods.updateAvailable'))}</span>` : ''}</div>
           <div class="mod-sub">${escapeHtml(sub)}</div>
         </div>
         <div class="mod-actions">
+          ${contentVersionControls(meta)}
           <button class="btn btn-ghost btn-sm" type="button" data-mod-toggle="${escapeHtml(mod.file)}" data-mod-key="${escapeHtml(key)}">${escapeHtml(t(disabled ? 'mods.toggleOn' : 'mods.toggleOff'))}</button>
           <button class="btn btn-ghost btn-sm mod-remove" type="button" data-mod-remove="${escapeHtml(mod.file)}" data-mod-key="${escapeHtml(key)}" data-mod-name="${escapeHtml(title)}">${escapeHtml(t('mods.remove'))}</button>
         </div>
@@ -1358,6 +1518,10 @@
         state.mods.msg = null;
         state.mods.results = [];
         state.mods.searched = false;
+        state.mods.searching = false;
+        state.mods.loadingMore = false;
+        state.mods.searchError = null;
+        state.mods.query = '';
         await loadMods();
       });
     }
@@ -1418,7 +1582,13 @@
     $$('[data-mod-remove]', page).forEach((btn) => {
       btn.addEventListener('click', async () => {
         const name = btn.dataset.modName || btn.dataset.modRemove;
-        if (!window.confirm(t('mods.removeConfirm', { name }))) return;
+        const ok = await confirmDialog({
+          title: t('confirm.removeTitle'),
+          text: t('mods.removeConfirm', { name }),
+          confirmLabel: t('confirm.remove'),
+          cancelLabel: t('confirm.cancel')
+        });
+        if (!ok) return;
         try {
           await window.lagon.removeMod({ key: btn.dataset.modKey, file: btn.dataset.modRemove });
           state.mods.msg = null;
@@ -1435,21 +1605,10 @@
       if (state.mods.searching) return;
       const q = (queryInput && queryInput.value ? queryInput.value : '').trim();
       state.mods.query = q;
-      state.mods.searching = true;
+      state.mods.searched = false;
+      state.mods.results = [];
       state.mods.searchError = null;
-      state.mods.searched = true;
-      renderMods(section);
-      const input2 = $('#mods-query', section);
-      if (input2) { input2.focus(); input2.setSelectionRange(input2.value.length, input2.value.length); }
-      try {
-        const info = modsSelectedInfo();
-        state.mods.results = await window.lagon.searchModrinth(q, (info && info.mcVersion) || null);
-      } catch (err) {
-        state.mods.results = [];
-        state.mods.searchError = cleanError(err);
-      }
-      state.mods.searching = false;
-      if (state.page === 'mods') renderMods(section);
+      await loadModsBrowse();
     };
     if (searchBtn) searchBtn.addEventListener('click', doSearch);
     if (queryInput) {
@@ -1457,6 +1616,40 @@
         if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
       });
     }
+    const moreBtn = $('#mods-more-btn', page);
+    if (moreBtn) moreBtn.addEventListener('click', () => loadModsBrowse({ append: true }));
+
+    // Durchsuchen-Tab: Beliebteste Fabric-Mods automatisch laden (ohne Suche)
+    if (state.mods.tab === 'browse' && !state.mods.searched && !state.mods.searching) {
+      loadModsBrowse();
+      return;
+    }
+
+    // Update-Button + Versionswechsler für Mods/Resourcepacks/Shader
+    const applyContentVersion = async (itemKey, versionId) => {
+      if (!itemKey || !versionId || state.mods.busyContent[itemKey]) return;
+      state.mods.busyContent[itemKey] = true;
+      state.mods.msg = null;
+      renderMods(section);
+      try {
+        const res = await window.lagon.setContentVersion({ key: state.mods.key, itemKey, versionId });
+        delete state.mods.busyContent[itemKey];
+        state.mods.msg = { text: t('mods.contentUpdated', { file: res.file, version: res.versionNumber || '' }), cls: '' };
+      } catch (err) {
+        delete state.mods.busyContent[itemKey];
+        state.mods.msg = { text: t('mods.contentUpdateError', { error: cleanError(err) }), cls: 'error' };
+      }
+      await loadMods();
+    };
+    $$('[data-content-update]', page).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const meta = (state.mods.updates || []).find((u) => u.key === btn.dataset.contentUpdate);
+        if (meta && meta.latest) applyContentVersion(meta.key, meta.latest.id);
+      });
+    });
+    $$('[data-content-switch]', page).forEach((sel) => {
+      sel.addEventListener('change', () => applyContentVersion(sel.dataset.contentSwitch, sel.value));
+    });
 
     $$('[data-install-project]', page).forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1469,7 +1662,7 @@
         renderMods(section);
         try {
           const info = modsSelectedInfo();
-          const res = await window.lagon.installModrinth({ key: state.mods.key, projectId, mcVersion: info && info.mcVersion });
+          const res = await window.lagon.installModrinth({ key: state.mods.key, projectId, slug: btn.dataset.installSlug || null, title: btn.dataset.installTitle || null, mcVersion: info && info.mcVersion });
           delete state.mods.installing[projectId];
           state.mods.msg = { text: `${res.file} – ${t('mods.installedBtn')}`, cls: '' };
           await loadMods();
@@ -1486,6 +1679,186 @@
   // Modpacks (Modrinth)
   // ------------------------------------------------------------------------
   // ---- Modpacks ----
+  function defaultWizard() {
+    const versions = (state.catalog || []).filter((v) => v && v.fabricSupported);
+    return {
+      name: '',
+      mcVersion: versions.length ? versions[0].id : '',
+      type: 'mod',
+      query: '',
+      searching: false,
+      results: [],
+      searched: false,
+      searchError: null,
+      selected: [],
+      cfInput: '',
+      cfBusy: false,
+      cfError: null,
+      includeFabricApi: true,
+      creating: false,
+      error: null
+    };
+  }
+
+  function wizItemKey(x) {
+    return `${(x && x.source) || 'modrinth'}:${(x && (x.projectId || x.slug)) || ''}:${(x && x.projectType) || 'mod'}`;
+  }
+
+  async function loadWizardContent({ append = false } = {}) {
+    const w = state.modpacks.wizard;
+    if (!w || w.searching) return;
+    w.searching = true;
+    w.searched = true;
+    w.searchError = null;
+    if (!append) w.results = [];
+    renderModpacks($('.page[data-page="modpacks"]'));
+    try {
+      const res = await window.lagon.searchModpackContent({
+        projectType: w.type,
+        query: w.query || '',
+        mcVersion: w.mcVersion || null,
+        limit: 24,
+        offset: append ? (w.results || []).length : 0
+      });
+      w.results = append ? [...(w.results || []), ...(res || [])] : (res || []);
+    } catch (err) {
+      w.searchError = cleanError(err);
+    }
+    w.searching = false;
+    if (state.page === 'modpacks') renderModpacks($('.page[data-page="modpacks"]'));
+  }
+
+  function wizResultHtml(r, idx, w) {
+    const added = (w.selected || []).some((x) => wizItemKey(x) === wizItemKey({ ...r, projectType: w.type }));
+    const icon = r.iconUrl
+      ? `<span class="mod-ico mod-ico-img"><img src="${escapeHtml(r.iconUrl)}" alt=""></span>`
+      : `<span class="mod-ico">${ICONS.cube}</span>`;
+    return `
+      <article class="mod-result wiz-result" data-wiz-project="${escapeHtml(r.projectId || r.slug || '')}">
+        ${icon}
+        <div class="mod-txt">
+          <div class="mod-name"><span>${escapeHtml(r.title)}</span>${added ? `<span class="chip ok">${escapeHtml(t('modpacks.wizAdded'))}</span>` : ''}</div>
+          <p class="mod-desc">${escapeHtml(r.description || '')}</p>
+          <div class="mod-meta">
+            <span class="chip plain">${escapeHtml(t('modpacks.downloads', { n: formatCount(r.downloads) }))}</span>
+            ${(r.categories || []).slice(0, 3).map((c) => `<span class="chip plain">${escapeHtml(c)}</span>`).join('')}
+          </div>
+        </div>
+        <div class="mod-actions">
+          <button class="btn ${added ? 'btn-ghost' : 'btn-cyan'} btn-sm" type="button" data-wiz-add="${idx}">${added ? ICONS.check : ICONS.download}<span>${escapeHtml(t(added ? 'modpacks.wizAdded' : 'modpacks.wizAdd'))}</span></button>
+        </div>
+      </article>`;
+  }
+
+  function wizardHtml() {
+    const w = state.modpacks.wizard || defaultWizard();
+    const versions = (state.catalog || []).filter((v) => v && v.fabricSupported);
+    if (!versions.length) {
+      return `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.wizNoVersions'))}</div></div><button class="btn btn-cyan btn-sm" id="packs-goto-versions" type="button">${escapeHtml(t('modpacks.goVersions'))}</button></div>`;
+    }
+    if (!w.mcVersion || !versions.some((v) => v.id === w.mcVersion)) w.mcVersion = versions[0].id;
+    const selected = w.selected || [];
+    const selRows = selected.map((it, i) => {
+      const typeLabel = it.projectType === 'resourcepack' ? t('modpacks.wizTypePack') : it.projectType === 'shader' ? t('modpacks.wizTypeShader') : t('modpacks.wizTypeMod');
+      const srcLabel = it.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
+      const icon = it.iconUrl ? `<span class="mod-ico mod-ico-img"><img src="${escapeHtml(it.iconUrl)}" alt=""></span>` : `<span class="mod-ico">${ICONS.cube}</span>`;
+      return `
+        <div class="mod-row wiz-sel-row">
+          ${icon}
+          <div class="mod-txt">
+            <div class="mod-name"><span>${escapeHtml(it.title || it.slug || it.projectId || '')}</span><span class="chip plain">${escapeHtml(typeLabel)}</span></div>
+            <div class="mod-sub">${escapeHtml([srcLabel, it.versionNumber || (it.cfFile && it.cfFile.version) || ''].filter(Boolean).join(' · '))}</div>
+          </div>
+          <div class="mod-actions">
+            <button class="btn btn-ghost btn-sm mod-remove" type="button" data-wiz-remove="${i}">${escapeHtml(t('modpacks.wizRemove'))}</button>
+          </div>
+        </div>`;
+    }).join('');
+    const res = w.results || [];
+    const task = state.tasks['pack:create'];
+    const pct = taskPercent(task);
+    const typeBtn = (type, label) => `<button class="seg-btn${w.type === type ? ' active' : ''}" type="button" data-wiz-type="${type}">${escapeHtml(label)}</button>`;
+    const resultsHtml = w.searching && !res.length
+      ? `<div class="mods-loading"><span class="spinner big"></span><span>${escapeHtml(t('modpacks.wizSearching'))}</span></div>`
+      : (w.searched && !res.length && !w.searchError
+        ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.search}</span><div><div class="soon-title">${escapeHtml(t('modpacks.noResults'))}</div></div></div>`
+        : (res.length
+          ? `<div class="mods-results">${res.map((r, i) => wizResultHtml(r, i, w)).join('')}</div>
+             ${res.length % 24 === 0 ? `<div class="mods-more"><button class="btn btn-ghost" id="wiz-more-btn" type="button"${w.searching ? ' disabled' : ''}>${w.searching ? `<span class="spinner"></span>${escapeHtml(t('modpacks.wizSearching'))}` : escapeHtml(t('mods.loadMore'))}</button></div>` : ''}`
+          : ''));
+    return `
+      <div class="wizard">
+        <div class="wiz-head">
+          <div class="soon-ico">${ICONS.package}</div>
+          <div class="set-txt">
+            <div class="set-title">${escapeHtml(t('modpacks.wizardTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('modpacks.wizardSub'))}</p>
+          </div>
+        </div>
+        <div class="wiz-form">
+          <label class="wiz-field wiz-field-name">
+            <span class="lbl">${escapeHtml(t('modpacks.wizName'))}</span>
+            <input class="text-input" id="wiz-name" type="text" spellcheck="false" autocomplete="off" maxlength="48" placeholder="${escapeHtml(t('modpacks.wizNamePh'))}" value="${escapeHtml(w.name || '')}">
+          </label>
+          <label class="wiz-field">
+            <span class="lbl">${escapeHtml(t('modpacks.wizVersion'))}</span>
+            <select id="wiz-version" class="mods-select">${versions.map((v) => `<option value="${escapeHtml(v.id)}"${v.id === w.mcVersion ? ' selected' : ''}>${escapeHtml(v.id)} · Fabric</option>`).join('')}</select>
+          </label>
+        </div>
+        <div class="wiz-selected">
+          <div class="mods-toolbar-title">
+            <span class="set-title">${escapeHtml(t('modpacks.wizSelected', { n: selected.length }))}</span>
+            <span class="chip plain">${escapeHtml(w.mcVersion)} · Fabric</span>
+          </div>
+          ${selected.length ? `<div class="mods-list wiz-sel-list">${selRows}</div>` : `<p class="skin-hint">${escapeHtml(t('modpacks.wizSelectedEmpty'))}</p>`}
+          <p class="skin-hint">${escapeHtml(t('modpacks.wizEmptyContent'))}</p>
+        </div>
+        <div class="wiz-content">
+          <div class="mods-toolbar">
+            <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('modpacks.wizContent'))}</span></div>
+            <div class="seg" role="tablist">
+              ${typeBtn('mod', t('modpacks.wizTypeMod'))}
+              ${typeBtn('resourcepack', t('modpacks.wizTypePack'))}
+              ${typeBtn('shader', t('modpacks.wizTypeShader'))}
+            </div>
+          </div>
+          <div class="mods-searchrow">
+            <div class="mods-searchbox">
+              <span class="mods-search-ico">${ICONS.search}</span>
+              <input class="text-input" id="wiz-query" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('modpacks.wizSearchPh'))}" value="${escapeHtml(w.query || '')}">
+            </div>
+            <button class="btn btn-cyan" id="wiz-search-btn" type="button"${w.searching ? ' disabled' : ''}>${escapeHtml(w.searching ? t('modpacks.wizSearching') : t('modpacks.wizSearch'))}</button>
+          </div>
+          ${w.searchError ? `<div class="mods-msg error">${escapeHtml(t('modpacks.wizLoadError', { error: w.searchError }))}</div>` : ''}
+          ${resultsHtml}
+          <div class="wiz-cf">
+            <div class="set-title">${escapeHtml(t('modpacks.wizCfTitle'))}</div>
+            <div class="mods-searchrow">
+              <div class="mods-searchbox">
+                <span class="mods-search-ico">${ICONS.fire}</span>
+                <input class="text-input" id="wiz-cf-input" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('modpacks.wizCfPh'))}" value="${escapeHtml(w.cfInput || '')}">
+              </div>
+              <button class="btn btn-ghost" id="wiz-cf-add" type="button"${w.cfBusy ? ' disabled' : ''}>${escapeHtml(w.cfBusy ? t('modpacks.wizCfBusy') : t('modpacks.wizCfAdd'))}</button>
+            </div>
+            <p class="skin-hint">${escapeHtml(w.cfError ? t('modpacks.wizCfError', { error: w.cfError }) : t('modpacks.wizCfHint'))}</p>
+          </div>
+        </div>
+        <div class="wiz-create-row">
+          <label class="wiz-check"><input type="checkbox" id="wiz-fabric-api"${w.includeFabricApi ? ' checked' : ''}><span>${escapeHtml(t('modpacks.wizFabricApi'))}</span></label>
+          <div class="mods-toolbar-actions">
+            <button class="btn btn-cyan" id="wiz-create" type="button"${w.creating ? ' disabled' : ''}>${ICONS.check}<span>${escapeHtml(w.creating ? t('modpacks.wizCreating') : t('modpacks.wizCreate'))}</span></button>
+          </div>
+        </div>
+        ${w.creating || (task && !task.done) ? `
+          <div class="task-box pack-task" data-task-progress="pack:create">
+            <div class="task-line"><span class="task-detail">${escapeHtml(task ? phaseText(task) : t('modpacks.wizProgress'))}</span><span class="task-pct">${pct}%</span></div>
+            <div class="task-bar"><div class="task-fill" style="width:${pct}%"></div></div>
+          </div>` : ''}
+        ${w.error ? `<div class="mods-msg error">${escapeHtml(w.error)}</div>` : ''}
+        <p class="skin-hint">${escapeHtml(t('modpacks.wizHint'))}</p>
+      </div>`;
+  }
+
   function packsHtml() {
     const mp = state.modpacks;
     const fabricInstalled = Object.keys(state.installed || {}).some((k) => state.installed[k] && state.installed[k].fabric);
@@ -1511,7 +1884,7 @@
                 </div>
               </div>`).join('')}</div>`
           : `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.emptyTitle'))}</div><p class="soon-sub">${escapeHtml(t('modpacks.emptySub'))}</p></div></div>`}`;
-    } else {
+    } else if (mp.tab === 'browse') {
       const res = mp.results || [];
       body = `
         <div class="mods-searchrow">
@@ -1528,6 +1901,8 @@
           : (mp.searched && !res.length && !mp.searchError
             ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.search}</span><div><div class="soon-title">${escapeHtml(t('modpacks.noResults'))}</div></div></div>`
             : (res.length ? `<div class="mods-results">${res.map(packResultHtml).join('')}</div>` : `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.emptySearch'))}</div></div></div>`))}`;
+    } else {
+      body = wizardHtml();
     }
     return `
       <div class="page-head">
@@ -1540,6 +1915,7 @@
         <div class="seg mods-tabs" role="tablist">
           <button class="seg-btn${mp.tab === 'installed' ? ' active' : ''}" type="button" data-packs-tab="installed">${escapeHtml(t('mods.tabs.installed'))}</button>
           <button class="seg-btn${mp.tab === 'browse' ? ' active' : ''}" type="button" data-packs-tab="browse">${escapeHtml(t('mods.tabs.browse'))}</button>
+          <button class="seg-btn${mp.tab === 'create' ? ' active' : ''}" type="button" data-packs-tab="create">${escapeHtml(t('modpacks.newTab'))}</button>
         </div>
       </div>
       <div class="card mods-panel">${body}</div>`;
@@ -1585,6 +1961,7 @@
   function renderModpacks(section) {
     if (!section) return;
     const mp = state.modpacks;
+    if (mp.tab === 'create' && !mp.wizard) mp.wizard = defaultWizard();
     const installedIds = {};
     for (const p of mp.packs || []) if (p.modpack && p.modpack.slug) installedIds[p.modpack.slug] = true;
     mp.installedIds = installedIds;
@@ -1600,10 +1977,153 @@
     $$('[data-packs-tab]', page).forEach((btn) => {
       btn.addEventListener('click', () => {
         state.modpacks.tab = btn.dataset.packsTab;
+        if (state.modpacks.tab === 'create' && !state.modpacks.wizard) state.modpacks.wizard = defaultWizard();
         renderModpacks(section);
         if (state.modpacks.tab === 'browse') { const q = $('#packs-query', section); if (q) q.focus(); }
       });
     });
+
+    // ---- Eigenes Modpack (Wizard) ----
+    const wiz = state.modpacks.wizard;
+    if (state.modpacks.tab === 'create' && wiz) {
+      const wizName = $('#wiz-name', page);
+      if (wizName) wizName.addEventListener('input', () => { wiz.name = wizName.value; });
+      const wizVer = $('#wiz-version', page);
+      if (wizVer) wizVer.addEventListener('change', () => {
+        wiz.mcVersion = wizVer.value;
+        wiz.query = '';
+        wiz.results = [];
+        wiz.searched = false;
+        wiz.searchError = null;
+        wiz.selected = [];
+        renderModpacks(section);
+      });
+      $$('[data-wiz-type]', page).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (wiz.type === btn.dataset.wizType) return;
+          wiz.type = btn.dataset.wizType;
+          wiz.query = '';
+          wiz.results = [];
+          wiz.searched = false;
+          wiz.searchError = null;
+          renderModpacks(section);
+        });
+      });
+      const wizQuery = $('#wiz-query', page);
+      const wizSearchBtn = $('#wiz-search-btn', page);
+      const doWizSearch = () => {
+        if (wiz.searching) return;
+        wiz.query = (wizQuery && wizQuery.value ? wizQuery.value : '').trim();
+        wiz.searched = false;
+        wiz.results = [];
+        wiz.searchError = null;
+        loadWizardContent();
+      };
+      if (wizSearchBtn) wizSearchBtn.addEventListener('click', doWizSearch);
+      if (wizQuery) wizQuery.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doWizSearch(); } });
+      const wizMore = $('#wiz-more-btn', page);
+      if (wizMore) wizMore.addEventListener('click', () => loadWizardContent({ append: true }));
+      $$('[data-wiz-add]', page).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.wizAdd);
+          const r = (wiz.results || [])[idx];
+          if (!r) return;
+          const item = { ...r, projectType: wiz.type, source: r.source || 'modrinth' };
+          const key = wizItemKey(item);
+          const pos = (wiz.selected || []).findIndex((x) => wizItemKey(x) === key);
+          if (pos >= 0) wiz.selected.splice(pos, 1);
+          else wiz.selected.push(item);
+          renderModpacks(section);
+        });
+      });
+      $$('[data-wiz-remove]', page).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          wiz.selected.splice(Number(btn.dataset.wizRemove), 1);
+          renderModpacks(section);
+        });
+      });
+      const wizFab = $('#wiz-fabric-api', page);
+      if (wizFab) wizFab.addEventListener('change', () => { wiz.includeFabricApi = wizFab.checked; });
+      const wizCfInput = $('#wiz-cf-input', page);
+      if (wizCfInput) wizCfInput.addEventListener('input', () => { wiz.cfInput = wizCfInput.value; });
+      const wizCfAdd = $('#wiz-cf-add', page);
+      if (wizCfAdd) wizCfAdd.addEventListener('click', async () => {
+        if (wiz.cfBusy) return;
+        const input = (wizCfInput && wizCfInput.value ? wizCfInput.value : wiz.cfInput || '').trim();
+        wiz.cfInput = input;
+        if (!input) return;
+        wiz.cfBusy = true;
+        wiz.cfError = null;
+        renderModpacks(section);
+        try {
+          const r = await window.lagon.resolveCurseForgeContent({ input, mcVersion: wiz.mcVersion });
+          const item = {
+            source: 'curseforge',
+            projectId: r.projectId,
+            slug: r.slug,
+            title: r.title,
+            description: r.description,
+            author: r.author,
+            downloads: r.downloads,
+            categories: r.categories || [],
+            iconUrl: r.iconUrl,
+            projectType: r.projectType || 'mod',
+            cfType: r.cfType,
+            cfFile: r.cfFile,
+            versionNumber: r.versionNumber || (r.cfFile && r.cfFile.version) || ''
+          };
+          if (!wiz.selected.some((x) => wizItemKey(x) === wizItemKey(item))) wiz.selected.push(item);
+          wiz.cfInput = '';
+        } catch (err) {
+          wiz.cfError = cleanError(err);
+        }
+        wiz.cfBusy = false;
+        renderModpacks(section);
+      });
+      const wizCreate = $('#wiz-create', page);
+      if (wizCreate) wizCreate.addEventListener('click', async () => {
+        if (wiz.creating) return;
+        const nameEl = $('#wiz-name', page);
+        if (nameEl) wiz.name = nameEl.value.trim();
+        if (!wiz.name) { wiz.error = t('modpacks.wizNeedName'); renderModpacks(section); return; }
+        wiz.error = null;
+        wiz.creating = true;
+        state.tasks['pack:create'] = { phase: 'search', current: 0, total: 1, done: false };
+        renderModpacks(section);
+        try {
+          const items = (wiz.selected || []).map((it) => ({
+            source: it.source || 'modrinth',
+            projectId: it.projectId,
+            slug: it.slug,
+            title: it.title,
+            projectType: it.projectType || 'mod',
+            cfType: it.cfType || null,
+            cfFile: it.cfFile || null
+          }));
+          const res = await window.lagon.createModpack({ name: wiz.name, mcVersion: wiz.mcVersion, items, includeFabricApi: !!wiz.includeFabricApi });
+          delete state.tasks['pack:create'];
+          if (res.instance) state.installed[res.instance.id] = res.instance;
+          if (res.config) {
+            state.config = res.config;
+            state.selected = res.config.selectedVersion || state.selected;
+            state.installed = res.config.installed || state.installed;
+          }
+          state.modpacks.wizard = null;
+          state.modpacks.tab = 'installed';
+          state.modpacks.msg = { text: t('modpacks.wizDone', { name: res.name || wiz.name }), cls: '' };
+          await loadModpacks();
+        } catch (err) {
+          delete state.tasks['pack:create'];
+          wiz.creating = false;
+          wiz.error = t('modpacks.wizCreateError', { error: cleanError(err) });
+          renderModpacks(section);
+        }
+      });
+      if (!wiz.searched && !wiz.searching) {
+        loadWizardContent();
+        return;
+      }
+    }
 
     const queryInput = $('#packs-query', page);
     const searchBtn = $('#packs-search-btn', page);
@@ -1656,7 +2176,13 @@
     $$('[data-pack-remove]', page).forEach((btn) => {
       btn.addEventListener('click', async () => {
         const name = btn.dataset.packName || btn.dataset.packRemove;
-        if (!window.confirm(t('modpacks.removeConfirm', { name }))) return;
+        const ok = await confirmDialog({
+          title: t('confirm.removeTitle'),
+          text: t('modpacks.removeConfirm', { name }),
+          confirmLabel: t('confirm.remove'),
+          cancelLabel: t('confirm.cancel')
+        });
+        if (!ok) return;
         try {
           const cfg = await window.lagon.removeModpack(btn.dataset.packRemove);
           state.config = cfg;
@@ -2591,6 +3117,7 @@
     window.lagon.onGameLog(onGameLog);
     window.lagon.onMsDone(onMsDone);
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.confirm) { e.preventDefault(); closeConfirm(false); return; }
       if (e.key === 'Escape' && state.ms.open) { e.preventDefault(); cancelMsLogin(); }
     });
 

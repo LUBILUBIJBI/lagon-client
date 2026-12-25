@@ -45,19 +45,24 @@ contextBridge.exposeInMainWorld('lagon', {
 
   // Mods
   listMods: (key) => ipcRenderer.invoke('mods:list', key),
-  searchModrinth: (query, mcVersion) => ipcRenderer.invoke('mods:search', query, mcVersion),
-  getModVersions: (projectId, mcVersion, loader) => ipcRenderer.invoke('mods:versions', projectId, mcVersion, loader),
+  searchModrinth: (query, mcVersion, opts) => ipcRenderer.invoke('mods:search', query, mcVersion, opts || {}),
+  getModVersions: (projectId, mcVersion, loader, opts) => ipcRenderer.invoke('mods:versions', projectId, mcVersion, loader, opts || {}),
   installModrinth: (args) => ipcRenderer.invoke('mods:install-modrinth', args),
   pickLocalMods: () => ipcRenderer.invoke('mods:install-local'),
   removeMod: (args) => ipcRenderer.invoke('mods:remove', args),
   toggleMod: (args) => ipcRenderer.invoke('mods:toggle', args),
   openModsFolder: (key) => ipcRenderer.invoke('mods:open-folder', key),
+  checkContentUpdates: (key) => ipcRenderer.invoke('content:check', key),
+  setContentVersion: (args) => ipcRenderer.invoke('content:set-version', args || {}),
 
   // Modpacks (Modrinth)
   listModpacks: () => ipcRenderer.invoke('modpacks:list'),
   searchModpacks: (query) => ipcRenderer.invoke('modpacks:search', query),
   installModpack: (args) => ipcRenderer.invoke('modpacks:install', args),
   removeModpack: (key) => ipcRenderer.invoke('modpacks:remove', key),
+  searchModpackContent: (args) => ipcRenderer.invoke('modpacks:search-content', args || {}),
+  resolveCurseForgeContent: (args) => ipcRenderer.invoke('modpacks:cf-resolve', args || {}),
+  createModpack: (args) => ipcRenderer.invoke('modpacks:create', args || {}),
 
   // Charakter (Skin & Cape)
   setCharacter: (patch) => ipcRenderer.invoke('character:set', patch),
