@@ -44,7 +44,7 @@ public class LagonClickGui extends Screen {
 
     private static final String[] FLAT_MODS = {
         "keystrokes", "cps", "fps", "coords", "armor", "inventory",
-        "crosshair", "attackindicator", "sprint", "freelook", "zoom", "fullbright"
+        "crosshair", "attackindicator", "sprint", "freelook", "fpsboost", "zoom", "fullbright"
     };
     private static final String[] UNUSED_CATEGORIES = { "hud", "movement", "crosshair", "style" };
 
@@ -855,6 +855,7 @@ public class LagonClickGui extends Screen {
             case "inventory": return LagonModsClient.inventoryEnabled;
             case "sprint": return LagonModsClient.sprintEnabled;
             case "freelook": return LagonModsClient.freeLookEnabled;
+            case "fpsboost": return LagonModsClient.fpsBoost;
             case "zoom": return LagonModsClient.zoomEnabled;
             case "fullbright": return LagonModsClient.fullbright;
             case "crosshair": return LagonModsClient.crosshairEnabled;
@@ -883,6 +884,9 @@ public class LagonClickGui extends Screen {
                     LagonModsClient.freeLookYaw = 0f;
                     LagonModsClient.freeLookPitch = 0f;
                 }
+                break;
+            case "fpsboost":
+                LagonModsClient.setFpsBoost(Minecraft.getInstance(), !LagonModsClient.fpsBoost);
                 break;
             case "zoom":
                 LagonModsClient.zoomEnabled = !LagonModsClient.zoomEnabled;
@@ -1046,6 +1050,8 @@ public class LagonClickGui extends Screen {
             case "desc.inventory": return de ? "Alle Slots, Items & Anzahl oben links" : zh ? "所有槽位、物品与左上角数量" : "All slots, items & stack count top-left";
             case "mod.sprint": return "Toggle Sprint";
             case "desc.sprint": return de ? "Sprint per Taste oder immer (Always Sprint)" : zh ? "按键或始终疾跑（Always Sprint）" : "Sprint by key or always (Always Sprint)";
+            case "mod.fpsboost": return "FPS Boost";
+            case "desc.fpsboost": return de ? "Partikel, Schatten, Wolken & Biome-Blend reduzieren" : zh ? "减少粒子、阴影、云和生物群系过渡" : "Reduce particles, shadows, clouds & biome blend";
             case "mod.freelook": return "Free Look";
             case "desc.freelook": return de ? "Kamera mit der Maus frei umsehen (Taste halten)" : zh ? "按住按键自由转动视角" : "Look around freely with the mouse (hold key)";
             case "mod.zoom": return "Zoom";

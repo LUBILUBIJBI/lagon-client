@@ -164,6 +164,16 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
     jvmArgs.unshift(logArg);
   }
   jvmArgs.unshift(`-Xms${Math.min(memMb, 1024)}m`, `-Xmx${memMb}m`);
+  // G1GC-Tuning: hilft bei Startzeit, Rucklern und FPS (auch in Kombination mit Lagon FPS Boost)
+  jvmArgs.unshift(
+    '-XX:+UseG1GC',
+    '-XX:+ParallelRefProcEnabled',
+    '-XX:MaxGCPauseMillis=50',
+    '-XX:+UnlockExperimentalVMOptions',
+    '-XX:G1NewSizePercent=20',
+    '-XX:G1ReservePercent=20',
+    '-XX:G1HeapRegionSize=32M'
+  );
 
   let gameArgs = [];
   if (versionJson.arguments && Array.isArray(versionJson.arguments.game)) {

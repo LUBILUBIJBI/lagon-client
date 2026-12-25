@@ -11,7 +11,8 @@
     "HudMixin",
     "LocalPlayerMixin",
     "ServerTickMixin",
-    "AbstractClientPlayerMixin"
+    "AbstractClientPlayerMixin",
+    "PauseScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

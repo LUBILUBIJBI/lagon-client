@@ -142,6 +142,7 @@ public final class LagonHud {
 
     private static void render(GuiGraphicsExtractor g, Minecraft mc, boolean editor, String hoverId, String dragId) {
         Font font = mc.font;
+        LagonModsClient.ensureFpsBoost(mc);
         float scale = clamp(LagonModsClient.hudScale, 0.5f, 2.0f);
         int sw = g.guiWidth();
         int sh = g.guiHeight();

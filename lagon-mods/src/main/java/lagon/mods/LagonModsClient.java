@@ -13,7 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.CloudStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.level.ParticleStatus;
 
 /**
  * Lagon Mods – Client-Einstieg.
@@ -50,6 +54,48 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile int sprintKey = 224; // Left Ctrl
     /** Laufzeit-Zustand des Toggle-Sprints (nicht gespeichert). */
     public static volatile boolean sprintToggled = false;
+
+    // ------------------------------------------------------------ FPS Boost
+    public static volatile boolean fpsBoost = false;
+    private static boolean fpsBoostApplied = false;
+    private static ParticleStatus oldParticles = null;
+    private static Boolean oldShadows = null;
+    private static Integer oldBiomeBlend = null;
+    private static CloudStatus oldClouds = null;
+
+    /** Setzt bei aktivem FPS-Boost schonende Grafikoptionen (Partikel, Schatten, Wolken, Biome-Blend). */
+    public static void setFpsBoost(Minecraft mc, boolean on) {
+        fpsBoost = on;
+        if (mc == null || mc.options == null) return;
+        Options o = mc.options;
+        try {
+            if (on) {
+                if (fpsBoostApplied) return;
+                oldParticles = o.particles().get();
+                oldShadows = o.entityShadows().get();
+                oldBiomeBlend = o.biomeBlendRadius().get();
+                oldClouds = o.cloudStatus().get();
+                o.particles().set(ParticleStatus.MINIMAL);
+                o.entityShadows().set(false);
+                o.biomeBlendRadius().set(0);
+                o.cloudStatus().set(CloudStatus.OFF);
+                fpsBoostApplied = true;
+            } else if (fpsBoostApplied) {
+                if (oldParticles != null) o.particles().set(oldParticles);
+                if (oldShadows != null) o.entityShadows().set(oldShadows);
+                if (oldBiomeBlend != null) o.biomeBlendRadius().set(oldBiomeBlend);
+                if (oldClouds != null) o.cloudStatus().set(oldClouds);
+                fpsBoostApplied = false;
+            }
+        } catch (Throwable err) {
+            System.err.println("[LagonMods] FPS-Boost fehlgeschlagen: " + err);
+        }
+    }
+
+    /** Wird jeden Frame aufgerufen und wendet den FPS-Boost bei Bedarf einmalig an. */
+    public static void ensureFpsBoost(Minecraft mc) {
+        if (fpsBoost && !fpsBoostApplied) setFpsBoost(mc, true);
+    }
 
     // ------------------------------------------------------------ Free Look
     public static volatile boolean freeLookEnabled = false;
@@ -396,6 +442,7 @@ public final class LagonModsClient implements ClientModInitializer {
 
         freeLookEnabled = bool(p, "freeLookEnabled", freeLookEnabled);
         freeLookKey = key(p, "freeLookKey", freeLookKey);
+        fpsBoost = bool(p, "fpsBoost", fpsBoost);
 
         hudScale = clampFloat(parseFloat(p.getProperty("hudScale"), hudScale), 0.5f, 2.0f);
         hudBgEnabled = bool(p, "hudBgEnabled", hudBgEnabled);
@@ -457,6 +504,7 @@ public final class LagonModsClient implements ClientModInitializer {
 
         p.setProperty("freeLookEnabled", String.valueOf(freeLookEnabled));
         p.setProperty("freeLookKey", String.valueOf(freeLookKey));
+        p.setProperty("fpsBoost", String.valueOf(fpsBoost));
 
         p.setProperty("hudScale", String.valueOf(hudScale));
         p.setProperty("hudBgEnabled", String.valueOf(hudBgEnabled));
