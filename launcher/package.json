@@ -1,7 +1,7 @@
 {
   "name": "lagon-client",
   "productName": "Lagon Client",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Lagon – the best Minecraft client.",
   "main": "src/main/main.js",
   "author": "Lagon",

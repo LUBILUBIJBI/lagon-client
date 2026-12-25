@@ -177,6 +177,10 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
   // Lagon-Mods: liegen als eigenes Mod-Jar außerhalb des normalen mods-Ordners.
   // Einstellungen werden im Spiel (Lagon-Menü, Standard: Rechts-Shift) gesetzt und
   // in config/lagon-mods.properties gespeichert – der Launcher überschreibt nichts.
+  // Skin-/Cape-Loader: Pfad zu character/ (skin.png, cape.png) an die Lagon-Mods uebergeben
+  if (config && config.characterDir) {
+    jvmArgs.unshift('-Dlagon.character.dir=' + config.characterDir);
+  }
   if (instanceJson.fabric && !isolated) {
     // Fabric scannt standardmäßig nur <gameDir>/mods (= .lagon/mods). Die Mods der Instanz liegen
     // aber in versions/<key>/mods, deshalb werden Instanz-Modordner + Lagon-Mods per addMods geladen.

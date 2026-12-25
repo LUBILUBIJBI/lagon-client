@@ -1075,6 +1075,7 @@ function registerIpc() {
       `[Lagon] Starte Minecraft ${info.mcVersion}${info.fabric ? ' (Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') + ')' : ' (Vanilla)'} …`,
       `[Lagon] Profil: ${profile.name} (${profile.type === 'microsoft' ? 'Microsoft' : 'Offline'})`
     ]);
+    try { character.saveCharacterFiles(paths.resolveGameDir(store.data), store.data.character || {}); } catch { /* nicht kritisch */ }
     broadcastConsoleState({ running: false, launching: true, pid: null, version: info.mcVersion, label: 'Spiel wird gestartet…' });
     if (store.data.showConsole !== false && !SMOKE) createConsoleWindow();
     gameLogCount = 0;
@@ -1124,7 +1125,7 @@ function registerIpc() {
     if (info.isolation) fs.mkdirSync(workDir, { recursive: true });
     const result = await launchGame({
       gameDir: workDir,
-      config: store.data,
+      config: { ...store.data, characterDir: path.join(paths.resolveGameDir(store.data), 'character') },
       instance: info,
       profile: launchProfile,
       onLog: (line) => {

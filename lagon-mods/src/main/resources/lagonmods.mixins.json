@@ -10,7 +10,8 @@
     "MouseInputMixin",
     "HudMixin",
     "LocalPlayerMixin",
-    "ServerTickMixin"
+    "ServerTickMixin",
+    "AbstractClientPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
