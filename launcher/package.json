@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke",
-    "build": "electron-builder --win --x64"
+    "build": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^45.8.2",
