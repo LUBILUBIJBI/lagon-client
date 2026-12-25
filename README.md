@@ -1,6 +1,6 @@
 # Lagon Client
 
-Eigener Minecraft-Launcher im Blitz-Design (Electron) + eigene Fabric-Client-Mods.
+The best Minecraft client – all-in-one launcher (Electron) with built-in Fabric client mods, configured in game.
 
 ## Download
 

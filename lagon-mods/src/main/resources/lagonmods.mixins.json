@@ -6,7 +6,11 @@
   "client": [
     "CameraMixin",
     "LightmapMixin",
-    "KeyboardInputMixin"
+    "KeyboardInputMixin",
+    "MouseInputMixin",
+    "HudMixin",
+    "LocalPlayerMixin",
+    "ServerTickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

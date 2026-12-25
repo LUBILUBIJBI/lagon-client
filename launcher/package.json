@@ -1,8 +1,8 @@
 {
   "name": "lagon-client",
   "productName": "Lagon Client",
-  "version": "0.5.0",
-  "description": "Lagon Client – eigener Minecraft-Launcher",
+  "version": "0.6.0",
+  "description": "Lagon – the best Minecraft client.",
   "main": "src/main/main.js",
   "author": "Lagon",
   "license": "UNLICENSED",

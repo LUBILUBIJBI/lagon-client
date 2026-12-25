@@ -133,7 +133,34 @@ async function fetchOfficialTextures(profile) {
   return { skin, cape };
 }
 
+async function browseSkins(size = 12) {
+  const res = await fetch('https://api.mineskin.org/get/list/0?size=' + encodeURIComponent(String(size)), {
+    headers: { 'User-Agent': 'LagonClient/0.6' }
+  });
+  if (!res.ok) throw new Error('MineSkin HTTP ' + res.status);
+  const json = await res.json();
+  const skins = Array.isArray(json.skins) ? json.skins : [];
+  const out = [];
+  for (const s of skins) {
+    try {
+      const url = String(s.url || '').replace(/^http:/, 'https:');
+      if (!url) continue;
+      const img = await fetch(url, { headers: { 'User-Agent': 'LagonClient/0.6' } });
+      if (!img.ok) continue;
+      const buf = Buffer.from(await img.arrayBuffer());
+      validateSkin(buf);
+      out.push({
+        id: String(s.uuid || s.id || ''),
+        name: 'Skin ' + String(s.id || s.uuid || '').slice(-6),
+        dataUrl: 'data:image/png;base64,' + buf.toString('base64')
+      });
+    } catch { /* ung?ltige oder HD-Skin ?berspringen */ }
+  }
+  return out;
+}
+
 module.exports = {
+  browseSkins,
   parsePngBuffer,
   parsePngDataUrl,
   validateSkin,

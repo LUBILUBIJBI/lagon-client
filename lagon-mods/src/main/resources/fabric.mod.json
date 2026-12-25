@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "lagonmods",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "Lagon Mods",
-  "description": "Lagon Client Client-Mods: Zoom, Fullbright und im Spiel einstellbares Lagon-Menue.",
+  "description": "Lagon Client Client-Mods: HUD (Keystrokes, CPS, FPS, TPS, Koordinaten, Ruestung, Inventar), Toggle/Always Sprint, Zoom, Fullbright, Custom Crosshair, Attack Indicator und Lagon-Menue im Spiel.",
   "authors": [
     "Lagon"
   ],

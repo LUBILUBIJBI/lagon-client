@@ -1,0 +1,583 @@
+package lagon.mods;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+
+/**
+ * Zeichnet alle Lagon-HUD-Module (Keystrokes, CPS, FPS, TPS, Koordinaten,
+ * Rüstung, Inventar), das eigene Crosshair und den eigenen Attack-Indicator.
+ * Jedes HUD-Modul hat eine eigene, im HUD-Editor verschiebbare Position
+ * (gespeichert in config/lagon-mods.properties).
+ */
+public final class LagonHud {
+    private static final int TEXT = 0xFFF5EFE6;
+    private static final int GOLD = 0xFFFFC83D;
+    private static final int RED = 0xFFFF3B30;
+    private static final int GREEN = 0xFF7CFC8A;
+    private static final int DARK = 0xFF1A0B0B;
+
+    public static final class ModuleBox {
+        public final String id;
+        public final int x, y, w, h;
+
+        ModuleBox(String id, int x, int y, int w, int h) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+        }
+    }
+
+    private static final List<ModuleBox> boxes = new ArrayList<>();
+
+    private LagonHud() {
+    }
+
+    public static List<ModuleBox> editBoxes() {
+        return boxes;
+    }
+
+    // ------------------------------------------------------------ allgemeine Helfer
+
+    private static void fillRound(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color) {
+        if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
+        int r = Math.max(0, Math.min(radius, Math.min(w / 2, h / 2)));
+        if (r == 0) {
+            g.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        for (int row = 0; row < r; row++) {
+            double dy = r - row - 0.5;
+            int inset = (int) Math.round(r - Math.sqrt(Math.max(0.0, r * r - dy * dy)));
+            g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+            g.fill(x + inset, y + h - row - 1, x + w - inset, y + h - row, color);
+        }
+        g.fill(x, y + r, x + w, y + h - r, color);
+    }
+
+    private static int boxColor() {
+        return LagonModsClient.hudBgEnabled ? LagonModsClient.hudBgArgb() : 0x66000000;
+    }
+
+    private static void txt(GuiGraphicsExtractor g, String text, int x, int y, int color) {
+        g.text(Minecraft.getInstance().font, text, x, y, color, true);
+    }
+
+    private static void txtC(GuiGraphicsExtractor g, String text, int x, int y, int w, int h, int color) {
+        Font font = Minecraft.getInstance().font;
+        g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 8) / 2, color, true);
+    }
+
+    private static void push(GuiGraphicsExtractor g, float x, float y, float scale) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+    }
+
+    private static void pop(GuiGraphicsExtractor g) {
+        g.pose().popMatrix();
+    }
+
+    private static float clamp(float v, float min, float max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static int[] resolvePos(String id, int defX, int defY) {
+        int[] p = LagonModsClient.getPos(id);
+        int x = p[0] >= 0 ? p[0] : defX;
+        int y = p[1] >= 0 ? p[1] : defY;
+        return new int[] { x, y };
+    }
+
+    private static void editorBox(GuiGraphicsExtractor g, Font font, String id, String label, int x, int y,
+                                  int wLocal, int hLocal, float scale, String hoverId, String dragId) {
+        int w = Math.max(1, Math.round(wLocal * scale));
+        int h = Math.max(1, Math.round(hLocal * scale));
+        boxes.add(new ModuleBox(id, x, y, w, h));
+        boolean active = id.equals(dragId);
+        boolean hov = active || id.equals(hoverId);
+        fillRound(g, x, y, w, h, 3, active ? 0x55FFC83D : (hov ? 0x44FFC83D : 0x2AFFC83D));
+        int border = active ? 0xFFFFF0C4 : (hov ? 0xFFFFE6A8 : 0xBBFFC83D);
+        g.fill(x, y, x + w, y + 1, border);
+        g.fill(x, y + h - 1, x + w, y + h, border);
+        g.fill(x, y, x + 1, y + h, border);
+        g.fill(x + w - 1, y, x + w, y + h, border);
+        int ly = y - 12;
+        if (ly < 0) ly = y + h + 2;
+        int tw = font.width(label) + 7;
+        fillRound(g, x, ly, tw, 11, 2, 0xE6150708);
+        g.text(font, label, x + 3, ly + 2, active ? 0xFFFFF0C4 : TEXT, false);
+    }
+
+    // ------------------------------------------------------------ Einstieg
+
+    /** Normales HUD (nur ohne offenes Menü). */
+    public static void renderAll(GuiGraphicsExtractor g) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null || mc.gui == null) return;
+        if (mc.gui.screen() != null) return;
+        if (mc.options == null) return;
+        render(g, mc, false, null, null);
+    }
+
+    /** HUD-Editor: zeigt alle Module mit Rahmen, auch während das Lagon-Menü offen ist. */
+    public static void renderEditor(GuiGraphicsExtractor g, String hoverId, String dragId) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null) return;
+        render(g, mc, true, hoverId, dragId);
+    }
+
+    private static void render(GuiGraphicsExtractor g, Minecraft mc, boolean editor, String hoverId, String dragId) {
+        Font font = mc.font;
+        float scale = clamp(LagonModsClient.hudScale, 0.5f, 2.0f);
+        int sw = g.guiWidth();
+        int sh = g.guiHeight();
+        if (editor) boxes.clear();
+
+        // ---- FPS (Standard oben links)
+        if (LagonModsClient.fpsEnabled) {
+            int fps = mc.getFps();
+            String value = "FPS " + fps;
+            int color = fps >= 60 ? GREEN : (fps >= 30 ? GOLD : RED);
+            int w = font.width(value) + 8;
+            int[] pos = resolvePos("fps", 6, 6);
+            if (editor) editorBox(g, font, "fps", "FPS", pos[0], pos[1], w, 14, scale, hoverId, dragId);
+            push(g, pos[0], pos[1], scale);
+            drawTextBox(g, font, value, color);
+            pop(g);
+        }
+
+        // ---- Koordinaten
+        if (LagonModsClient.coordsEnabled) {
+            LocalPlayer p = mc.player;
+            String line1 = String.format(Locale.ROOT, "XYZ %d %d %d",
+                (int) Math.floor(p.getX()), (int) Math.floor(p.getY()), (int) Math.floor(p.getZ()));
+            String line2 = null;
+            if (LagonModsClient.coordsShowDirection) {
+                line2 = "Facing " + facingLetter(p.getDirection());
+            }
+            int w = font.width(line1);
+            if (line2 != null) w = Math.max(w, font.width(line2));
+            w += 8;
+            int h = line2 != null ? 24 : 14;
+            int[] pos = resolvePos("coords", 6, 40);
+            if (editor) editorBox(g, font, "coords", "Coords", pos[0], pos[1], w, h, scale, hoverId, dragId);
+            push(g, pos[0], pos[1], scale);
+            drawCoordsBox(g, font, line1, line2);
+            pop(g);
+        }
+
+        // ---- Keystrokes + CPS
+        int ksX = 6, ksY = 0, ksH = 0;
+        if (LagonModsClient.keystrokesEnabled) {
+            boolean full = LagonModsClient.keystrokesFull;
+            boolean mouse = LagonModsClient.keystrokesShowMouse;
+            int kw = full ? 223 + (mouse ? 6 + 56 : 0) : 82 + (mouse ? 6 + 62 : 0);
+            int kh = full ? 74 : 86;
+            int defY = Math.round(sh / 2.0f - (kh * scale) / 2.0f);
+            int[] pos = resolvePos("keystrokes", 6, defY);
+            ksX = pos[0];
+            ksY = pos[1];
+            ksH = kh;
+            if (editor) editorBox(g, font, "keystrokes", "Keystrokes", pos[0], pos[1], kw, kh, scale, hoverId, dragId);
+            push(g, pos[0], pos[1], scale);
+            if (full) drawFullKeyboard(g, mc, font);
+            else drawCompactKeystrokes(g, mc, font);
+            pop(g);
+        }
+        if (LagonModsClient.cpsEnabled) {
+            String text = "LMB " + LagonModsClient.getCps(true) + "  RMB " + LagonModsClient.getCps(false);
+            int w = font.width(text) + 8;
+            int defX = 6;
+            int defY = LagonModsClient.keystrokesEnabled ? ksY + Math.round(ksH * scale) + 4 : Math.round(sh / 2.0f + 30);
+            if (LagonModsClient.keystrokesEnabled && LagonModsClient.getPos("cps")[0] >= 0
+                && LagonModsClient.getPos("cps")[1] < 0) {
+                defY = LagonModsClient.getPos("cps")[1] >= 0 ? LagonModsClient.getPos("cps")[1] : defY;
+            }
+            int[] pos = resolvePos("cps", defX, defY);
+            if (editor) editorBox(g, font, "cps", "CPS", pos[0], pos[1], w, 14, scale, hoverId, dragId);
+            push(g, pos[0], pos[1], scale);
+            drawCpsBox(g, font);
+            pop(g);
+        }
+
+        // ---- Rüstung (Standard unten links)
+        if (LagonModsClient.armorEnabled && mc.player != null) {
+            EquipmentSlot[] slots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
+            int count = 0;
+            int maxText = 0;
+            for (EquipmentSlot slot : slots) {
+                ItemStack stack = mc.player.getItemBySlot(slot);
+                if (stack.isEmpty()) continue;
+                count++;
+                if (LagonModsClient.armorShowDurability && stack.isDamageableItem() && stack.getMaxDamage() > 0) {
+                    int pct = Math.round(Math.max(0, stack.getMaxDamage() - stack.getDamageValue()) * 100.0f / stack.getMaxDamage());
+                    maxText = Math.max(maxText, font.width(pct + "%"));
+                }
+            }
+            if (count > 0) {
+                int w = 18;
+                if (maxText > 0) w = 26 + maxText;
+                int h = count * 19 - 1;
+                int defY = Math.round(sh - 6 - h * scale);
+                int[] pos = resolvePos("armor", 6, defY);
+                if (editor) editorBox(g, font, "armor", "Armor", pos[0], pos[1], w, h, scale, hoverId, dragId);
+                push(g, pos[0], pos[1], scale);
+                drawArmor(g, mc, font, slots);
+                pop(g);
+            }
+        }
+
+        // ---- Inventar (Standard rechts mittig)
+        if (LagonModsClient.inventoryEnabled) {
+            int defX = Math.round(sw - 6 - 162 * scale);
+            int defY = Math.round(sh / 2.0f - (72 * scale) / 2.0f);
+            int[] pos = resolvePos("inventory", defX, defY);
+            if (editor) editorBox(g, font, "inventory", "Inventory", pos[0], pos[1], 162, 72, scale, hoverId, dragId);
+            push(g, pos[0], pos[1], scale);
+            drawInventory(g, mc, font);
+            pop(g);
+        }
+    }
+
+    private static String facingLetter(Direction dir) {
+        if (dir == null) return "?";
+        switch (dir) {
+            case NORTH: return "N";
+            case EAST: return "E";
+            case SOUTH: return "S";
+            case WEST: return "W";
+            default: return dir.getName().toUpperCase(Locale.ROOT);
+        }
+    }
+
+    // ------------------------------------------------------------ Text-Module
+
+    private static void drawTextBox(GuiGraphicsExtractor g, Font font, String text, int color) {
+        int w = font.width(text) + 8;
+        fillRound(g, 0, 0, w, 14, 3, boxColor());
+        txt(g, text, 4, 3, color);
+    }
+
+    private static void drawCoordsBox(GuiGraphicsExtractor g, Font font, String line1, String line2) {
+        int w = font.width(line1);
+        if (line2 != null) w = Math.max(w, font.width(line2));
+        int h = line2 != null ? 24 : 14;
+        fillRound(g, 0, 0, w + 8, h, 3, boxColor());
+        txt(g, line1, 4, 3, TEXT);
+        if (line2 != null) txt(g, line2, 4, 13, GOLD);
+    }
+
+    private static void drawCpsBox(GuiGraphicsExtractor g, Font font) {
+        String text = "LMB " + LagonModsClient.getCps(true) + "  RMB " + LagonModsClient.getCps(false);
+        int w = font.width(text) + 8;
+        fillRound(g, 0, 0, w, 14, 3, boxColor());
+        txt(g, text, 4, 3, TEXT);
+    }
+
+    // ------------------------------------------------------------ Keystrokes
+
+    private static void keyBox(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, String label, boolean pressed) {
+        fillRound(g, x, y, w, h, 3, pressed ? GOLD : boxColor());
+        txtC(g, label, x, y, w, h, pressed ? DARK : TEXT);
+    }
+
+    private static void drawCompactKeystrokes(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+        int kw = 26, kh = 20, gap = 2;
+        boolean w = mc.options.keyUp.isDown();
+        boolean a = mc.options.keyLeft.isDown();
+        boolean s = mc.options.keyDown.isDown();
+        boolean d = mc.options.keyRight.isDown();
+        boolean shift = mc.options.keyShift.isDown();
+        boolean space = mc.options.keyJump.isDown();
+        boolean sprint = mc.player != null && mc.player.isSprinting();
+
+        keyBox(g, font, kw + gap, 0, kw, kh, "W", w);
+        keyBox(g, font, 0, kh + gap, kw, kh, "A", a);
+        keyBox(g, font, kw + gap, kh + gap, kw, kh, "S", s);
+        keyBox(g, font, (kw + gap) * 2, kh + gap, kw, kh, "D", d);
+        int y3 = (kh + gap) * 2;
+        keyBox(g, font, 0, y3, 40, kh, "SHIFT", shift);
+        keyBox(g, font, 42, y3, 40, kh, "SPRINT", sprint);
+        int y4 = (kh + gap) * 3;
+        keyBox(g, font, 0, y4, kw * 3 + gap * 2, kh, "SPACE", space);
+
+        if (LagonModsClient.keystrokesShowMouse) {
+            drawMouseWidget(g, font, 88, 0, 62, 20, 2);
+        }
+    }
+
+    private static void drawMouseWidget(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int gap) {
+        int half = (w - gap) / 2;
+        keyBox(g, font, x, y, w, h, "LMB", LagonModsClient.isMouseDown(1));
+        keyBox(g, font, x, y + h + gap, w, h, "RMB", LagonModsClient.isMouseDown(3));
+        int y3 = y + (h + gap) * 2;
+        keyBox(g, font, x, y3, half, h, "MMB", LagonModsClient.isMouseDown(2));
+        keyBox(g, font, x + half + gap, y3, w - half - gap, h, "MB4", LagonModsClient.isMouseDown(4));
+        keyBox(g, font, x, y3 + h + gap, w, h, "MB5", LagonModsClient.isMouseDown(5));
+    }
+
+    private static final int[][] KB_KEYS = {
+        {30, 15}, {31, 15}, {32, 15}, {33, 15}, {34, 15}, {35, 15}, {36, 15}, {37, 15}, {38, 15}, {39, 15}, {45, 15}, {46, 15}, {42, 15},
+        {43, 15}, {20, 15}, {26, 15}, {8, 15}, {21, 15}, {23, 15}, {28, 15}, {24, 15}, {12, 15}, {18, 15}, {19, 15}, {47, 15}, {48, 15}, {49, 15},
+        {57, 15}, {4, 15}, {22, 15}, {7, 15}, {9, 15}, {10, 15}, {11, 15}, {13, 15}, {14, 15}, {15, 15}, {51, 15}, {52, 15}, {40, 15},
+        {225, 15}, {29, 15}, {27, 15}, {6, 15}, {25, 15}, {5, 15}, {17, 15}, {16, 15}, {54, 15}, {55, 15}, {56, 15}, {229, 15},
+        {224, 24}, {227, 22}, {226, 22}, {44, 90}, {230, 22}, {228, 24}
+    };
+    private static final String[] KB_LABELS = {
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Bk",
+        "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\",
+        "Cap", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Ent",
+        "Sft", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Sft",
+        "Ctl", "Win", "Alt", "Space", "Alt", "Ctl"
+    };
+    private static final int[] KB_ROWS = {13, 14, 13, 12, 6};
+
+    private static void drawFullKeyboard(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+        int kh = 14, gap = 1;
+        int index = 0;
+        int y = 0;
+        for (int row = 0; row < KB_ROWS.length; row++) {
+            int x = 0;
+            for (int c = 0; c < KB_ROWS[row]; c++, index++) {
+                int scan = KB_KEYS[index][0];
+                int w = KB_KEYS[index][1];
+                keyBox(g, font, x, y, w, kh, KB_LABELS[index], LagonModsClient.isKeyDown(scan));
+                x += w + gap;
+            }
+            y += kh + gap;
+        }
+        if (LagonModsClient.keystrokesShowMouse) {
+            drawMouseWidget(g, font, 223 + 6, 0, 56, 16, 2);
+        }
+    }
+
+    // ------------------------------------------------------------ Inventar
+
+    private static void drawInventory(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+        if (mc.player == null) return;
+        Inventory inv = mc.player.getInventory();
+        int selected = inv.getSelectedSlot();
+        int box = boxColor();
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < 9; col++) {
+                int x = col * 18;
+                int y = row * 18;
+                if (row < 3) {
+                    // Nur Hauptinventar (Slots 9-35), Hotbar wird NICHT angezeigt
+                    int slot = 9 + row * 9 + col;
+                    ItemStack stack = inv.getItem(slot);
+                    if (!stack.isEmpty() || LagonModsClient.inventoryShowEmpty) {
+                        fillRound(g, x, y, 18, 18, 2, box);
+                    }
+                    if (!stack.isEmpty()) {
+                        g.item(stack, x + 1, y + 1);
+                        int count = stack.getCount();
+                        if (count > 1) {
+                            g.text(font, String.valueOf(count), x + 2, y + 2, 0xFFFFFFFF, true);
+                        }
+                    }
+                } else {
+                    // Hotbar-Tasten 1-9 als Keycaps
+                    String label = String.valueOf(col + 1);
+                    boolean sel = col == selected;
+                    int bx = x + 1, by = y + 2, bw = 16, bh = 14;
+                    fillRound(g, bx, by, bw, bh, 2, sel ? GOLD : box);
+                    int tx = bx + (bw - font.width(label)) / 2;
+                    g.text(font, label, tx, by + 3, sel ? DARK : TEXT, true);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Rüstung
+
+    private static void drawArmor(GuiGraphicsExtractor g, Minecraft mc, Font font, EquipmentSlot[] slots) {
+        if (mc.player == null) return;
+        int row = 0;
+        for (EquipmentSlot slot : slots) {
+            ItemStack stack = mc.player.getItemBySlot(slot);
+            if (stack.isEmpty()) continue;
+            int y = row * 19;
+            fillRound(g, 0, y, 18, 18, 2, boxColor());
+            g.item(stack, 1, y + 1);
+            if (LagonModsClient.armorShowDurability && stack.isDamageableItem() && stack.getMaxDamage() > 0) {
+                int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
+                float pct = remaining * 100.0f / stack.getMaxDamage();
+                String s = Math.round(pct) + "%";
+                int color = pct >= 60f ? GREEN : (pct >= 30f ? GOLD : RED);
+                int tw = font.width(s);
+                fillRound(g, 20, y + 2, tw + 6, 14, 3, boxColor());
+                txt(g, s, 23, y + 5, color);
+            }
+            row++;
+        }
+    }
+
+    // ------------------------------------------------------------ Crosshair / Attack Indicator
+
+    public static boolean canReplaceCrosshair(Minecraft mc) {
+        if (mc == null || mc.player == null || mc.level == null || mc.options == null) return false;
+        if (!mc.options.getCameraType().isFirstPerson()) return false;
+        if (mc.gameMode != null && mc.gameMode.getPlayerMode() == GameType.SPECTATOR) return false;
+        return true;
+    }
+
+    /** Wird aus Hud.extractCrosshair heraus aufgerufen. */
+    public static void renderCrosshair(GuiGraphicsExtractor g, boolean drawCrosshair) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!canReplaceCrosshair(mc)) return;
+        int cx = g.guiWidth() / 2;
+        int cy = g.guiHeight() / 2;
+        if (drawCrosshair) {
+            drawCrosshairPreset(g, cx, cy);
+        }
+        if (LagonModsClient.attackIndicatorEnabled) {
+            drawAttackIndicator(g, mc, cx, cy);
+        }
+    }
+
+    private static int color(int rgb) {
+        return 0xFF000000 | (rgb & 0xFFFFFF);
+    }
+
+    private static void drawCrosshairPreset(GuiGraphicsExtractor g, int cx, int cy) {
+        int col = color(LagonModsClient.crosshairColor);
+        if (LagonModsClient.crosshairTargets) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null) {
+                if (mc.crosshairPickEntity instanceof LivingEntity) {
+                    col = mc.crosshairPickEntity instanceof net.minecraft.world.entity.monster.Enemy ? RED : GREEN;
+                } else if (mc.hitResult != null && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                    col = GOLD;
+                }
+            }
+        }
+        float size = clamp(LagonModsClient.crosshairSize, 0.5f, 3.0f);
+        int t = Math.max(1, Math.round(size));
+        int gap = Math.max(1, Math.round(3.0f * size));
+        int len = Math.max(2, Math.round(5.0f * size));
+        int preset = Math.max(0, Math.min(5, LagonModsClient.crosshairPreset));
+
+        switch (preset) {
+            case 0: {
+                int x1 = cx - t / 2;
+                int y1 = cy - t / 2;
+                int x2 = x1 + t;
+                int y2 = y1 + t;
+                g.fill(x1 - gap - len, y1, x1 - gap, y2, col);
+                g.fill(x2 + gap, y1, x2 + gap + len, y2, col);
+                g.fill(x1, y1 - gap - len, x2, y1 - gap, col);
+                g.fill(x1, y2 + gap, x2, y2 + gap + len, col);
+                break;
+            }
+            case 1: {
+                int d = Math.max(1, Math.round(2.0f * size));
+                int x = cx - d / 2;
+                int y = cy - d / 2;
+                g.fill(x, y, x + d, y + d, col);
+                break;
+            }
+            case 2: {
+                int r = Math.max(2, Math.round(4.0f * size));
+                int reach = r + t + 1;
+                for (int dy = -reach; dy <= reach; dy++) {
+                    for (int dx = -reach; dx <= reach; dx++) {
+                        double dist = Math.hypot(dx, dy);
+                        if (Math.abs(dist - r) <= t * 0.5 + 0.35) {
+                            g.fill(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, col);
+                        }
+                    }
+                }
+                break;
+            }
+            case 3: {
+                int diagLen = Math.max(2, Math.round(5.0f * size));
+                int diagGap = Math.max(1, Math.round(2.0f * size));
+                for (int i = -diagLen; i <= diagLen; i++) {
+                    if (Math.abs(i) < diagGap) continue;
+                    if (t == 1) {
+                        g.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, col);
+                        g.fill(cx + i, cy - i, cx + i + 1, cy - i + 1, col);
+                    } else {
+                        int off = t / 2;
+                        g.fill(cx + i - off, cy + i - off, cx + i - off + t, cy + i - off + t, col);
+                        g.fill(cx + i - off, cy - i - off, cx + i - off + t, cy - i - off + t, col);
+                    }
+                }
+                break;
+            }
+            case 4: {
+                int r = Math.max(3, Math.round(5.0f * size));
+                g.fill(cx - r, cy - r, cx + r, cy - r + t, col);
+                g.fill(cx - r, cy + r - t, cx + r, cy + r, col);
+                g.fill(cx - r, cy - r, cx - r + t, cy + r, col);
+                g.fill(cx + r - t, cy - r, cx + r, cy + r, col);
+                break;
+            }
+            default: {
+                int cell = Math.max(1, Math.round(size));
+                for (int row = 0; row < 11; row++) {
+                    for (int colIdx = 0; colIdx < 11; colIdx++) {
+                        if (LagonModsClient.customPixel(colIdx, row)) {
+                            int px = cx - 5 * cell + colIdx * cell;
+                            int py = cy - 5 * cell + row * cell;
+                            g.fill(px, py, px + cell, py + cell, col);
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    private static void drawAttackIndicator(GuiGraphicsExtractor g, Minecraft mc, int cx, int cy) {
+        LocalPlayer player = mc.player;
+        if (player == null) return;
+        float progress = clamp(player.getAttackStrengthScale(0f), 0.0f, 1.0f);
+        if (progress >= 0.999f) return;
+
+        int col = color(LagonModsClient.attackIndicatorColor);
+        float size = clamp(LagonModsClient.attackIndicatorSize, 0.5f, 2.5f);
+
+        if (LagonModsClient.attackIndicatorStyle == 0) {
+            double radius = Math.max(8.0, 11.0 * size);
+            int thickness = Math.max(2, Math.round(2.5f * size));
+            int track = 0x55000000;
+            for (int deg = 0; deg < 360; deg += 3) {
+                double a = Math.toRadians(deg - 90);
+                int px = (int) Math.round(cx + Math.cos(a) * radius - thickness / 2.0);
+                int py = (int) Math.round(cy + Math.sin(a) * radius - thickness / 2.0);
+                g.fill(px, py, px + thickness, py + thickness, track);
+            }
+            int sweep = Math.round(360.0f * progress);
+            for (int deg = 0; deg < sweep; deg++) {
+                double a0 = Math.toRadians(deg - 90);
+                int px = (int) Math.round(cx + Math.cos(a0) * radius - thickness / 2.0);
+                int py = (int) Math.round(cy + Math.sin(a0) * radius - thickness / 2.0);
+                g.fill(px, py, px + thickness, py + thickness, col);
+            }
+        } else {
+            int w = Math.max(24, Math.round(46.0f * size));
+            int h = Math.max(3, Math.round(4.0f * size));
+            int bx = cx - w / 2;
+            int by = cy + Math.max(10, Math.round(14.0f * size));
+            g.fill(bx - 1, by - 1, bx + w + 1, by + h + 1, 0x99000000);
+            int filled = Math.max(1, Math.round(w * progress));
+            g.fill(bx, by, bx + filled, by + h, col);
+        }
+    }
+}

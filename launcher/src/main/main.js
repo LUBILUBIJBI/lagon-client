@@ -756,6 +756,8 @@ function registerIpc() {
     return { config: publicConfig(), found: { skin: !!textures.skin, cape: !!textures.cape } };
   });
 
+  ipcMain.handle('character:browse-skins', async () => character.browseSkins(12));
+
   ipcMain.handle('character:upload-skin', async () => {
     let profile = store.data.profile;
     if (!profile || profile.type !== 'microsoft') {
@@ -1034,9 +1036,6 @@ async function runSmoke() {
       await sleep(500);
       await shot('10o-modpacks-search');
     }
-    await run(`document.querySelector('[data-nav="lagonmods"]').click()`);
-    await sleep(500);
-    await shot('10p-lagonmods-info');
     await run(`document.querySelector('[data-nav="mods"]').click()`);
     await sleep(500);
     if (hasFlag('--smoke-mods-search')) {

@@ -123,7 +123,7 @@ async function searchProjects(projectType, q, { limit = 20, facets = [] } = {}) 
   const params = new URLSearchParams();
   params.set('query', String(q || '').trim());
   params.set('limit', String(limit));
-  params.set('index', 'relevance');
+  params.set('index', q && q.trim() ? 'relevance' : 'downloads');
   const f = [['project_type:' + projectType], ...facets];
   params.set('facets', JSON.stringify(f));
   const res = await fetchJson(`${MODRINTH_API}/search?${params.toString()}`, { headers: modrinthHeaders(), timeout: 20000 });
@@ -148,7 +148,7 @@ async function searchModrinth(q, mcVersion) {
   const params = new URLSearchParams();
   params.set('query', String(q || '').trim());
   params.set('limit', '20');
-  params.set('index', 'relevance');
+  params.set('index', q && q.trim() ? 'relevance' : 'downloads');
   const facets = [['project_type:mod'], ['categories:fabric']];
   if (mcVersion) facets.push([`versions:${mcVersion}`]);
   params.set('facets', JSON.stringify(facets));

@@ -11,7 +11,7 @@ window.LAGON_I18N = {
       continue: 'Weiter',
       langSub: { de: 'Standard', en: 'Englisch', zh: 'Chinesisch (vereinfacht)' }
     },
-    nav: { play: 'Spielen', skin: 'Charakter', mods: 'Mods', modpacks: 'Modpacks', lagonmods: 'Lagon Mods', versions: 'Versionen', settings: 'Einstellungen', extras: 'Extras' },
+    nav: { play: 'Spielen', skin: 'Charakter', mods: 'Mods', modpacks: 'Modpacks', versions: 'Versionen', settings: 'Einstellungen', extras: 'Extras' },
     side: { version: 'Lagon Client' },
     account: {
       title: 'Konto',
@@ -150,6 +150,13 @@ window.LAGON_I18N = {
       skinInvalid: 'Bitte wähle eine Skin-PNG (64×64 oder 64×32).',
       skinLegacy: '64×32-Skin wurde automatisch ins moderne Format erweitert.',
       skinSet: 'Skin übernommen.',
+      browseTitle: 'Skins durchsuchen',
+      browseSub: 'Öffentliche Skins von MineSkin – Klick übernimmt den Skin.',
+      browse: 'Skins laden',
+      browsing: 'Lädt Skins…',
+      refresh: 'Neu laden',
+      browseEmpty: 'Noch keine Skins geladen.',
+      browseError: 'Skins konnten nicht geladen werden: {error}',
       skinRemoved: 'Eigener Skin entfernt.',
       officialNone: 'Auf diesem Microsoft-Konto ist kein Skin hinterlegt.',
       officialOk: 'Offizieller Minecraft-Skin geladen.',
@@ -232,28 +239,6 @@ window.LAGON_I18N = {
       version: 'Version {v}',
       fab: 'Fabric'
     },
-    lagonmods: {
-      title: 'Lagon Mods',
-      sub: 'Alle Lagon-Mods werden im Spiel eingestellt – wie bei Lunar Client.',
-      hintTitle: 'Im Spiel einstellen',
-      hintSub: 'Starte eine Fabric-Version und öffne im Spiel das Lagon-Menü.',
-      inGameTag: 'Im Spiel',
-      step1: 'Fabric-Version installieren und starten (26.4.1 oder 1.21.11).',
-      step2: 'Im Spiel Rechts-Shift drücken – das Lagon-Menü öffnet sich.',
-      step3: 'Zoom, Fullbright, Tasten und Stärke einstellen – alles wird automatisch gespeichert.',
-      keysTitle: 'Standardtasten',
-      keysSub: 'Lassen sich im Lagon-Menü frei ändern.',
-      keyMenu: 'Menü öffnen',
-      keyZoom: 'Zoom (halten)',
-      keyFb: 'Fullbright umschalten',
-      keyMenuVal: 'Rechts-Shift',
-      keyZoomVal: 'Linke Alt',
-      keyFbVal: 'F8',
-      savedTitle: 'Automatisch gespeichert',
-      savedNote: 'Im Spielordner unter config/lagon-mods.properties. Die Einstellungen im Spiel gelten – der Launcher überschreibt sie nicht.',
-      soonTitle: 'Bald im Spiel',
-      soon: 'Toggle Sprint, Keystrokes, CPS, FPS, Koordinaten, Rüstung und weitere ClickGUI-Module'
-    },
     modpacks: {
       title: 'Modpacks',
       sub: 'Fertige Modpacks aus Modrinth (Fabric) installieren und spielen.',
@@ -288,7 +273,7 @@ window.LAGON_I18N = {
       packsFound: '{n} Treffer'
     },
     pages: {
-      mods: { desc: 'Lagon-Mods ein- und ausschalten sowie Modrinth und CurseForge durchsuchen.' },
+      mods: { desc: 'Modrinth und CurseForge durchsuchen, eigene JARs hinzuf?gen.' },
       versions: { desc: '1.21.11, 26.x, 1.8.x und 1.7.x verwalten – mit Fabric und automatischem Java-Download.' },
       extras: { desc: 'News, 3D-Skin-Vorschau, Serverliste, Discord Rich Presence und Screenshot-Galerie.' }
     },
@@ -321,7 +306,7 @@ window.LAGON_I18N = {
       continue: 'Continue',
       langSub: { de: 'Default', en: 'English', zh: 'Simplified Chinese' }
     },
-    nav: { play: 'Play', skin: 'Character', mods: 'Mods', modpacks: 'Modpacks', lagonmods: 'Lagon Mods', versions: 'Versions', settings: 'Settings', extras: 'Extras' },
+    nav: { play: 'Play', skin: 'Character', mods: 'Mods', modpacks: 'Modpacks', versions: 'Versions', settings: 'Settings', extras: 'Extras' },
     side: { version: 'Lagon Client' },
     account: {
       title: 'Account',
@@ -460,6 +445,13 @@ window.LAGON_I18N = {
       skinInvalid: 'Please choose a skin PNG (64×64 or 64×32).',
       skinLegacy: '64×32 skin was expanded to the modern format automatically.',
       skinSet: 'Skin applied.',
+      browseTitle: 'Browse skins',
+      browseSub: 'Public skins from MineSkin ? click to apply.',
+      browse: 'Load skins',
+      browsing: 'Loading skins?',
+      refresh: 'Reload',
+      browseEmpty: 'No skins loaded yet.',
+      browseError: 'Could not load skins: {error}',
       skinRemoved: 'Custom skin removed.',
       officialNone: 'No skin found on this Microsoft account.',
       officialOk: 'Official Minecraft skin loaded.',
@@ -542,28 +534,6 @@ window.LAGON_I18N = {
       version: 'Version {v}',
       fab: 'Fabric'
     },
-    lagonmods: {
-      title: 'Lagon Mods',
-      sub: 'All Lagon mods are configured in game – just like Lunar Client.',
-      hintTitle: 'Configure in game',
-      hintSub: 'Launch a Fabric version and open the Lagon menu in game.',
-      inGameTag: 'In game',
-      step1: 'Install and launch a Fabric version (26.4.1 or 1.21.11).',
-      step2: 'Press Right Shift in game – the Lagon menu opens.',
-      step3: 'Set zoom, fullbright, keys and strength – everything is saved automatically.',
-      keysTitle: 'Default keys',
-      keysSub: 'Can be changed freely inside the Lagon menu.',
-      keyMenu: 'Open menu',
-      keyZoom: 'Zoom (hold)',
-      keyFb: 'Toggle fullbright',
-      keyMenuVal: 'Right Shift',
-      keyZoomVal: 'Left Alt',
-      keyFbVal: 'F8',
-      savedTitle: 'Saved automatically',
-      savedNote: 'In your game folder under config/lagon-mods.properties. In-game settings are authoritative – the launcher never overwrites them.',
-      soonTitle: 'Coming in game',
-      soon: 'Toggle Sprint, keystrokes, CPS, FPS, coordinates, armour and more ClickGUI modules'
-    },
     modpacks: {
       title: 'Modpacks',
       sub: 'Install and play ready-made Modrinth modpacks (Fabric).',
@@ -598,7 +568,7 @@ window.LAGON_I18N = {
       packsFound: '{n} results'
     },
     pages: {
-      mods: { desc: 'Toggle Lagon mods on and off and browse Modrinth and CurseForge.' },
+      mods: { desc: 'Browse Modrinth and CurseForge, add your own JARs.' },
       versions: { desc: 'Manage 1.21.11, 26.x, 1.8.x and 1.7.x – with Fabric and automatic Java download.' },
       extras: { desc: 'News, 3D skin preview, server list, Discord Rich Presence and screenshot gallery.' }
     },
@@ -631,7 +601,7 @@ window.LAGON_I18N = {
       continue: '继续',
       langSub: { de: '默认', en: '英语', zh: '简体中文' }
     },
-    nav: { play: '开始游戏', skin: '角色', mods: '模组', modpacks: '整合包', lagonmods: 'Lagon 模组', versions: '版本', settings: '设置', extras: '扩展' },
+    nav: { play: '开始游戏', skin: '角色', mods: '模组', modpacks: '整合包', versions: '版本', settings: '设置', extras: '扩展' },
     side: { version: 'Lagon Client' },
     account: {
       title: '账户',
@@ -770,6 +740,13 @@ window.LAGON_I18N = {
       skinInvalid: '请选择皮肤 PNG（64×64 或 64×32）。',
       skinLegacy: '64×32 皮肤已自动扩展为现代格式。',
       skinSet: '皮肤已应用。',
+      browseTitle: '浏览皮肤',
+      browseSub: '来自 MineSkin 的公开皮肤 – 点击即可应用。',
+      browse: '加载皮肤',
+      browsing: '正在加载皮肤…',
+      refresh: '重新加载',
+      browseEmpty: '尚未加载皮肤。',
+      browseError: '无法加载皮肤：{error}',
       skinRemoved: '已移除自定义皮肤。',
       officialNone: '该 Microsoft 账户没有皮肤。',
       officialOk: '已加载官方 Minecraft 皮肤。',
@@ -852,28 +829,6 @@ window.LAGON_I18N = {
       version: '版本 {v}',
       fab: 'Fabric'
     },
-    lagonmods: {
-      title: 'Lagon 模组',
-      sub: '所有 Lagon 模组都在游戏内设置 – 就像 Lunar Client 一样。',
-      hintTitle: '在游戏内设置',
-      hintSub: '启动 Fabric 版本，然后在游戏内打开 Lagon 菜单。',
-      inGameTag: '游戏内',
-      step1: '安装并启动 Fabric 版本（26.4.1 或 1.21.11）。',
-      step2: '进入游戏后按右 Shift – 打开 Lagon 菜单。',
-      step3: '设置缩放、夜视、按键和强度 – 全部自动保存。',
-      keysTitle: '默认按键',
-      keysSub: '可在 Lagon 菜单中自由更改。',
-      keyMenu: '打开菜单',
-      keyZoom: '缩放（按住）',
-      keyFb: '切换夜视',
-      keyMenuVal: '右 Shift',
-      keyZoomVal: '左 Alt',
-      keyFbVal: 'F8',
-      savedTitle: '自动保存',
-      savedNote: '保存在游戏目录的 config/lagon-mods.properties 中。以游戏内设置为准 – 启动器不会覆盖它们。',
-      soonTitle: '即将加入游戏内',
-      soon: '自动疾跑、按键显示、CPS、FPS、坐标、护甲以及更多 ClickGUI 模块'
-    },
     modpacks: {
       title: '整合包',
       sub: '安装并游玩 Modrinth 现成的整合包（Fabric）。',
@@ -906,28 +861,6 @@ window.LAGON_I18N = {
       noFabric: '整合包需要 Fabric 版本。请在“版本”中安装 Fabric 版本（例如 26.4.1 或 1.21.11）。',
       goVersions: '打开版本页面',
       packsFound: '{n} 个结果'
-    },
-    lagonmods: {
-      title: 'Lagon 模组',
-      sub: '所有 Lagon 模组都在游戏内设置 – 就像 Lunar Client 一样。',
-      hintTitle: '在游戏内设置',
-      hintSub: '启动 Fabric 版本，然后在游戏内打开 Lagon 菜单。',
-      inGameTag: '游戏内',
-      step1: '安装并启动 Fabric 版本（26.4.1 或 1.21.11）。',
-      step2: '进入游戏后按右 Shift – 打开 Lagon 菜单。',
-      step3: '设置缩放、夜视、按键和强度 – 全部自动保存。',
-      keysTitle: '默认按键',
-      keysSub: '可在 Lagon 菜单中自由更改。',
-      keyMenu: '打开菜单',
-      keyZoom: '缩放（按住）',
-      keyFb: '切换夜视',
-      keyMenuVal: '右 Shift',
-      keyZoomVal: '左 Alt',
-      keyFbVal: 'F8',
-      savedTitle: '自动保存',
-      savedNote: '保存在游戏目录的 config/lagon-mods.properties 中。以游戏内设置为准 – 启动器不会覆盖它们。',
-      soonTitle: '即将加入游戏内',
-      soon: '自动疾跑、按键显示、CPS、FPS、坐标、护甲以及更多 ClickGUI 模块'
     },
     modpacks: {
       title: '整合包',

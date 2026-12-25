@@ -11,8 +11,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Tasten im Spiel (Minecraft 26.4.1):
+ *  - alle gedrückten Tasten für Keystrokes (komplette Tastatur) merken
  *  - Zoom-Taste halten (nur ohne offenes Menü)
  *  - Fullbright-Taste schaltet um
+ *  - Toggle-Sprint-Taste (nur im Toggle-Modus)
  *  - Menü-Taste (Standard Rechts-Shift) öffnet das Lagon-Menü
  * Ziel: net.minecraft.client.KeyboardHandler#keyPress(long, int action, KeyEvent)
  */
@@ -21,8 +23,10 @@ public class KeyboardInputMixin {
     @Inject(method = "keyPress(JILnet/minecraft/client/input/KeyEvent;)V", at = @At("HEAD"), cancellable = true)
     private void lagon$keys(long window, int action, KeyEvent event, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.gui == null) return;
+        if (mc == null) return;
         int key = event.key();
+        LagonModsClient.onKeyState(key, action != 0);
+        if (mc.gui == null) return;
         boolean noScreen = mc.gui.screen() == null;
 
         if (key == LagonModsClient.zoomKey) {
@@ -30,6 +34,15 @@ public class KeyboardInputMixin {
                 LagonModsClient.zoomKeyDown = false;
             } else if (noScreen && LagonModsClient.zoomEnabled) {
                 LagonModsClient.zoomKeyDown = true;
+            }
+        }
+        if (key == LagonModsClient.freeLookKey) {
+            if (action == 0) {
+                LagonModsClient.freeLookKeyDown = false;
+                LagonModsClient.freeLookYaw = 0f;
+                LagonModsClient.freeLookPitch = 0f;
+            } else if (noScreen && LagonModsClient.freeLookEnabled) {
+                LagonModsClient.freeLookKeyDown = true;
             }
         }
 
@@ -40,6 +53,9 @@ public class KeyboardInputMixin {
                 LagonModsClient.zoomKeyDown = false;
                 mc.gui.setScreen(new LagonClickGui());
                 ci.cancel();
+            } else if (LagonModsClient.sprintEnabled && LagonModsClient.sprintMode == 0
+                && key == LagonModsClient.sprintKey) {
+                LagonModsClient.handleSprintKey();
             }
         }
     }

@@ -31,7 +31,11 @@
       busy: false,
       capePattern: 'bolt',
       capeBase: '#8f0f1c',
-      capeAccent: '#ffc83d'
+      capeAccent: '#ffc83d',
+      browse: [],
+      browsing: false,
+      browseLoaded: false,
+      browseError: null
     },
     modpacks: { tab: 'installed', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false },
     update: { checked: false, available: false, version: null, url: null, size: null, downloading: false, progress: 0, downloaded: false, applied: false, error: null, modal: false, dismissed: false, busy: false },
@@ -310,8 +314,6 @@
       renderMods(section);
     } else if (page === 'modpacks') {
       renderModpacks(section);
-    } else if (page === 'lagonmods') {
-      renderLagonMods(section);
     } else {
       stopSkinViewer();
       section.innerHTML = soonHtml(page);
@@ -1681,65 +1683,6 @@
   }
 
   // ------------------------------------------------------------------------
-  // Lagon Mods (eingebaute Client-Mods, Einstellungen im Spiel)
-  // ------------------------------------------------------------------------
-  function lagonModsHtml() {
-    const steps = ['step1', 'step2', 'step3'];
-    const keys = [
-      ['keyMenu', 'keyMenuVal', 'R-SHIFT'],
-      ['keyZoom', 'keyZoomVal', 'L-ALT'],
-      ['keyFb', 'keyFbVal', 'F8']
-    ];
-    return `
-      <div class="card settings-card col lagon-card">
-        <div class="set-row">
-          <div class="lagon-ico">${ICONS.zoom}</div>
-          <div class="set-txt">
-            <div class="set-title">${escapeHtml(t('lagonmods.hintTitle'))}</div>
-            <p class="set-sub">${escapeHtml(t('lagonmods.hintSub'))}</p>
-          </div>
-          <span class="chip ok">${escapeHtml(t('lagonmods.inGameTag'))}</span>
-        </div>
-        ${steps.map((k, i) => `<div class="lagon-row"><span class="lagon-step">${i + 1}</span><p class="skin-hint">${escapeHtml(t('lagonmods.' + k))}</p></div>`).join('')}
-      </div>
-
-      <div class="card settings-card col lagon-card">
-        <div class="set-row">
-          <div class="lagon-ico">${ICONS.fire}</div>
-          <div class="set-txt">
-            <div class="set-title">${escapeHtml(t('lagonmods.keysTitle'))}</div>
-            <p class="set-sub">${escapeHtml(t('lagonmods.keysSub'))}</p>
-          </div>
-        </div>
-        ${keys.map(([label, val, badge]) => `<div class="lagon-row">
-          <p class="skin-hint">${escapeHtml(t('lagonmods.' + label))}</p>
-          <span class="chip plain">${escapeHtml(badge)}</span>
-          <span class="skin-hint lagon-key-default">${escapeHtml(t('lagonmods.' + val))}</span>
-        </div>`).join('')}
-      </div>
-
-      <div class="card lagon-soon-card">
-        <span class="chip plain">${escapeHtml(t('lagonmods.savedTitle'))}</span>
-        <span class="skin-hint">${escapeHtml(t('lagonmods.savedNote'))}</span>
-      </div>
-
-      <div class="card lagon-soon-card">
-        <span class="chip plain">${escapeHtml(t('lagonmods.soonTitle'))}</span>
-        <span class="skin-hint">${escapeHtml(t('lagonmods.soon'))}</span>
-      </div>`;
-  }
-
-  function renderLagonMods(section) {
-    if (!section) return;
-    section.innerHTML = `
-      <div class="page-head">
-        <h2>${escapeHtml(t('lagonmods.title'))}</h2>
-        <p>${escapeHtml(t('lagonmods.sub'))}</p>
-      </div>
-      <div class="lagon-mods-page">${lagonModsHtml()}</div>`;
-  }
-
-  // ------------------------------------------------------------------------
   // Charakter: Skin & Cape mit 3D-Vorschau
   // ------------------------------------------------------------------------
   function characterData() {
@@ -2233,6 +2176,45 @@
       </div>`;
   }
 
+  function skinBrowseHtml() {
+    const b = state.skin;
+    const cards = (b.browse || []).map((sk, i) => `
+      <button class="skin-pick" type="button" data-pick-skin="${i}" title="${escapeHtml(sk.name || 'Skin')}">
+        <img src="${sk.dataUrl}" alt="">
+        <span>${escapeHtml(sk.name || 'Skin')}</span>
+      </button>`).join('');
+    const btnLabel = t(b.browsing ? 'skin.browsing' : (b.browse.length ? 'skin.refresh' : 'skin.browse'));
+    return `
+      <div class="card skin-browse-card">
+        <div class="skin-card-head">
+          <div class="skin-ico">${ICONS.skin}</div>
+          <div class="set-txt">
+            <div class="set-title">${escapeHtml(t('skin.browseTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('skin.browseSub'))}</p>
+          </div>
+          <button class="btn btn-cyan" id="skin-browse-btn" type="button"${b.browsing ? ' disabled' : ''}>${escapeHtml(btnLabel)}</button>
+        </div>
+        ${b.browseError ? `<div class="skin-msg error">${escapeHtml(t('skin.browseError', { error: b.browseError }))}</div>` : ''}
+        <div class="skin-pick-grid">${cards || `<p class="skin-hint">${escapeHtml(t('skin.browseEmpty'))}</p>`}</div>
+      </div>`;
+  }
+
+  async function loadBrowseSkins() {
+    if (state.skin.browsing) return;
+    state.skin.browsing = true;
+    state.skin.browseError = null;
+    if (state.page === 'skin') renderPage('skin');
+    try {
+      const list = await window.lagon.browseSkins();
+      state.skin.browse = Array.isArray(list) ? list : [];
+    } catch (err) {
+      state.skin.browseError = cleanError(err);
+    }
+    state.skin.browseLoaded = true;
+    state.skin.browsing = false;
+    if (state.page === 'skin') renderPage('skin');
+  }
+
   function renderSkin(section) {
     stopSkinViewer();
     section.innerHTML = `
@@ -2240,10 +2222,12 @@
         <h2>${escapeHtml(t('skin.title'))}</h2>
         <p>${escapeHtml(t('skin.sub'))}</p>
       </div>
-      ${skinHtml()}`;
+      ${skinHtml()}
+      ${skinBrowseHtml()}`;
     bindSkin(section);
     refreshCapeMini(section);
     startSkinViewer(section);
+    if (!state.skin.browseLoaded && !state.skin.browsing) loadBrowseSkins();
   }
 
   function bindSkin(section) {
@@ -2336,6 +2320,20 @@
         }
       });
     }
+
+    const browseBtn = $('#skin-browse-btn', section);
+    if (browseBtn) browseBtn.addEventListener('click', () => loadBrowseSkins());
+    $$('[data-pick-skin]', section).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = state.skin.browse[Number(btn.dataset.pickSkin)];
+        if (!item) return;
+        try {
+          await setCharacter({ skin: item.dataUrl, skinSource: 'custom' });
+          state.skin.msg = { text: t('skin.skinSet'), cls: '' };
+          renderPage('skin');
+        } catch (err) { say(cleanError(err), 'error'); }
+      });
+    });
 
     const gotoPlay = $('#skin-goto-play', section);
     if (gotoPlay) gotoPlay.addEventListener('click', () => go('play'));

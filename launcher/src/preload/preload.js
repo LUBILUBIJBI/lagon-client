@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('lagon', {
   pickCharacterPng: (kind) => ipcRenderer.invoke('character:pick-png', kind),
   fetchOfficialSkin: () => ipcRenderer.invoke('character:fetch-official'),
   uploadSkin: () => ipcRenderer.invoke('character:upload-skin'),
+  browseSkins: () => ipcRenderer.invoke('character:browse-skins'),
 
   // Microsoft login
   msStart: () => ipcRenderer.invoke('auth:ms-start'),
