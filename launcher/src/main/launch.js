@@ -174,26 +174,14 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
 
   const mainClass = instanceJson.fabric && instanceJson.mainClass ? instanceJson.mainClass : versionJson.mainClass;
 
-  // Lagon-Mods: nur für Fabric-Instanzen; Einstellungen als System-Property übergeben
-  if (instanceJson.fabric) {
-    const lagonMods = (config && config.lagonMods) || {};
-    const zoom = lagonMods.zoom !== false;
-    const fullbright = lagonMods.fullbright !== false;
-    const zoomKey = Number.isFinite(Number(lagonMods.zoomKey)) ? Number(lagonMods.zoomKey) : 342;
-    const fbKey = Number.isFinite(Number(lagonMods.fullbrightKey)) ? Number(lagonMods.fullbrightKey) : 293;
-    const fbLevel = Number.isFinite(Number(lagonMods.fullbrightLevel)) ? Math.max(0, Math.min(16, Math.round(Number(lagonMods.fullbrightLevel)))) : 15;
-    // Modpack-Instanzen: Lagon-Mods liegen im isolierten Spielordner versions/<key>/game/mods (dort liest Fabric sie)
-    const lagonModsDir = isolated ? path.join(instanceDir, 'game', 'mods') : path.join(gameDir, 'lagon-mods');
-    const hasLagonJar = fs.existsSync(lagonModsDir) && fs.readdirSync(lagonModsDir).some((f) => /^lagon-mods.*\.jar$/i.test(f));
-    if (hasLagonJar) {
-      jvmArgs.unshift(
-        '-Dlagon.mods.dir=' + lagonModsDir,
-        '-Dlagon.mod.zoom=' + (zoom ? 'true' : 'false'),
-        '-Dlagon.mod.fullbright=' + (fullbright ? 'true' : 'false'),
-        '-Dlagon.mod.zoomKey=' + zoomKey,
-        '-Dlagon.mod.fullbrightKey=' + fbKey,
-        '-Dlagon.mod.fullbrightLevel=' + fbLevel
-      );
+  // Lagon-Mods: liegen als eigenes Mod-Jar außerhalb des normalen mods-Ordners.
+  // Einstellungen werden im Spiel (Lagon-Menü, Standard: Rechts-Shift) gesetzt und
+  // in config/lagon-mods.properties gespeichert – der Launcher überschreibt nichts.
+  if (instanceJson.fabric && !isolated) {
+    const lagonModsJar = path.join(gameDir, 'lagon-mods', 'lagon-mods.jar');
+    if (fs.existsSync(lagonModsJar)) {
+      // Fabric Loader lädt zusätzliche Mod-Jars über die System-Property fabric.addMods
+      jvmArgs.unshift('-Dfabric.addMods=' + lagonModsJar);
     }
   }
 

@@ -64,7 +64,8 @@ Theme: chinesisch inspirierter, moderner **Blitzdrache** (schlangenartig, kein f
 - **Versionen:** alle genannten – 1.7.x, 1.8.x, 1.21.11, 26.x. Fabric (und damit Lagon-Mods)
   nur wo verfügbar (ab 1.14); ältere Versionen starten als Vanilla.
 - **Spielordner:** eigener Ordner (z. B. `%APPDATA%\.lagon`) als Standard, `.minecraft` im Launcher wählbar.
-- **Mods:** wie Lunar – Menü im Launcher zum Ein-/Ausschalten der Lagon-Mods; Fabric API automatisch;
+- **Mods:** wie Lunar – Lagon-Mods werden **im Spiel** (ClickGUI, Standard Rechts-Shift) ein- und
+  ausgeschaltet; Fabric API automatisch;
   **Modrinth + CurseForge** als Unterstützung für Modpacks/Mods.
 - **Erste Client-Mods (Reihenfolge):** HUD-Basics (CPS, Keystrokes, FPS, Koordinaten, Rüstung)
   → Bewegung (Toggle Sprint, Zoom, Fullbright, Auto-Sprint) → ClickGUI → Visuelle Extras.
@@ -113,15 +114,23 @@ Theme: chinesisch inspirierter, moderner **Blitzdrache** (schlangenartig, kein f
   Vanilla/Fabric-Basis aus dem gemeinsamen Cache, Mod-Downloads (SHA1-geprüft) + Overrides,
   Loader-Version ggf. aus dem Index. Entfernen über die Modpack-Liste. Echte Installation
   getestet mit „Remarkably Optimized“ (26.4.1, 26 Mods, 121 s).
-- **Lagon Mods (neu, v0.3.0):** Seite „Lagon Mods“ mit **Zoom** (Taste halten, Standard
-  Linke Alt / 342, FOV × 0,32) und **Fullbright** (Taste umschalten, Standard F8, Stärke
-  0–16) – Tasten per Tastendruck-Aufnahme änderbar, Toggle-Schalter, Stärke-Regler.
-  Java-Seite `lagon-mods/` (eigenes `build.ps1`, JDK 21, Mixins `CameraMixin`,
-  `LightmapMixin`, `KeyboardInputMixin`; ohne Minecraft-Klassen kompiliert) → `lagon-mods.jar`
-  in `launcher/assets/lagon-mods/`. Der Launcher kopiert das Jar beim Start einer
-  Fabric-Instanz in `lagon-mods/` (normale Instanzen) bzw. `versions/<key>/game/mods`
-  (Modpacks) und setzt `-Dlagon.mod.*`. Im Spiel **noch nicht verifiziert** (Starttest 26.4.1
-  Fabric/Mixins steht aus; bei Fehl-Mapping greifen die Mixins einfach nicht).
+- **Lagon Mods (v0.3.0 → v0.5.0, im Spiel einstellbar):** eingebaute Fabric-Client-Mods
+  **Zoom** (Taste halten, Standard Linke Alt, Stärke 10–90 %) und **Fullbright** (Taste
+  umschalten, Standard F8, Stufe 0–15). Einstellungen werden **im Spiel** über das
+  Lagon-ClickGUI (Standard Rechts-Shift) gesetzt: Toggle-Schalter, Tastenaufnahme,
+  Schieberegler, Konfliktprüfung, alles wird sofort in `config/lagon-mods.properties`
+  (Spielordner) gespeichert und beim Start geladen. Die Launcher-Seite „Lagon Mods“ ist nur
+  noch Info/Hinweis – der Launcher setzt keine `-Dlagon.mod.*`-Properties mehr und
+  überschreibt nichts. Java-Seite `lagon-mods/` (eigenes `build.ps1`, JDK 25, kompiliert gegen
+  die 26.4.1-Client-Jar; 26.4.1 nutzt SDL-Scancodes statt GLFW: Links-Alt 226, F8 65,
+  Rechts-Shift 229, Maus Links = Button 1). Mixins: `CameraMixin` (`Camera.calculateFov`),
+  `LightmapMixin` (`LightmapRenderStateExtractor.extract` → `ambientColor`), `KeyboardInputMixin`
+  (`KeyboardHandler.keyPress(JILKeyEvent;)V`). Der Launcher kopiert `lagon-mods.jar` beim Start
+  nach `lagon-mods/` (normale Instanzen, geladen per `-Dfabric.addMods=…`) bzw.
+  `versions/<key>/game/mods` (Modpacks). Im Spiel getestet (26.4.1, Fabric 0.20.1, Singleplayer):
+  Menü öffnet mit Rechts-Shift, Fullbright-Toggle + Tastenaufnahme + Regler speichern, Zoom
+  (Linke Alt halten) verkleinert das Sichtfeld, Fullbright hellt die Nacht sichtbar auf, Werte
+  überleben einen Neustart; Start-Log: `[LagonMods] geladen … Mixin-Ziele=3/3`.
 - **Echte App / Installer (neu, v0.4.0):** `Lagon-Setup.exe` (NSIS, oneClick, pro Benutzer,
   ohne Admin) installiert nach `%LOCALAPPDATA%\Programs\lagon-client` und legt Startmenü-
   Eintrag „Lagon Client“ (AUMID `client.lagon.launcher` → erscheint bei Windows-Suche), Desktop-
@@ -139,9 +148,10 @@ Theme: chinesisch inspirierter, moderner **Blitzdrache** (schlangenartig, kein f
   tauscht `Lagon.exe.new` aus. Fehler behoben: `createWindow()` rief `checkUpdateInBackground()`
   außerhalb ihres Scopes auf (ReferenceError-Dialog nach 2,5 s) → indirekt über
   `triggerBackgroundUpdateCheck`. End-to-End-Helfertest (Install + Neustart) erfolgreich.
-- **Noch offen:** Installations-/Starttest 1.21.11 und 26.4.1 (Fabric) – 26.4.1-Sodium wurde
-  über die Mods-Seite in die Instanz `26.4.1-fabric` installiert; Starttest des Spiels mit
-  Mod/Lagon-Mods steht aus. Skin/Cape im Spiel (Lagon-Mods, geplant), CurseForge, Extras-Seite.
+- **Noch offen:** Installations-/Starttest 1.21.11 und 26.4.1 (1.8.9/26.4.1 vanilla und
+  26.4.1-Fabric mit Lagon-Mods + Sodium wurden gestartet; Lagon-Mods im Spiel verifiziert).
+  Lagon-Mods für 1.21.11 (eigener Build gegen die 1.21.11-Jar) und 1.8.9/1.7.10 (Vanilla,
+  separate Mod-Loader nötig). Skin/Cape im Spiel (Lagon-Mods, geplant), CurseForge, Extras-Seite.
   Animierte Capes sind als spätere Premium-Funktion vorgemerkt.
 - **Download/EXE:** `npm run build` in `launcher/` startet electron-builder direkt
   (`electron-builder --win --x64`, kein `tools/build_exe.js` mehr, Ausgabe nach `release/`)
@@ -154,8 +164,10 @@ Theme: chinesisch inspirierter, moderner **Blitzdrache** (schlangenartig, kein f
 ## Nächste Schritte (Roadmap)
 
 1. **Icon** – fertig (v6 final).
-2. **Launcher** – in Arbeit: Grundgerüst, Login, Versionen, Start, Charakter-, Mods-,
-   Modpacks-, Lagon-Mods-Seite, Stop-Launch, Installer und Auto-Update fertig; es fehlen
-   GitHub-Repo/Release-Publish, Extras und Feinschliff.
-3. **In-Game** – noch nicht begonnen: Lagon-Client-Mods (Fabric) in der Reihenfolge
-   HUD → Bewegung → ClickGUI → visuelle Extras, Skin-/Cape-Anzeige im Spiel.
+2. **Launcher** – fertig (v0.5.0): Grundgerüst, Login, Versionen, Start, Charakter-, Mods-,
+   Modpacks-, Lagon-Mods-Seite, Stop-Launch, Installer und Auto-Update; GitHub-Repo und
+   Release v0.4.0 sind veröffentlicht, v0.5.0 bringt die In-Game-Mod-Einstellungen. Es fehlen
+   Extras und Feinschliff.
+3. **In-Game** – begonnen: Lagon-Mods (Zoom, Fullbright, ClickGUI) laufen auf Fabric 26.4.1;
+   weiter mit HUD (Keystrokes, CPS, FPS, Koordinaten), Bewegung, weiteren ClickGUI-Modulen,
+   visuellen Extras und Skin-/Cape-Anzeige im Spiel.

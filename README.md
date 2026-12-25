@@ -32,8 +32,9 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
 - **Mods:** Modrinth-Suche mit Icons, Ein-Klick-Installation passend zur Version,
   eigene JAR-Dateien hinzufügen, aktivieren/deaktivieren, entfernen (für Fabric-Instanzen)
 - **Modpacks:** Modrinth-Modpacks (`.mrpack`) als isolierte Instanz installieren, entfernen
-- **Lagon Mods:** eingebaute Fabric-Client-Mods **Zoom** und **Fullbright** (Tasten frei
-  wählbar, an/aus); Quelle in `lagon-mods/`, gebaut mit `lagon-mods/build.ps1`
+- **Lagon Mods:** eingebaute Fabric-Client-Mods **Zoom** und **Fullbright**, eingestellt **im Spiel**
+  über das Lagon-Menü (Standard: Rechts-Shift) – Tasten, Stärke, an/aus, automatisch gespeichert in
+  `config/lagon-mods.properties`; Quelle in `lagon-mods/`, gebaut mit `lagon-mods/build.ps1`
 - **Stop-Launch:** „Spielen“ wird während Start/Lauf zum Stop-Button (bricht Start ab bzw.
   beendet das Spiel sauber)
 - **Microsoft-Login:** Device-Code-Flow, Client-ID in den Einstellungen

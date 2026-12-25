@@ -34,7 +34,6 @@
       capeAccent: '#ffc83d'
     },
     modpacks: { tab: 'installed', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false },
-    lagon: { capture: null },
     update: { checked: false, available: false, version: null, url: null, size: null, downloading: false, progress: 0, downloaded: false, applied: false, error: null, modal: false, dismissed: false, busy: false },
     mods: {
       key: null,
@@ -236,7 +235,6 @@
     if (page === 'play' || page === 'versions') loadLibrary();
     if (page === 'mods') loadMods();
     if (page === 'modpacks') loadModpacks();
-    if (page === 'lagonmods') { state.lagon.capture = null; renderLagonMods($('.page[data-page="lagonmods"]')); }
   }
 
   function renderNav() {
@@ -1485,24 +1483,6 @@
   // ------------------------------------------------------------------------
   // Modpacks (Modrinth)
   // ------------------------------------------------------------------------
-  const GLFW_KEY_NAMES = {
-    32: 'Leertaste', 37: 'Links', 38: 'Oben', 39: 'Rechts', 40: 'Unten', 45: 'Einfg', 46: 'Entf',
-    259: 'Backspace', 258: 'Tab', 257: 'Enter', 256: 'Esc', 264: 'Bild ↑', 265: 'Bild ↓', 266: 'Pos1', 267: 'Ende'
-  };
-  function keyName(code) {
-    const c = Number(code);
-    if (!Number.isFinite(c)) return '–';
-    if (GLFW_KEY_NAMES[c]) return state.lang === 'de' ? GLFW_KEY_NAMES[c] : ({
-      32: 'Space', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 45: 'Insert', 46: 'Delete',
-      259: 'Backspace', 258: 'Tab', 257: 'Enter', 256: 'Esc', 264: 'Page ↑', 265: 'Page ↓', 266: 'Home', 267: 'End'
-    }[c] || GLFW_KEY_NAMES[c]);
-    if (c >= 290 && c <= 314) return 'F' + (c - 289);
-    if (c >= 65 && c <= 90) return String.fromCharCode(c);
-    if (c >= 48 && c <= 57) return String.fromCharCode(c);
-    if (c >= 320 && c <= 336) return 'Ziffer ' + (c - 319);
-    return 'Taste #' + c;
-  }
-
   // ---- Modpacks ----
   function packsHtml() {
     const mp = state.modpacks;
@@ -1701,75 +1681,51 @@
   }
 
   // ------------------------------------------------------------------------
-  // Lagon Mods (eingebaute Client-Mods, Fabric)
+  // Lagon Mods (eingebaute Client-Mods, Einstellungen im Spiel)
   // ------------------------------------------------------------------------
-  function lagonModsCfg() {
-    const lm = (state.config && state.config.lagonMods) || {};
-    return {
-      zoom: lm.zoom !== false,
-      fullbright: lm.fullbright !== false,
-      zoomKey: Number.isFinite(Number(lm.zoomKey)) ? Number(lm.zoomKey) : 342,
-      fullbrightKey: Number.isFinite(Number(lm.fullbrightKey)) ? Number(lm.fullbrightKey) : 293,
-      fullbrightLevel: Number.isFinite(Number(lm.fullbrightLevel)) ? Number(lm.fullbrightLevel) : 15
-    };
-  }
-
-  function toggleHtml(id, on, disabled) {
-    return `<button class="toggle${on ? ' on' : ''}" id="${id}" type="button" role="switch" aria-checked="${on ? 'true' : 'false'}"${disabled ? ' disabled' : ''}><span class="toggle-knob"></span></button>`;
-  }
-
-  function keyButtonHtml(id, code, capturing) {
-    const cls = 'key-btn' + (capturing ? ' capturing' : '');
-    return `<button class="${cls}" id="${id}" type="button">${escapeHtml(capturing ? t('lagonmods.pressKey') : keyName(code))}</button>`;
-  }
-
   function lagonModsHtml() {
-    const cfg = lagonModsCfg();
-    const capture = state.lagon.capture;
+    const steps = ['step1', 'step2', 'step3'];
+    const keys = [
+      ['keyMenu', 'keyMenuVal', 'R-SHIFT'],
+      ['keyZoom', 'keyZoomVal', 'L-ALT'],
+      ['keyFb', 'keyFbVal', 'F8']
+    ];
     return `
       <div class="card settings-card col lagon-card">
         <div class="set-row">
           <div class="lagon-ico">${ICONS.zoom}</div>
           <div class="set-txt">
-            <div class="set-title">${escapeHtml(t('lagonmods.zoomTitle'))}</div>
-            <p class="set-sub">${escapeHtml(t('lagonmods.zoomSub'))}</p>
+            <div class="set-title">${escapeHtml(t('lagonmods.hintTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('lagonmods.hintSub'))}</p>
           </div>
-          <span class="chip ${cfg.zoom ? 'ok' : 'plain'}">${escapeHtml(t(cfg.zoom ? 'lagonmods.activeTag' : 'lagonmods.offTag'))}</span>
-          ${toggleHtml('lm-zoom-toggle', cfg.zoom, false)}
+          <span class="chip ok">${escapeHtml(t('lagonmods.inGameTag'))}</span>
         </div>
-        <div class="lagon-row">
-          <p class="skin-hint">${escapeHtml(t('lagonmods.zoomDesc', { key: keyName(cfg.zoomKey) }))}</p>
-          <span class="lagon-key-label">${escapeHtml(t('lagonmods.key'))}</span>
-          ${keyButtonHtml('lm-zoom-key', cfg.zoomKey, capture === 'zoom')}
-        </div>
+        ${steps.map((k, i) => `<div class="lagon-row"><span class="lagon-step">${i + 1}</span><p class="skin-hint">${escapeHtml(t('lagonmods.' + k))}</p></div>`).join('')}
       </div>
 
       <div class="card settings-card col lagon-card">
         <div class="set-row">
           <div class="lagon-ico">${ICONS.fire}</div>
           <div class="set-txt">
-            <div class="set-title">${escapeHtml(t('lagonmods.fullbrightTitle'))}</div>
-            <p class="set-sub">${escapeHtml(t('lagonmods.fullbrightSub'))}</p>
+            <div class="set-title">${escapeHtml(t('lagonmods.keysTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('lagonmods.keysSub'))}</p>
           </div>
-          <span class="chip ${cfg.fullbright ? 'ok' : 'plain'}">${escapeHtml(t(cfg.fullbright ? 'lagonmods.activeTag' : 'lagonmods.offTag'))}</span>
-          ${toggleHtml('lm-fb-toggle', cfg.fullbright, false)}
         </div>
-        <div class="lagon-row">
-          <p class="skin-hint">${escapeHtml(t('lagonmods.fullbrightDesc', { key: keyName(cfg.fullbrightKey) }))}</p>
-          <span class="lagon-key-label">${escapeHtml(t('lagonmods.key'))}</span>
-          ${keyButtonHtml('lm-fb-key', cfg.fullbrightKey, capture === 'fullbright')}
-        </div>
-        <div class="lagon-row lagon-level-row">
-          <span class="lagon-key-label">${escapeHtml(t('lagonmods.level'))}</span>
-          <input type="range" class="range" id="lm-fb-level" min="0" max="16" step="1" value="${cfg.fullbrightLevel}" aria-label="${escapeHtml(t('lagonmods.level'))}">
-          <span class="mem-value" id="lm-fb-level-val">${cfg.fullbrightLevel}</span>
-          <span class="skin-hint lagon-level-hint" id="lm-fb-level-hint">${escapeHtml(t('lagonmods.levelHint', { n: cfg.fullbrightLevel }))}</span>
-        </div>
+        ${keys.map(([label, val, badge]) => `<div class="lagon-row">
+          <p class="skin-hint">${escapeHtml(t('lagonmods.' + label))}</p>
+          <span class="chip plain">${escapeHtml(badge)}</span>
+          <span class="skin-hint lagon-key-default">${escapeHtml(t('lagonmods.' + val))}</span>
+        </div>`).join('')}
       </div>
 
       <div class="card lagon-soon-card">
-        <span class="chip plain">${escapeHtml(t('lagonmods.soon'))}</span>
-        <span class="skin-hint">${escapeHtml(t('lagonmods.restartHint'))}</span>
+        <span class="chip plain">${escapeHtml(t('lagonmods.savedTitle'))}</span>
+        <span class="skin-hint">${escapeHtml(t('lagonmods.savedNote'))}</span>
+      </div>
+
+      <div class="card lagon-soon-card">
+        <span class="chip plain">${escapeHtml(t('lagonmods.soonTitle'))}</span>
+        <span class="skin-hint">${escapeHtml(t('lagonmods.soon'))}</span>
       </div>`;
   }
 
@@ -1781,87 +1737,7 @@
         <p>${escapeHtml(t('lagonmods.sub'))}</p>
       </div>
       <div class="lagon-mods-page">${lagonModsHtml()}</div>`;
-    bindLagonMods(section);
   }
-
-  function bindLagonMods(section) {
-    const page = $('.lagon-mods-page', section);
-    if (!page) return;
-    const save = async (patch) => {
-      try {
-        state.config = await window.lagon.setConfig({ lagonMods: patch });
-      } catch (err) {
-        state.mods.msg = { text: cleanError(err), cls: 'error' };
-      }
-      if (state.page === 'lagonmods') renderLagonMods(section);
-    };
-    const zoomToggle = $('#lm-zoom-toggle', page);
-    if (zoomToggle) zoomToggle.addEventListener('click', () => save({ zoom: !lagonModsCfg().zoom }));
-    const fbToggle = $('#lm-fb-toggle', page);
-    if (fbToggle) fbToggle.addEventListener('click', () => save({ fullbright: !lagonModsCfg().fullbright }));
-
-    const zoomKey = $('#lm-zoom-key', page);
-    if (zoomKey) zoomKey.addEventListener('click', () => {
-      state.lagon.capture = state.lagon.capture === 'zoom' ? null : 'zoom';
-      renderLagonMods(section);
-      const btn = $('.key-btn.capturing', section);
-      if (btn) btn.focus();
-    });
-    const fbKey = $('#lm-fb-key', page);
-    if (fbKey) fbKey.addEventListener('click', () => {
-      state.lagon.capture = state.lagon.capture === 'fullbright' ? null : 'fullbright';
-      renderLagonMods(section);
-      const btn = $('.key-btn.capturing', section);
-      if (btn) btn.focus();
-    });
-
-    const range = $('#lm-fb-level', page);
-    if (range) {
-      const update = (commit) => {
-        const n = Number(range.value);
-        const val = $('#lm-fb-level-val', page);
-        const hint = $('#lm-fb-level-hint', page);
-        if (val) val.textContent = String(n);
-        if (hint) hint.textContent = t('lagonmods.levelHint', { n });
-        if (commit) save({ fullbrightLevel: n });
-      };
-      range.addEventListener('input', () => update(false));
-      range.addEventListener('change', () => update(true));
-    }
-  }
-
-  // Tastatur-Aufnahme für die Lagon-Mod-Tasten (GLFW-Codes)
-  document.addEventListener('keydown', (e) => {
-    if (state.page !== 'lagonmods' || !state.lagon.capture) return;
-    e.preventDefault();
-    e.stopPropagation();
-    // Escape bricht die Aufnahme ab; modifier-only keys (Shift/Ctrl/Alt) werden auch erkannt
-    const codes = {
-      Escape: null, Tab: 258, Enter: 257, Backspace: 259, Insert: 260, Delete: 261, Home: 268, End: 269,
-      PageUp: 266, PageDown: 267, ArrowLeft: 263, ArrowRight: 262, ArrowUp: 265, ArrowDown: 264,
-      Space: 32, ShiftLeft: 340, ShiftRight: 344, ControlLeft: 341, ControlRight: 345,
-      AltLeft: 342, AltRight: 346, CapsLock: 280, Minus: 45, Equal: 61, Comma: 44, Period: 46, Slash: 47,
-      Backquote: 96, BracketLeft: 91, BracketRight: 93, Backslash: 92, Semicolon: 59, Quote: 39
-    };
-    let code = undefined;
-    if (e.code in codes) code = codes[e.code];
-    else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) code = 289 + Number(e.code.slice(1));
-    else if (/^Key([A-Z])$/.test(e.code)) code = e.code.charCodeAt(3);
-    else if (/^Digit(\d)$/.test(e.code)) code = 48 + Number(e.code.slice(5));
-    else if (/^Numpad(\d)$/.test(e.code)) code = 320 + Number(e.code.slice(6));
-    else return; // unbekannte Taste: weiter warten
-    const which = state.lagon.capture;
-    state.lagon.capture = null;
-    if (code === null) { renderLagonMods($('.page[data-page="lagonmods"]')); return; }
-    const cfg = lagonModsCfg();
-    const other = which === 'zoom' ? cfg.fullbrightKey : cfg.zoomKey;
-    if (code === other) { renderLagonMods($('.page[data-page="lagonmods"]')); return; } // gleiche Taste vermeiden
-    const patch = which === 'zoom' ? { zoomKey: code } : { fullbrightKey: code };
-    window.lagon.setConfig({ lagonMods: patch }).then((cfg2) => {
-      state.config = cfg2;
-      if (state.page === 'lagonmods') renderLagonMods($('.page[data-page="lagonmods"]'));
-    }).catch(() => {});
-  }, true);
 
   // ------------------------------------------------------------------------
   // Charakter: Skin & Cape mit 3D-Vorschau

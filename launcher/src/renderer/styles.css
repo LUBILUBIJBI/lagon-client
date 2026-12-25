@@ -1219,6 +1219,13 @@ img { -webkit-user-drag: none; }
 .lagon-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 13px; background: rgba(10, 4, 6, 0.45); border: 1px solid var(--line); }
 .lagon-row .skin-hint { flex: 1; min-width: 180px; margin: 0; font-size: 12px; }
 .lagon-key-label { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #b39186; flex: none; }
+.lagon-step {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 800; color: #1a0b0b;
+  background: linear-gradient(135deg, #ffd45a, #ffc83d 55%, #ff8a3d);
+  box-shadow: 0 0 0 1px rgba(255, 200, 61, 0.35), 0 0 14px rgba(255, 200, 61, 0.25);
+}
+.lagon-row .lagon-key-default { flex: none !important; min-width: 0 !important; font-size: 11px; color: #b39186; }
 .key-btn {
   flex: none; min-width: 92px; height: 36px; padding: 0 14px; border-radius: 10px;
   border: 1px solid rgba(255, 200, 61, 0.3); background: rgba(255, 200, 61, 0.1);

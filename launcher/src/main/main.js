@@ -219,19 +219,6 @@ function registerIpc() {
       const key = patch.selectedVersion;
       if (key === null || (store.data.installed && store.data.installed[key])) clean.selectedVersion = key;
     }
-    if (patch.lagonMods && typeof patch.lagonMods === 'object') {
-      const lm = {};
-      const validKey = (v) => Number.isInteger(v) && v >= 32 && v <= 348;
-      if ('zoom' in patch.lagonMods) lm.zoom = !!patch.lagonMods.zoom;
-      if ('fullbright' in patch.lagonMods) lm.fullbright = !!patch.lagonMods.fullbright;
-      if ('zoomKey' in patch.lagonMods && validKey(Number(patch.lagonMods.zoomKey))) lm.zoomKey = Number(patch.lagonMods.zoomKey);
-      if ('fullbrightKey' in patch.lagonMods && validKey(Number(patch.lagonMods.fullbrightKey))) lm.fullbrightKey = Number(patch.lagonMods.fullbrightKey);
-      if ('fullbrightLevel' in patch.lagonMods) {
-        const lvl = Number(patch.lagonMods.fullbrightLevel);
-        lm.fullbrightLevel = Number.isFinite(lvl) ? Math.max(0, Math.min(16, Math.round(lvl))) : 15;
-      }
-      if (Object.keys(lm).length) clean.lagonMods = lm;
-    }
     store.set(clean);
     if ('gameDir' in clean) {
       refreshInstalled();
@@ -872,23 +859,17 @@ function registerIpc() {
     gameLogWindowStart = Date.now();
     let launchedPid = null;
     let earlyExit = null;
-    // Eingebaute Lagon-Mods (Zoom + Fullbright) für Fabric-Instanzen bereitstellen
+    // Eingebaute Lagon-Mods (Zoom, Fullbright, In-Game-Menü) für Fabric-Instanzen bereitstellen
     try {
       if (info.fabric) {
         const srcJar = assetPath('lagon-mods/lagon-mods.jar');
         if (fs.existsSync(srcJar)) {
-          const lm = store.data.lagonMods || {};
-          const modsOff = (k) => k === 'zoom' ? lm.zoom === false : (k === 'fullbright' ? lm.fullbright === false : false);
-          // Modpack-Instanzen: versions/<key>/game/mods (isolierter Spielordner); normale Instanzen: lagon-mods/
+          // Modpack-Instanzen: versions/<key>/game/mods (isolierten Spielordner); normale Instanzen: lagon-mods/
           const targetDir = info.isolation
             ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
             : path.join(gameDir, 'lagon-mods');
           fs.mkdirSync(targetDir, { recursive: true });
-          if (modsOff('zoom') && modsOff('fullbright')) {
-            fs.rmSync(path.join(targetDir, 'lagon-mods.jar'), { force: true });
-          } else {
-            fs.copyFileSync(srcJar, path.join(targetDir, 'lagon-mods.jar'));
-          }
+          fs.copyFileSync(srcJar, path.join(targetDir, 'lagon-mods.jar'));
         }
       }
     } catch (err) {
@@ -1055,18 +1036,7 @@ async function runSmoke() {
     }
     await run(`document.querySelector('[data-nav="lagonmods"]').click()`);
     await sleep(500);
-    await shot('10p-lagonmods');
-    await run(`(() => { const b = document.querySelector('#lm-fb-key'); if (b) b.click(); })()`);
-    await sleep(300);
-    await shot('10p2-lagonmods-capture');
-    await run(`document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true, cancelable: true }))`);
-    await sleep(500);
-    await shot('10p3-lagonmods-key');
-    await run(`(() => { const t = document.querySelector('#lm-fb-toggle'); if (t) t.click(); })()`);
-    await sleep(500);
-    await shot('10q-lagonmods-off');
-    await run(`(() => { const t = document.querySelector('#lm-fb-toggle'); if (t) t.click(); })()`);
-    await sleep(300);
+    await shot('10p-lagonmods-info');
     await run(`document.querySelector('[data-nav="mods"]').click()`);
     await sleep(500);
     if (hasFlag('--smoke-mods-search')) {

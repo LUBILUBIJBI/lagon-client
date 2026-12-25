@@ -1,22 +1,27 @@
 package lagon.mods.mixin;
 
 import lagon.mods.LagonModsClient;
+import net.minecraft.client.renderer.state.LightmapRenderState;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Fullbright: liefert für die Lichttextur volle Helligkeit, während der Mod an ist.
- * Ziel: net.minecraft.client.renderer.LightTexture (Fabric-Mapping).
+ * Fullbright (Minecraft 26.4.1): setzt nach dem Extrahieren des Lichtzustands
+ * die Umgebungshelligkeit auf den eingestellten Wert und hebt Dunkelheitseffekte auf.
+ * Ziel: net.minecraft.client.renderer.LightmapRenderStateExtractor#extract(LightmapRenderState, float)
  */
-@Mixin(targets = "net.minecraft.client.renderer.LightTexture")
+@Mixin(targets = "net.minecraft.client.renderer.LightmapRenderStateExtractor")
 public class LightmapMixin {
-    @Inject(method = {"light(FF)F", "getBrightness(FF)F"}, at = @At("HEAD"), cancellable = true)
-    private void lagon$fullbright(float block, float sky, CallbackInfoReturnable<Float> cir) {
-        if (LagonModsClient.fullbrightEnabled && LagonModsClient.fullbright) {
-            int level = LagonModsClient.fullbrightLevel;
-            cir.setReturnValue(level >= 15 ? 1.0f : Math.min(1.0f, 0.55f + level * 0.03f));
+    @Inject(method = "extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V", at = @At("RETURN"))
+    private void lagon$fullbright(LightmapRenderState state, float partialTick, CallbackInfo ci) {
+        if (LagonModsClient.fullbright) {
+            float v = LagonModsClient.fullbrightLevel / 15.0f;
+            state.ambientColor = new Vector3f(v, v, v);
+            state.darknessEffectScale = 0.0f;
+            state.bossOverlayWorldDarkening = 0.0f;
         }
     }
 }

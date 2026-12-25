@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "lagonmods",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Lagon Mods",
-  "description": "Lagon Client Client-Mods: Zoom und Fullbright.",
+  "description": "Lagon Client Client-Mods: Zoom, Fullbright und im Spiel einstellbares Lagon-Menue.",
   "authors": [
     "Lagon"
   ],
@@ -21,7 +21,7 @@
   ],
   "depends": {
     "fabricloader": ">=0.16.0",
-    "minecraft": ">=1.14",
+    "minecraft": ">=26.4.1",
     "java": ">=21"
   }
 }

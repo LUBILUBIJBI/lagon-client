@@ -17,13 +17,6 @@ const DEFAULTS = {
     skin: null,              // data:image/png;base64,... (64x64)
     skinSource: 'default',   // 'default' | 'custom' | 'official'
     cape: null               // data:image/png;base64,... (64x32)
-  },
-  lagonMods: {               // eingebaute Lagon-Mods (Fabric-Instanzen)
-    zoom: true,
-    fullbright: true,
-    zoomKey: 342,            // GLFW_KEY_LEFT_ALT
-    fullbrightKey: 293,      // GLFW_KEY_F8
-    fullbrightLevel: 15
   }
 };
 
