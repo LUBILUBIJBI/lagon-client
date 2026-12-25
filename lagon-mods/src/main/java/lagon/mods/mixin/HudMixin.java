@@ -90,6 +90,11 @@ public abstract class HudMixin {
         if (LagonModsClient.noEffectIconsEnabled) ci.cancel();
     }
 
+    @Inject(method = "extractItemHotbar", at = @At("HEAD"), cancellable = true)
+    private void lagon$hideHotbar(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if (LagonModsClient.hideHotbarEnabled) ci.cancel();
+    }
+
     @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true)
     private void lagon$noVignette(GuiGraphicsExtractor g, Entity entity, CallbackInfo ci) {
         if (LagonModsClient.noVignetteEnabled) ci.cancel();

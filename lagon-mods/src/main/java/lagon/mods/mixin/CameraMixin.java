@@ -25,8 +25,17 @@ public abstract class CameraMixin {
 
     @Inject(method = "calculateFov(F)F", at = @At("RETURN"), cancellable = true)
     private void lagon$zoomFov(float partialTick, CallbackInfoReturnable<Float> cir) {
-        if (!LagonModsClient.zoomEnabled || !LagonModsClient.zoomKeyDown) return;
-        cir.setReturnValue(cir.getReturnValueF() * LagonModsClient.zoomFovMultiplier());
+        float fov = cir.getReturnValueF();
+        boolean changed = false;
+        if (LagonModsClient.zoomEnabled && LagonModsClient.zoomKeyDown) {
+            fov *= LagonModsClient.zoomFovMultiplier();
+            changed = true;
+        }
+        if (LagonModsClient.fovEnabled) {
+            fov *= Math.max(0.5f, Math.min(1.5f, LagonModsClient.fovScale));
+            changed = true;
+        }
+        if (changed) cir.setReturnValue(fov);
     }
 
     @Inject(method = "alignWithEntity(F)V", at = @At("RETURN"))

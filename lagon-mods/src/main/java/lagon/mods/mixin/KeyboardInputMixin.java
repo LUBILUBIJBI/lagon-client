@@ -63,6 +63,9 @@ public class KeyboardInputMixin {
                 LagonModsClient.toggleStopwatch();
             } else if (key == LagonModsClient.stopwatchResetKey) {
                 LagonModsClient.resetStopwatch();
+            } else if (key == LagonModsClient.autoWalkKey) {
+                LagonModsClient.autoWalkEnabled = !LagonModsClient.autoWalkEnabled;
+                LagonModsClient.saveConfig();
             }
         }
     }

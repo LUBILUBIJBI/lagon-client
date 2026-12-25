@@ -10,6 +10,7 @@
     "MouseInputMixin",
     "SneakInputMixin",
     "GameRendererMixin",
+    "FogRendererMixin",
     "MinecraftMixin",
     "HudMixin",
     "LocalPlayerMixin",

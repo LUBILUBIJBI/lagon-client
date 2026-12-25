@@ -214,6 +214,19 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile boolean autoJumpEnabled = false;
     public static volatile boolean noAttackIndicatorEnabled = false;
 
+    // ------------------------------------------------------------ Batch 3: weitere Module
+    public static volatile boolean absorptionEnabled = false;
+    public static volatile boolean lagonInfoEnabled = false;
+    public static volatile boolean sprintStatusEnabled = false;
+    public static volatile boolean offhandEnabled = false;
+    public static volatile boolean cooldownEnabled = false;
+    public static volatile boolean fovEnabled = false;
+    public static volatile float fovScale = 1.0f;
+    public static volatile boolean noFogEnabled = false;
+    public static volatile boolean noGlintEnabled = false;
+    public static volatile boolean autoWalkEnabled = false;
+    public static volatile boolean hideHotbarEnabled = false;
+
     /** Alle neuen Modul-Schalter (Property-Name == Feldname) fuer Laden/Speichern. */
     public static final String[] MODULE_BOOLS = {
         "pingEnabled", "clockEnabled", "gameTimeEnabled", "sessionEnabled", "speedEnabled", "reachEnabled",
@@ -227,7 +240,9 @@ public final class LagonModsClient implements ClientModInitializer {
         "pearlsEnabled", "gapplesEnabled", "crystalsEnabled", "xpbottlesEnabled", "moveStateEnabled",
         "airEnabled", "dateEnabled", "fallDistEnabled",
         "noPumpkinEnabled", "noSpyglassEnabled", "noEffectIconsEnabled", "hideHandEnabled",
-        "noDarknessEnabled", "autoJumpEnabled", "noAttackIndicatorEnabled"
+        "noDarknessEnabled", "autoJumpEnabled", "noAttackIndicatorEnabled",
+        "absorptionEnabled", "lagonInfoEnabled", "sprintStatusEnabled", "offhandEnabled", "cooldownEnabled",
+        "fovEnabled", "noFogEnabled", "noGlintEnabled", "autoWalkEnabled", "hideHotbarEnabled"
     };
 
     // ------------------------------------------------------------ HUD-Positionen (verschiebbar, Map statt Einzelfelder)
@@ -236,7 +251,8 @@ public final class LagonModsClient implements ClientModInitializer {
         "ping", "clock", "gameTime", "session", "speed", "reach", "totems", "health", "xp", "held",
         "biome", "effects", "compass", "memory", "nether", "players", "itemName", "blockName", "watermark", "stopwatch",
         "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
-        "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist"
+        "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist",
+        "absorption", "lagonInfo", "sprintStatus", "offhand", "cooldown"
     };
     private static final Map<String, int[]> POSITIONS = new ConcurrentHashMap<>();
 
@@ -260,12 +276,15 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile boolean sneakToggled = false;
     public static volatile int stopwatchKey = 66; // F9
     public static volatile int stopwatchResetKey = 67; // F10
+    public static volatile int autoWalkKey = 64; // F7
     public static volatile boolean stopwatchRunning = false;
     public static volatile long stopwatchStart = 0L;
     public static volatile long stopwatchElapsed = 0L;
     public static volatile long sessionStart = System.currentTimeMillis();
     private static boolean hitboxesApplied = false;
     private static int autoJumpApplied = -1;
+    private static int noGlintApplied = -1;
+    private static Double oldGlintStrength = null;
     public static final Set<Integer> keysDown = ConcurrentHashMap.newKeySet();
     public static final Set<Integer> mouseDown = ConcurrentHashMap.newKeySet();
 
@@ -297,6 +316,25 @@ public final class LagonModsClient implements ClientModInitializer {
         try {
             mc.options.autoJump().set(autoJumpEnabled);
             autoJumpApplied = want;
+        } catch (Throwable ignored) {
+            // Option in dieser Version nicht verfuegbar
+        }
+    }
+
+    /** Schaltet den Verzauberungs-Glanz passend zum No-Glint-Modul stumm (0.0). */
+    public static void ensureNoGlint(Minecraft mc) {
+        if (mc == null || mc.options == null) return;
+        int want = noGlintEnabled ? 1 : 0;
+        if (noGlintApplied == want) return;
+        try {
+            if (want == 1) {
+                oldGlintStrength = mc.options.glintStrength().get();
+                mc.options.glintStrength().set(0.0);
+            } else if (oldGlintStrength != null) {
+                mc.options.glintStrength().set(oldGlintStrength);
+                oldGlintStrength = null;
+            }
+            noGlintApplied = want;
         } catch (Throwable ignored) {
             // Option in dieser Version nicht verfuegbar
         }
@@ -575,6 +613,7 @@ public final class LagonModsClient implements ClientModInitializer {
         freeLookEnabled = bool(p, "freeLookEnabled", freeLookEnabled);
         freeLookKey = key(p, "freeLookKey", freeLookKey);
         fpsBoost = bool(p, "fpsBoost", fpsBoost);
+        fovScale = clampFloat(parseFloat(p.getProperty("fovScale"), fovScale), 0.5f, 1.5f);
 
         hudScale = clampFloat(parseFloat(p.getProperty("hudScale"), hudScale), 0.5f, 2.0f);
         hudBgEnabled = bool(p, "hudBgEnabled", hudBgEnabled);
@@ -645,6 +684,8 @@ public final class LagonModsClient implements ClientModInitializer {
         p.setProperty("freeLookEnabled", String.valueOf(freeLookEnabled));
         p.setProperty("freeLookKey", String.valueOf(freeLookKey));
         p.setProperty("fpsBoost", String.valueOf(fpsBoost));
+        p.setProperty("fovScale", String.valueOf(fovScale));
+        p.setProperty("fovScale", String.valueOf(fovScale));
 
         p.setProperty("hudScale", String.valueOf(hudScale));
         p.setProperty("hudBgEnabled", String.valueOf(hudBgEnabled));

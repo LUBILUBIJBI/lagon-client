@@ -261,6 +261,7 @@ public final class LagonHud {
         }
         LagonModsClient.ensureHitboxes(mc);
         LagonModsClient.ensureAutoJump(mc);
+        LagonModsClient.ensureNoGlint(mc);
 
         // ================================================================ Neue Info-/HUD-Module
         LocalPlayer player = mc.player;
@@ -544,6 +545,43 @@ public final class LagonHud {
         }
         if (LagonModsClient.fallDistEnabled && player != null) {
             lineModule(g, mc, font, "fallDist", String.format(Locale.ROOT, "Fall %.1f blocks", player.fallDistance), TEXT, 142, true, scale, editor, hoverId, dragId);
+        }
+        // ---- Batch 3
+        if (LagonModsClient.absorptionEnabled && player != null) {
+            lineModule(g, mc, font, "absorption", String.format(Locale.ROOT, "Absorption %.1f", player.getAbsorptionAmount()), GOLD, 159, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.lagonInfoEnabled) {
+            String ver = "0.3.0";
+            try {
+                ver = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("lagonmods")
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(ver);
+            } catch (Throwable ignored) { /* egal */ }
+            lineModule(g, mc, font, "lagonInfo", "Lagon Mods " + ver, GOLD, 176, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.sprintStatusEnabled) {
+            String s;
+            if (!LagonModsClient.sprintEnabled) s = "Sprint: Vanilla";
+            else if (LagonModsClient.sprintMode == 1) s = "Sprint: Always";
+            else s = "Sprint: Toggle " + (LagonModsClient.sprintToggled ? "ON" : "OFF");
+            lineModule(g, mc, font, "sprintStatus", s, LagonModsClient.sprintEnabled ? GOLD : TEXT, 193, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.offhandEnabled && player != null) {
+            ItemStack off = player.getOffhandItem();
+            String s = "Off: -";
+            if (!off.isEmpty()) {
+                if (off.isDamageableItem() && off.getMaxDamage() > 0) {
+                    int rem = Math.max(0, off.getMaxDamage() - off.getDamageValue());
+                    s = "Off: " + Math.round(rem * 100f / off.getMaxDamage()) + "%";
+                } else {
+                    s = "Off: " + off.getHoverName().getString();
+                }
+                if (s.length() > 34) s = s.substring(0, 33) + "…";
+            }
+            lineModule(g, mc, font, "offhand", s, TEXT, 210, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.cooldownEnabled && player != null) {
+            int pct = Math.round(player.getAttackStrengthScale(0f) * 100f);
+            lineModule(g, mc, font, "cooldown", "Cooldown " + pct + "%", pct >= 100 ? GREEN : GOLD, 227, true, scale, editor, hoverId, dragId);
         }
     }
 

@@ -51,7 +51,9 @@ public class LagonClickGui extends Screen {
         "noVignette", "noPortal", "noNausea", "noFire", "noPowder",
         "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
         "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist",
-        "noPumpkin", "noSpyglass", "noEffectIcons", "hideHand", "noDarkness", "autoJump", "noAttackIndicator"
+        "noPumpkin", "noSpyglass", "noEffectIcons", "hideHand", "noDarkness", "autoJump", "noAttackIndicator",
+        "absorption", "lagonInfo", "sprintStatus", "offhand", "cooldown", "fov", "noFog", "noGlint",
+        "autoWalk", "hideHotbar"
     };
     private static final String[] UNUSED_CATEGORIES = { "hud", "movement", "crosshair", "style" };
 
@@ -334,7 +336,7 @@ public class LagonClickGui extends Screen {
     private boolean hasSettings(String id) {
         switch (id) {
             case "keystrokes": case "coords": case "armor": case "inventory":
-            case "sprint": case "togglesneak": case "freelook": case "zoom": case "fullbright":
+            case "sprint": case "togglesneak": case "freelook": case "fov": case "zoom": case "fullbright":
             case "crosshair": case "attackindicator":
                 return true;
             default:
@@ -349,6 +351,7 @@ public class LagonClickGui extends Screen {
             case "sprint": return ROW_CHOICE + ROW_KEY;
             case "togglesneak": return ROW_KEY;
             case "freelook": return ROW_KEY;
+            case "fov": return ROW_SLIDER;
             case "zoom": case "fullbright": return ROW_KEY + ROW_SLIDER;
             case "crosshair": return ROW_CHOICE + ROW_SLIDER + ROW_SWATCH + ROW_SUB
                 + (LagonModsClient.crosshairPreset == 5 ? ROW_GRID : 0);
@@ -382,6 +385,11 @@ public class LagonClickGui extends Screen {
                 cy += drawChoice(g, x, cy, w, tr("sprintMode"), "sprintMode",
                     new String[] { tr("sprintToggle"), tr("sprintAlways") }, LagonModsClient.sprintMode, mx, my);
                 cy += drawKeyRow(g, x, cy, w, tr("sprintKey"), "sprintKey", LagonModsClient.sprintKey, mx, my);
+                break;
+            case "fov":
+                cy += drawSlider(g, x, cy, w, tr("fovLabel"),
+                    Math.round(LagonModsClient.fovScale * 100f) + "%",
+                    (LagonModsClient.fovScale - 0.5f) / 1.0f, "fovScale", mx, my);
                 break;
             case "togglesneak":
                 cy += drawKeyRow(g, x, cy, w, tr("sneakKey"), "toggleSneakKey", LagonModsClient.toggleSneakKey, mx, my);
@@ -851,6 +859,7 @@ public class LagonClickGui extends Screen {
             case "hudBgOpacity": LagonModsClient.hudBgOpacity = f; break;
             case "crosshairSize": LagonModsClient.crosshairSize = 0.5f + 2.5f * f; break;
             case "attackIndicatorSize": LagonModsClient.attackIndicatorSize = 0.5f + 2.0f * f; break;
+            case "fovScale": LagonModsClient.fovScale = 0.5f + 1.0f * f; break;
             default: break;
         }
     }
@@ -929,6 +938,7 @@ public class LagonClickGui extends Screen {
                 if ("togglesneak".equals(id) && !LagonModsClient.toggleSneakEnabled) LagonModsClient.sneakToggled = false;
                 if ("hitboxes".equals(id)) LagonModsClient.ensureHitboxes(Minecraft.getInstance());
                 if ("autoJump".equals(id)) LagonModsClient.ensureAutoJump(Minecraft.getInstance());
+                if ("noGlint".equals(id)) LagonModsClient.ensureNoGlint(Minecraft.getInstance());
                 break;
         }
         LagonModsClient.saveConfig();
@@ -1256,6 +1266,27 @@ public class LagonClickGui extends Screen {
             case "desc.autoJump": return de ? "Vanilla Auto-Jump an/aus" : zh ? "开关原版自动跳跃" : "Toggle vanilla auto-jump";
             case "mod.noAttackIndicator": return "No Attack Indicator";
             case "desc.noAttackIndicator": return de ? "Vanilla-Angriffsindikator aus" : zh ? "关闭原版攻击指示器" : "Hide vanilla attack indicator";
+            case "fovLabel": return de ? "Sichtfeld" : zh ? "视野" : "FOV";
+            case "mod.absorption": return de ? "Absorption" : zh ? "伤害吸收" : "Absorption";
+            case "desc.absorption": return de ? "Absorptions-Herzen als Zahl" : zh ? "伤害吸收值" : "Absorption amount";
+            case "mod.lagonInfo": return "Lagon Info";
+            case "desc.lagonInfo": return de ? "Lagon-Mods-Version" : zh ? "Lagon 模组版本" : "Lagon Mods version";
+            case "mod.sprintStatus": return de ? "Sprint-Status" : zh ? "疾跑状态" : "Sprint Status";
+            case "desc.sprintStatus": return de ? "Toggle-/Always-Sprint-Status" : zh ? "切换/始终疾跑状态" : "Toggle / Always Sprint status";
+            case "mod.offhand": return de ? "Nebenhand" : zh ? "副手" : "Offhand";
+            case "desc.offhand": return de ? "Item in der Nebenhand" : zh ? "副手物品" : "Item in offhand";
+            case "mod.cooldown": return de ? "Angriffs-Cooldown" : zh ? "攻击冷却" : "Attack Cooldown";
+            case "desc.cooldown": return de ? "Angriffsstärke in Prozent" : zh ? "攻击强度百分比" : "Attack strength percentage";
+            case "mod.fov": return de ? "FOV-Changer" : zh ? "视野调节" : "FOV Changer";
+            case "desc.fov": return de ? "Sichtfeld multiplizieren (50–150 %)" : zh ? "视野倍率 (50–150%)" : "Multiply FOV (50–150%)";
+            case "mod.noFog": return "No Fog";
+            case "desc.noFog": return de ? "Nebel komplett aus" : zh ? "关闭雾气" : "Disable fog";
+            case "mod.noGlint": return "No Glint";
+            case "desc.noGlint": return de ? "Verzauberungs-Glanz aus" : zh ? "关闭附魔光效" : "Disable enchantment glint";
+            case "mod.autoWalk": return "Auto Walk";
+            case "desc.autoWalk": return de ? "Automatisch vorwärts laufen (F7)" : zh ? "自动向前走 (F7)" : "Walk forward automatically (F7)";
+            case "mod.hideHotbar": return de ? "Hotbar ausblenden" : zh ? "隐藏快捷栏" : "Hide Hotbar";
+            case "desc.hideHotbar": return de ? "Vanilla-Hotbar ausblenden" : zh ? "隐藏原版快捷栏" : "Hide the vanilla hotbar";
             default: return key;
         }
     }
