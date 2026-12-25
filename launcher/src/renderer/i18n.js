@@ -35,6 +35,9 @@ window.LAGON_I18N = {
       msSettings: 'Zu den Einstellungen'
     },
     play: {
+      showConsole: 'Show console',
+      showConsoleHint: 'Konsole mit den Live-Logs öffnen',
+
       title: 'Spielen',
       sub: 'Wähle eine Version und starte das Spiel.',
       welcome: 'Willkommen, {name}!',
@@ -91,6 +94,11 @@ window.LAGON_I18N = {
       }
     },
     settings: {
+      consoleTitle: 'Konsole beim Start',
+      consoleSub: 'Öffnet beim Starten des Spiels automatisch ein Konsolen-Fenster mit den Live-Logs. Über „Show console“ neben dem Spielstatus kannst du es jederzeit öffnen.',
+      consoleOn: 'Automatisch öffnen',
+      consoleOff: 'Nicht öffnen',
+
       title: 'Einstellungen',
       sub: 'Passe Lagon Client an deine Bedürfnisse an.',
       language: 'Sprache',
@@ -381,6 +389,9 @@ window.LAGON_I18N = {
       msSettings: 'Open settings'
     },
     play: {
+      showConsole: 'Show console',
+      showConsoleHint: 'Open the console with live logs',
+
       title: 'Play',
       sub: 'Pick a version and launch the game.',
       welcome: 'Welcome, {name}!',
@@ -437,6 +448,11 @@ window.LAGON_I18N = {
       }
     },
     settings: {
+      consoleTitle: 'Console on launch',
+      consoleSub: 'Automatically opens a console window with live logs when the game starts. You can open it any time via “Show console” next to the game status.',
+      consoleOn: 'Open automatically',
+      consoleOff: 'Don’t open',
+
       title: 'Settings',
       sub: 'Tune Lagon Client to your liking.',
       language: 'Language',

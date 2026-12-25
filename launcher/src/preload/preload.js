@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('lagon', {
   removeMod: (args) => ipcRenderer.invoke('mods:remove', args),
   toggleMod: (args) => ipcRenderer.invoke('mods:toggle', args),
   openModsFolder: (key) => ipcRenderer.invoke('mods:open-folder', key),
+  showConsole: () => ipcRenderer.invoke('console:open'),
   checkContentUpdates: (key) => ipcRenderer.invoke('content:check', key),
   setContentVersion: (args) => ipcRenderer.invoke('content:set-version', args || {}),
 

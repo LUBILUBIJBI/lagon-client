@@ -51,6 +51,82 @@ const updateState = { checked: false, available: false, info: null, downloading:
 /** Wird in registerIpc gesetzt; createWindow liegt außerhalb und darf die Funktion nicht direkt aufrufen. */
 let triggerBackgroundUpdateCheck = null;
 
+// ---------------------------------------------------------------------------
+// Konsole (eigenes Fenster mit Live-Logs)
+// ---------------------------------------------------------------------------
+/** @type {BrowserWindow | null} */
+let consoleWin = null;
+let consoleLogs = [];
+const CONSOLE_LOG_MAX = 4000;
+let consoleState = { running: false, launching: false, pid: null, version: null, label: 'Bereit' };
+
+function pushConsoleLog(line, kind = 'game') {
+  const text = String(line == null ? '' : line).replace(/\r$/, '');
+  if (!text) return;
+  const entry = { t: Date.now(), line: text.length > 4000 ? text.slice(0, 4000) + '…' : text, kind };
+  consoleLogs.push(entry);
+  if (consoleLogs.length > CONSOLE_LOG_MAX) consoleLogs.splice(0, consoleLogs.length - CONSOLE_LOG_MAX);
+  if (consoleWin && !consoleWin.isDestroyed()) {
+    try { consoleWin.webContents.send('console:log', entry); } catch { /* ignore */ }
+  }
+}
+
+function broadcastConsoleState(patch) {
+  consoleState = { ...consoleState, ...patch };
+  if (consoleWin && !consoleWin.isDestroyed()) {
+    try { consoleWin.webContents.send('console:state', consoleState); } catch { /* ignore */ }
+  }
+}
+
+function resetConsoleLogs(initialLines = []) {
+  consoleLogs = [];
+  if (consoleWin && !consoleWin.isDestroyed()) {
+    try { consoleWin.webContents.send('console:cleared'); } catch { /* ignore */ }
+  }
+  for (const line of initialLines) pushConsoleLog(line, 'launcher');
+}
+
+function createConsoleWindow() {
+  if (consoleWin && !consoleWin.isDestroyed()) {
+    if (consoleWin.isMinimized()) consoleWin.restore();
+    consoleWin.show();
+    consoleWin.focus();
+    return consoleWin;
+  }
+  consoleWin = new BrowserWindow({
+    width: 900,
+    height: 500,
+    minWidth: 560,
+    minHeight: 300,
+    show: false,
+    frame: true,
+    autoHideMenuBar: true,
+    backgroundColor: '#0b0507',
+    title: 'Lagon Console',
+    icon: assetPath('icon.ico'),
+    parent: win && !win.isDestroyed() ? win : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'console-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: false
+    }
+  });
+  consoleWin.setMenuBarVisibility(false);
+  consoleWin.once('ready-to-show', () => {
+    if (consoleWin && !consoleWin.isDestroyed()) { consoleWin.show(); consoleWin.focus(); }
+  });
+  consoleWin.on('closed', () => { consoleWin = null; });
+  consoleWin.webContents.on('did-finish-load', () => {
+    if (consoleWin && !consoleWin.isDestroyed()) {
+      try { consoleWin.webContents.send('console:state', consoleState); } catch { /* ignore */ }
+    }
+  });
+  consoleWin.loadFile(path.join(__dirname, '..', 'console', 'index.html'));
+  return consoleWin;
+}
+
 function appRoot() {
   const dir = path.join(__dirname, '..', '..');
   return dir;
@@ -178,7 +254,12 @@ function createWindow() {
   });
   win.on('maximize', () => win && win.webContents.send('win:maximized', true));
   win.on('unmaximize', () => win && win.webContents.send('win:maximized', false));
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+    if (consoleWin && !consoleWin.isDestroyed()) {
+      try { consoleWin.close(); } catch { /* ignore */ }
+    }
+  });
 
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
@@ -215,6 +296,9 @@ function registerIpc() {
     }
     if ('clientId' in patch) {
       clean.clientId = typeof patch.clientId === 'string' && patch.clientId.trim() ? patch.clientId.trim() : DEFAULT_CLIENT_ID;
+    }
+    if ('showConsole' in patch) {
+      clean.showConsole = !!patch.showConsole;
     }
     if ('selectedVersion' in patch) {
       const key = patch.selectedVersion;
@@ -881,6 +965,16 @@ function registerIpc() {
   // -------------------------------------------------------------------------
   // Spiel starten
   // -------------------------------------------------------------------------
+  ipcMain.handle('console:open', () => { createConsoleWindow(); return true; });
+  ipcMain.handle('console:get', () => consoleLogs);
+  ipcMain.handle('console:clear', () => {
+    consoleLogs = [];
+    if (consoleWin && !consoleWin.isDestroyed()) {
+      try { consoleWin.webContents.send('console:cleared'); } catch { /* ignore */ }
+    }
+    return true;
+  });
+
   ipcMain.handle('game:state', () => ({
     running: !!runningGame,
     launching: !!launchingGame,
@@ -941,6 +1035,12 @@ function registerIpc() {
 
     try {
     const gameDir = paths.resolveGameDir(store.data);
+    resetConsoleLogs([
+      `[Lagon] Starte Minecraft ${info.mcVersion}${info.fabric ? ' (Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') + ')' : ' (Vanilla)'} …`,
+      `[Lagon] Profil: ${profile.name} (${profile.type === 'microsoft' ? 'Microsoft' : 'Offline'})`
+    ]);
+    broadcastConsoleState({ running: false, launching: true, pid: null, version: info.mcVersion, label: 'Spiel wird gestartet…' });
+    if (store.data.showConsole !== false && !SMOKE) createConsoleWindow();
     gameLogCount = 0;
     gameLogWindowStart = Date.now();
     let launchedPid = null;
@@ -978,6 +1078,7 @@ function registerIpc() {
       instance: info,
       profile: launchProfile,
       onLog: (line) => {
+        pushConsoleLog(line, 'game');
         const now = Date.now();
         if (now - gameLogWindowStart > 1000) {
           gameLogWindowStart = now;
@@ -997,6 +1098,8 @@ function registerIpc() {
         const stopped = !!launchStoppedReason;
         launchStoppedReason = null;
         runningGame = null;
+        pushConsoleLog(`[Lagon] Spiel beendet (Code ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? ', gestoppt' : ''})`, 'launcher');
+        broadcastConsoleState({ running: false, launching: false, pid: null, label: stopped ? 'Spiel gestoppt' : 'Spiel beendet' });
         send('game:state', { running: false, ...exitInfo, stopped });
       }
     });
@@ -1004,10 +1107,14 @@ function registerIpc() {
     if (cancelToken.cancelled && result.child) {
       try { result.child.kill(); } catch { /* ignore */ }
       launchingGame = null;
+      pushConsoleLog('[Lagon] Start abgebrochen.', 'launcher');
+      broadcastConsoleState({ running: false, launching: false, pid: null, label: 'Start abgebrochen' });
       return { running: false, cancelled: true, pid: result.pid };
     }
     launchedPid = result.pid;
     if (earlyExit) {
+      pushConsoleLog(`[Lagon] Spiel wurde sofort beendet (Code ${earlyExit.code != null ? earlyExit.code : '?'}).`, 'launcher');
+      broadcastConsoleState({ running: false, launching: false, pid: null, label: 'Spiel sofort beendet' });
       const state = { running: false, pid: result.pid, code: earlyExit.code, signal: earlyExit.signal, early: true, tail: earlyExit.tail || [] };
       send('game:state', state);
       return state;
@@ -1019,14 +1126,19 @@ function registerIpc() {
       logFile: result.logFile
     };
     const state = { running: true, pid: result.pid, startedAt: runningGame.startedAt, memMb: result.plan.memMb };
+    pushConsoleLog(`[Lagon] Spiel gestartet · PID ${result.pid} · Speicher ${result.plan.memMb} MB`, 'launcher');
+    broadcastConsoleState({ running: true, launching: false, pid: result.pid, version: info.mcVersion, label: 'Spiel läuft' });
     send('game:state', state);
     return state;
     } catch (err) {
+      pushConsoleLog(`[Lagon] Fehler beim Start: ${err && err.message ? err.message : err}`, 'launcher');
+      broadcastConsoleState({ running: false, launching: false, pid: null, label: 'Fehler beim Start' });
       if (cancelToken.cancelled) return { running: false, cancelled: true };
       throw err;
     } finally {
       if (launchCancelToken === cancelToken) {
         launchingGame = null;
+        broadcastConsoleState({ launching: false });
         if (!runningGame) send('game:state', { launching: false });
       }
     }
@@ -1184,6 +1296,22 @@ async function runSmoke() {
         await sleep(700);
         await shot('15-game-after');
       }
+    }
+    // Konsole testen: Fenster öffnen, Beispiel-Logs einspeisen, Screenshot
+    try {
+      resetConsoleLogs();
+      pushConsoleLog('[Lagon] Smoke-Test: Konsole geöffnet', 'launcher');
+      pushConsoleLog('[12:00:00] [Render thread/INFO]: Hello from Minecraft log', 'game');
+      pushConsoleLog('WARN Beispiel: Warnung', 'game');
+      pushConsoleLog('ERROR Beispiel: Testfehler-Zeile', 'game');
+      const cw = createConsoleWindow();
+      await new Promise((resolve) => cw.webContents.once('did-finish-load', resolve));
+      await sleep(600);
+      const cimg = await cw.webContents.capturePage();
+      fs.writeFileSync(path.join(SMOKE_OUT, '99-console.png'), cimg.toPNG());
+      cw.destroy();
+    } catch (err) {
+      console.error('[smoke] console failed:', err);
     }
   } catch (err) {
     console.error('[smoke] failed:', err);

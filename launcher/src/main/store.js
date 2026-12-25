@@ -11,6 +11,7 @@ const DEFAULTS = {
   profile: null,             // { type: 'offline', name: '...' } | { type: 'microsoft', ... }
   gameDir: null,             // null = %APPDATA%\.lagon
   memory: { auto: true, mb: null },
+  showConsole: true,          // Konsolen-Fenster beim Spielstart automatisch anzeigen
   versions: [],
   installed: {},             // instanceKey -> { id, mcVersion, fabric, loaderVersion, installedAt }
   selectedVersion: null,     // instanceKey

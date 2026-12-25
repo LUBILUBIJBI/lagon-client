@@ -95,6 +95,7 @@
     rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.2v4.4h-4.4"/></svg>',
     stop: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="2.2" fill="currentColor"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.8 7l.9 12.2h8.6L17.2 7"/><path d="M10 10.6v5.4M14 10.6v5.4"/></svg>',
+    terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.6"/><path d="M7 9.5l3.2 2.6L7 14.7M12.2 15h4.6"/></svg>',
     package: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8.6 4.6v9.2L12 21.2l-8.6-4.6V7.4L12 2.8z"/><path d="M3.6 7.5L12 12l8.4-4.5"/><path d="M12 12v9"/><path d="M7.6 5.1l8.6 4.7v3.1"/></svg>',
     fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2c.9 2.9 3.9 4.4 4.7 7.5 1 3.9-1.3 8.2-4.7 8.2s-5.7-3.4-4.7-7.3c.4-1.6 1.3-2.6 1.6-4.1 1.2.9 1.8 2 2 3.3 1-1.6 1.3-4.6 1.1-7.6z"/><path d="M12 19c1.5 0 2.6-1.4 2.4-2.9"/></svg>',
     zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6L20.4 20.4M8.2 10.8h5.2M10.8 8.2v5.2"/></svg>',
@@ -437,7 +438,10 @@
           <button class="btn-play${canStop ? ' stop' : ''}" id="play-btn" type="button"${canStop ? '' : (canPlay ? '' : ' disabled')}>
             ${canStop ? ICONS.stop : ICONS.play}<span>${escapeHtml(playLabel)}</span>
           </button>
-          <div class="game-status ${status.cls}" id="game-status">${statusIcon}<span>${escapeHtml(status.text)}</span></div>
+          <div class="game-status-row">
+            <div class="game-status ${status.cls}" id="game-status">${statusIcon}<span>${escapeHtml(status.text)}</span></div>
+            ${(g.launching || g.running || g.lastExit || g.error || g.cancelled) ? `<button class="btn-console" id="show-console-btn" type="button" title="${escapeHtml(t('play.showConsoleHint'))}">${ICONS.terminal}<span>${escapeHtml(t('play.showConsole'))}</span></button>` : ''}
+          </div>
           <div class="game-logline" id="game-logline">${(g.launching || g.running) && g.lastLog ? escapeHtml(g.lastLog) : ''}</div>
         </div>
 
@@ -493,6 +497,8 @@
   }
 
   function bindPlay(section) {
+    const consoleBtn = $('#show-console-btn', section);
+    if (consoleBtn) consoleBtn.addEventListener('click', () => { window.lagon.showConsole().catch(() => {}); });
     const select = $('#play-version', section);
     if (select) {
       select.addEventListener('change', async () => {
@@ -868,6 +874,17 @@
           </div>
         </div>
 
+        <div class="card settings-card">
+          <div class="set-txt">
+            <div class="set-title">${escapeHtml(t('settings.consoleTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('settings.consoleSub'))}</p>
+          </div>
+          <div class="seg" role="group">
+            <button class="seg-btn${cfg.showConsole !== false ? ' active' : ''}" type="button" data-console="on">${escapeHtml(t('settings.consoleOn'))}</button>
+            <button class="seg-btn${cfg.showConsole === false ? ' active' : ''}" type="button" data-console="off">${escapeHtml(t('settings.consoleOff'))}</button>
+          </div>
+        </div>
+
         <div class="card settings-card col">
           <div class="set-title">${escapeHtml(t('settings.gameDirTitle'))}</div>
           <p class="set-sub">${escapeHtml(t('settings.gameDirSub'))}</p>
@@ -949,6 +966,15 @@
           if (!mem.auto) return;
           state.config = await window.lagon.setConfig({ memory: { auto: false, mb: mem.autoMb } });
         }
+        if (state.page === 'settings') renderPage('settings');
+      });
+    });
+
+    $$('[data-console]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const on = btn.dataset.console === 'on';
+        if ((state.config.showConsole !== false) === on) return;
+        state.config = await window.lagon.setConfig({ showConsole: on });
         if (state.page === 'settings') renderPage('settings');
       });
     });
