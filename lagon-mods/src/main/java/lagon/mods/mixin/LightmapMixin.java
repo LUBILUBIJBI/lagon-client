@@ -17,6 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class LightmapMixin {
     @Inject(method = "extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V", at = @At("RETURN"))
     private void lagon$fullbright(LightmapRenderState state, float partialTick, CallbackInfo ci) {
+        if (LagonModsClient.noDarknessEnabled) {
+            state.darknessEffectScale = 0.0f;
+        }
         if (LagonModsClient.fullbright) {
             float v = LagonModsClient.fullbrightLevel / 15.0f;
             state.ambientColor = new Vector3f(v, v, v);

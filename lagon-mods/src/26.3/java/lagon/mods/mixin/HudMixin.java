@@ -51,7 +51,7 @@ public abstract class HudMixin {
     @Redirect(method = "extractCrosshair",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
     private Object lagon$hideVanillaCrosshairIndicator(OptionInstance<?> instance) {
-        if (LagonModsClient.attackIndicatorEnabled) return AttackIndicatorStatus.OFF;
+        if (LagonModsClient.attackIndicatorEnabled || LagonModsClient.noAttackIndicatorEnabled) return AttackIndicatorStatus.OFF;
         return instance.get();
     }
 
@@ -59,7 +59,7 @@ public abstract class HudMixin {
     @Redirect(method = "extractItemHotbar",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
     private Object lagon$hideVanillaHotbarIndicator(OptionInstance<?> instance) {
-        if (LagonModsClient.attackIndicatorEnabled) return AttackIndicatorStatus.OFF;
+        if (LagonModsClient.attackIndicatorEnabled || LagonModsClient.noAttackIndicatorEnabled) return AttackIndicatorStatus.OFF;
         return instance.get();
     }
 
@@ -73,7 +73,21 @@ public abstract class HudMixin {
         }
         if (LagonModsClient.noPowderEnabled && path.contains("powder_snow")) {
             ci.cancel();
+            return;
         }
+        if (LagonModsClient.noPumpkinEnabled && path.contains("pumpkin")) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "extractSpyglassOverlay", at = @At("HEAD"), cancellable = true)
+    private void lagon$noSpyglass(GuiGraphicsExtractor g, float alpha, CallbackInfo ci) {
+        if (LagonModsClient.noSpyglassEnabled) ci.cancel();
+    }
+
+    @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
+    private void lagon$noEffectIcons(GuiGraphicsExtractor g, DeltaTracker delta, CallbackInfo ci) {
+        if (LagonModsClient.noEffectIconsEnabled) ci.cancel();
     }
 
     @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true)

@@ -185,6 +185,35 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile boolean autoRespawnEnabled = false;
     public static volatile boolean hitboxesEnabled = false;
 
+    // ------------------------------------------------------------ Batch 2: weitere Info-/HUD-Module
+    public static volatile boolean frameTimeEnabled = false;
+    public static volatile boolean saturationEnabled = false;
+    public static volatile boolean armorPointsEnabled = false;
+    public static volatile boolean chunkEnabled = false;
+    public static volatile boolean rotationEnabled = false;
+    public static volatile boolean weatherEnabled = false;
+    public static volatile boolean difficultyEnabled = false;
+    public static volatile boolean serverEnabled = false;
+    public static volatile boolean overworldEnabled = false;
+    public static volatile boolean arrowsEnabled = false;
+    public static volatile boolean pearlsEnabled = false;
+    public static volatile boolean gapplesEnabled = false;
+    public static volatile boolean crystalsEnabled = false;
+    public static volatile boolean xpbottlesEnabled = false;
+    public static volatile boolean moveStateEnabled = false;
+    public static volatile boolean airEnabled = false;
+    public static volatile boolean dateEnabled = false;
+    public static volatile boolean fallDistEnabled = false;
+
+    // ------------------------------------------------------------ Batch 2: weitere visuelle Module
+    public static volatile boolean noPumpkinEnabled = false;
+    public static volatile boolean noSpyglassEnabled = false;
+    public static volatile boolean noEffectIconsEnabled = false;
+    public static volatile boolean hideHandEnabled = false;
+    public static volatile boolean noDarknessEnabled = false;
+    public static volatile boolean autoJumpEnabled = false;
+    public static volatile boolean noAttackIndicatorEnabled = false;
+
     /** Alle neuen Modul-Schalter (Property-Name == Feldname) fuer Laden/Speichern. */
     public static final String[] MODULE_BOOLS = {
         "pingEnabled", "clockEnabled", "gameTimeEnabled", "sessionEnabled", "speedEnabled", "reachEnabled",
@@ -192,14 +221,22 @@ public final class LagonModsClient implements ClientModInitializer {
         "compassEnabled", "memoryEnabled", "netherEnabled", "playersEnabled", "itemNameEnabled",
         "blockNameEnabled", "watermarkEnabled", "stopwatchEnabled",
         "noHurtCamEnabled", "noViewBobbingEnabled", "noVignetteEnabled", "noPortalEnabled", "noNauseaEnabled",
-        "noFireEnabled", "noPowderEnabled", "toggleSneakEnabled", "autoRespawnEnabled", "hitboxesEnabled"
+        "noFireEnabled", "noPowderEnabled", "toggleSneakEnabled", "autoRespawnEnabled", "hitboxesEnabled",
+        "frameTimeEnabled", "saturationEnabled", "armorPointsEnabled", "chunkEnabled", "rotationEnabled",
+        "weatherEnabled", "difficultyEnabled", "serverEnabled", "overworldEnabled", "arrowsEnabled",
+        "pearlsEnabled", "gapplesEnabled", "crystalsEnabled", "xpbottlesEnabled", "moveStateEnabled",
+        "airEnabled", "dateEnabled", "fallDistEnabled",
+        "noPumpkinEnabled", "noSpyglassEnabled", "noEffectIconsEnabled", "hideHandEnabled",
+        "noDarknessEnabled", "autoJumpEnabled", "noAttackIndicatorEnabled"
     };
 
     // ------------------------------------------------------------ HUD-Positionen (verschiebbar, Map statt Einzelfelder)
     private static final String[] POS_IDS = {
         "fps", "tps", "coords", "keystrokes", "cps", "armor", "inventory",
         "ping", "clock", "gameTime", "session", "speed", "reach", "totems", "health", "xp", "held",
-        "biome", "effects", "compass", "memory", "nether", "players", "itemName", "blockName", "watermark", "stopwatch"
+        "biome", "effects", "compass", "memory", "nether", "players", "itemName", "blockName", "watermark", "stopwatch",
+        "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
+        "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist"
     };
     private static final Map<String, int[]> POSITIONS = new ConcurrentHashMap<>();
 
@@ -228,6 +265,7 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile long stopwatchElapsed = 0L;
     public static volatile long sessionStart = System.currentTimeMillis();
     private static boolean hitboxesApplied = false;
+    private static int autoJumpApplied = -1;
     public static final Set<Integer> keysDown = ConcurrentHashMap.newKeySet();
     public static final Set<Integer> mouseDown = ConcurrentHashMap.newKeySet();
 
@@ -249,6 +287,19 @@ public final class LagonModsClient implements ClientModInitializer {
 
     public static long stopwatchMillis() {
         return stopwatchElapsed + (stopwatchRunning ? System.currentTimeMillis() - stopwatchStart : 0L);
+    }
+
+    /** Setzt die Vanilla-Option "Auto Jump" passend zum Auto-Jump-Modul. */
+    public static void ensureAutoJump(Minecraft mc) {
+        if (mc == null || mc.options == null) return;
+        int want = autoJumpEnabled ? 1 : 0;
+        if (autoJumpApplied == want) return;
+        try {
+            mc.options.autoJump().set(autoJumpEnabled);
+            autoJumpApplied = want;
+        } catch (Throwable ignored) {
+            // Option in dieser Version nicht verfuegbar
+        }
     }
 
     /** Schaltet die Vanilla-Entity-Hitboxen (F3+B) passend zum Hitboxes-Modul. */

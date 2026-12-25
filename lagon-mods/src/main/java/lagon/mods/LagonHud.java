@@ -260,6 +260,7 @@ public final class LagonHud {
             pop(g);
         }
         LagonModsClient.ensureHitboxes(mc);
+        LagonModsClient.ensureAutoJump(mc);
 
         // ================================================================ Neue Info-/HUD-Module
         LocalPlayer player = mc.player;
@@ -458,6 +459,113 @@ public final class LagonHud {
                 simpleModule(g, mc, font, "effects", lines.toArray(new String[0]), colorArr, 150, true, scale, editor, hoverId, dragId);
             }
         }
+
+        // ================================================================ Batch 2: weitere Info-Module
+        if (LagonModsClient.frameTimeEnabled) {
+            double ms = 1000.0 / Math.max(1, mc.getFps());
+            lineModule(g, mc, font, "frameTime", String.format(Locale.ROOT, "Frame %.1f ms", ms), TEXT, 125, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.saturationEnabled && player != null) {
+            lineModule(g, mc, font, "saturation", String.format(Locale.ROOT, "Saturation %.1f", player.getFoodData().getSaturationLevel()), TEXT, 142, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.armorPointsEnabled && player != null) {
+            lineModule(g, mc, font, "armorPoints", "Armor " + player.getArmorValue(), GOLD, 159, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.chunkEnabled && player != null) {
+            long cx = (long) Math.floor(player.getX() / 16.0);
+            long cz = (long) Math.floor(player.getZ() / 16.0);
+            lineModule(g, mc, font, "chunk", "Chunk " + cx + ", " + cz, TEXT, 176, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.rotationEnabled && player != null) {
+            String s = String.format(Locale.ROOT, "Yaw %.1f  Pitch %.1f", player.getYRot(), player.getXRot());
+            lineModule(g, mc, font, "rotation", s, TEXT, 193, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.weatherEnabled && mc.level != null) {
+            String w = "Clear";
+            try {
+                if (mc.level.isThundering()) w = "Thunder";
+                else if (mc.level.isRaining()) w = "Rain";
+            } catch (Throwable ignored) { /* egal */ }
+            lineModule(g, mc, font, "weather", "Weather: " + w, TEXT, 210, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.difficultyEnabled && mc.level != null) {
+            String d = "?";
+            try { d = mc.level.getDifficulty().getDisplayName().getString(); } catch (Throwable ignored) { /* egal */ }
+            lineModule(g, mc, font, "difficulty", "Difficulty: " + d, TEXT, 227, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.serverEnabled) {
+            String s = "Server: Multiplayer";
+            try {
+                if (mc.hasSingleplayerServer()) s = "Server: Singleplayer";
+                else if (mc.getConnection() != null && mc.getConnection().getServerData() != null) {
+                    String n = mc.getConnection().getServerData().name;
+                    s = "Server: " + (n != null && !n.isEmpty() ? n : mc.getConnection().getServerData().ip);
+                }
+            } catch (Throwable ignored) { /* egal */ }
+            lineModule(g, mc, font, "server", s, TEXT, 244, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.overworldEnabled && player != null) {
+            long ox = (long) Math.floor(player.getX() * 8.0);
+            long oz = (long) Math.floor(player.getZ() * 8.0);
+            lineModule(g, mc, font, "overworld", "Overworld " + ox + ", " + oz, TEXT, 125, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.arrowsEnabled && player != null) {
+            lineModule(g, mc, font, "arrows", "Arrows " + countItem(player, Items.ARROW, Items.SPECTRAL_ARROW), TEXT, 142, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.pearlsEnabled && player != null) {
+            lineModule(g, mc, font, "pearls", "Pearls " + countItem(player, Items.ENDER_PEARL), TEXT, 159, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.gapplesEnabled && player != null) {
+            lineModule(g, mc, font, "gapples", "Gapples " + countItem(player, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE), GOLD, 176, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.crystalsEnabled && player != null) {
+            lineModule(g, mc, font, "crystals", "Crystals " + countItem(player, Items.END_CRYSTAL), GOLD, 193, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.xpbottlesEnabled && player != null) {
+            lineModule(g, mc, font, "xpbottles", "XP Bottles " + countItem(player, Items.EXPERIENCE_BOTTLE), GREEN, 210, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.moveStateEnabled && player != null) {
+            String st = "Walking";
+            try {
+                if (player.isSprinting()) st = "Sprinting";
+                else if (player.isShiftKeyDown()) st = "Sneaking";
+                else if (player.isSwimming()) st = "Swimming";
+                else if (player.getAbilities().flying) st = "Flying";
+                else if (!player.onGround()) st = "Airborne";
+            } catch (Throwable ignored) { /* egal */ }
+            lineModule(g, mc, font, "moveState", "State: " + st, TEXT, 227, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.airEnabled && player != null) {
+            lineModule(g, mc, font, "air", "Air " + player.getAirSupply() + "/" + player.getMaxAirSupply(), TEXT, 244, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.dateEnabled) {
+            String d = java.time.LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+            lineModule(g, mc, font, "date", "Date " + d, TEXT, 125, true, scale, editor, hoverId, dragId);
+        }
+        if (LagonModsClient.fallDistEnabled && player != null) {
+            lineModule(g, mc, font, "fallDist", String.format(Locale.ROOT, "Fall %.1f blocks", player.fallDistance), TEXT, 142, true, scale, editor, hoverId, dragId);
+        }
+    }
+
+    private static int countItem(LocalPlayer p, net.minecraft.world.item.Item... items) {
+        int total = 0;
+        try {
+            Inventory inv = p.getInventory();
+            for (int i = 0; i < 36; i++) {
+                ItemStack st = inv.getItem(i);
+                if (st.isEmpty()) continue;
+                for (net.minecraft.world.item.Item it : items) {
+                    if (st.is(it)) { total += st.getCount(); break; }
+                }
+            }
+            ItemStack off = p.getOffhandItem();
+            if (!off.isEmpty()) {
+                for (net.minecraft.world.item.Item it : items) {
+                    if (off.is(it)) { total += off.getCount(); break; }
+                }
+            }
+        } catch (Throwable ignored) { /* egal */ }
+        return total;
     }
 
     private static void lineModule(GuiGraphicsExtractor g, Minecraft mc, Font font, String id, String text, int color,

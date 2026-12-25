@@ -48,7 +48,10 @@ public class LagonClickGui extends Screen {
         "watermark", "clock", "ping", "gameTime", "session", "memory", "speed", "players", "biome",
         "compass", "nether", "totems", "reach", "health", "xp", "held", "itemName", "blockName",
         "stopwatch", "effects", "togglesneak", "autoRespawn", "hitboxes", "noHurtCam", "noViewBobbing",
-        "noVignette", "noPortal", "noNausea", "noFire", "noPowder"
+        "noVignette", "noPortal", "noNausea", "noFire", "noPowder",
+        "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
+        "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist",
+        "noPumpkin", "noSpyglass", "noEffectIcons", "hideHand", "noDarkness", "autoJump", "noAttackIndicator"
     };
     private static final String[] UNUSED_CATEGORIES = { "hud", "movement", "crosshair", "style" };
 
@@ -925,6 +928,7 @@ public class LagonClickGui extends Screen {
                 reflectToggle(id + "Enabled");
                 if ("togglesneak".equals(id) && !LagonModsClient.toggleSneakEnabled) LagonModsClient.sneakToggled = false;
                 if ("hitboxes".equals(id)) LagonModsClient.ensureHitboxes(Minecraft.getInstance());
+                if ("autoJump".equals(id)) LagonModsClient.ensureAutoJump(Minecraft.getInstance());
                 break;
         }
         LagonModsClient.saveConfig();
@@ -1202,6 +1206,56 @@ public class LagonClickGui extends Screen {
             case "desc.noFire": return de ? "Feuer-Overlay aus" : zh ? "关闭火焰遮罩" : "Disable fire overlay";
             case "mod.noPowder": return "No Powder Snow";
             case "desc.noPowder": return de ? "Pulverschnee-Overlay aus" : zh ? "关闭细雪遮罩" : "Disable powder snow overlay";
+            case "mod.frameTime": return "Frame Time";
+            case "desc.frameTime": return de ? "Millisekunden pro Frame" : zh ? "每帧耗时 (毫秒)" : "Milliseconds per frame";
+            case "mod.saturation": return de ? "Sättigung" : zh ? "饱和度" : "Saturation";
+            case "desc.saturation": return de ? "Hunger-Sättigung" : zh ? "饥饿饱和度" : "Food saturation";
+            case "mod.armorPoints": return de ? "Rüstungspunkte" : zh ? "护甲值" : "Armor Points";
+            case "desc.armorPoints": return de ? "Rüstungswert als Zahl" : zh ? "以数字显示护甲值" : "Numeric armor value";
+            case "mod.chunk": return "Chunk";
+            case "desc.chunk": return de ? "Aktuelle Chunk-Koordinaten" : zh ? "当前区块坐标" : "Current chunk coordinates";
+            case "mod.rotation": return de ? "Rotation" : zh ? "视角" : "Rotation";
+            case "desc.rotation": return de ? "Yaw und Pitch in Grad" : zh ? "偏航与俯仰角度" : "Yaw and pitch in degrees";
+            case "mod.weather": return de ? "Wetter" : zh ? "天气" : "Weather";
+            case "desc.weather": return de ? "Klar, Regen oder Gewitter" : zh ? "晴天、下雨或雷暴" : "Clear, rain or thunder";
+            case "mod.difficulty": return de ? "Schwierigkeit" : zh ? "难度" : "Difficulty";
+            case "desc.difficulty": return de ? "Schwierigkeitsstufe der Welt" : zh ? "世界难度" : "World difficulty";
+            case "mod.server": return de ? "Server" : zh ? "服务器" : "Server";
+            case "desc.server": return de ? "Singleplayer oder Servername" : zh ? "单人游戏或服务器名称" : "Singleplayer or server name";
+            case "mod.overworld": return de ? "Oberwelt-Koordinaten" : zh ? "主世界坐标" : "Overworld Coords";
+            case "desc.overworld": return de ? "X/Z mal 8 für die Oberwelt" : zh ? "X/Z 乘以 8 换算主世界" : "X/Z multiplied by 8 for the Overworld";
+            case "mod.arrows": return de ? "Pfeile" : zh ? "箭矢" : "Arrows";
+            case "desc.arrows": return de ? "Anzahl Pfeile im Inventar" : zh ? "物品栏中的箭矢数量" : "Arrow count in inventory";
+            case "mod.pearls": return "Ender Pearls";
+            case "desc.pearls": return de ? "Anzahl Ender Pearls" : zh ? "末影珍珠数量" : "Ender pearl count";
+            case "mod.gapples": return "Golden Apples";
+            case "desc.gapples": return de ? "Anzahl Goldene Äpfel" : zh ? "金苹果数量" : "Golden apple count";
+            case "mod.crystals": return "End Crystals";
+            case "desc.crystals": return de ? "Anzahl Endkristalle" : zh ? "末影水晶数量" : "End crystal count";
+            case "mod.xpbottles": return de ? "XP-Flaschen" : zh ? "经验瓶" : "XP Bottles";
+            case "desc.xpbottles": return de ? "Anzahl Erfahrungsflaschen" : zh ? "经验瓶数量" : "XP bottle count";
+            case "mod.moveState": return de ? "Bewegung" : zh ? "移动状态" : "Movement";
+            case "desc.moveState": return de ? "Sprinten, Schleichen, Schwimmen…" : zh ? "疾跑、潜行、游泳…" : "Sprinting, sneaking, swimming…";
+            case "mod.air": return de ? "Luft" : zh ? "氧气" : "Air";
+            case "desc.air": return de ? "Luftvorrat unter Wasser" : zh ? "水下氧气值" : "Air supply underwater";
+            case "mod.date": return de ? "Datum" : zh ? "日期" : "Date";
+            case "desc.date": return de ? "Heutiges Datum" : zh ? "今天的日期" : "Today's date";
+            case "mod.fallDist": return de ? "Fallhöhe" : zh ? "下落高度" : "Fall Distance";
+            case "desc.fallDist": return de ? "Aktuelle Fallhöhe in Blöcken" : zh ? "当前下落高度（方块）" : "Current fall distance in blocks";
+            case "mod.noPumpkin": return "No Pumpkin Overlay";
+            case "desc.noPumpkin": return de ? "Kürbis-Overlay aus" : zh ? "关闭南瓜遮罩" : "Disable pumpkin overlay";
+            case "mod.noSpyglass": return "No Spyglass Overlay";
+            case "desc.noSpyglass": return de ? "Fernrohr-Overlay aus" : zh ? "关闭望远镜遮罩" : "Disable spyglass overlay";
+            case "mod.noEffectIcons": return "No Effect Icons";
+            case "desc.noEffectIcons": return de ? "Vanilla-Effekt-Icons ausblenden" : zh ? "隐藏原版状态图标" : "Hide vanilla effect icons";
+            case "mod.hideHand": return de ? "Hand ausblenden" : zh ? "隐藏手部" : "Hide Hand";
+            case "desc.hideHand": return de ? "Erste-Person-Hand ausblenden" : zh ? "隐藏第一人称手部" : "Hide first-person hand";
+            case "mod.noDarkness": return "No Darkness";
+            case "desc.noDarkness": return de ? "Dunkelheitseffekt (Warden) aus" : zh ? "关闭黑暗效果" : "Disable darkness effect";
+            case "mod.autoJump": return "Auto Jump";
+            case "desc.autoJump": return de ? "Vanilla Auto-Jump an/aus" : zh ? "开关原版自动跳跃" : "Toggle vanilla auto-jump";
+            case "mod.noAttackIndicator": return "No Attack Indicator";
+            case "desc.noAttackIndicator": return de ? "Vanilla-Angriffsindikator aus" : zh ? "关闭原版攻击指示器" : "Hide vanilla attack indicator";
             default: return key;
         }
     }
