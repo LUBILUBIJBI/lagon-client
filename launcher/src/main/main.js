@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Menu, shell, clipboard, dialog } = require(
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { Store } = require('./store');
+const { Store, DEFAULT_CLIENT_ID } = require('./store');
 const paths = require('./paths');
 const mojang = require('./mojang');
 const auth = require('./auth');
@@ -213,7 +213,7 @@ function registerIpc() {
       }
     }
     if ('clientId' in patch) {
-      clean.clientId = typeof patch.clientId === 'string' && patch.clientId.trim() ? patch.clientId.trim() : null;
+      clean.clientId = typeof patch.clientId === 'string' && patch.clientId.trim() ? patch.clientId.trim() : DEFAULT_CLIENT_ID;
     }
     if ('selectedVersion' in patch) {
       const key = patch.selectedVersion;
@@ -518,7 +518,7 @@ function registerIpc() {
   // Microsoft-Login (Device-Code-Flow)
   // -------------------------------------------------------------------------
   ipcMain.handle('auth:ms-start', async () => {
-    const clientId = store.data.clientId;
+    const clientId = store.data.clientId || DEFAULT_CLIENT_ID;
     if (!clientId) throw new Error('Bitte trage zuerst in den Einstellungen deine Microsoft Client-ID ein.');
     if (msLoginSession) msLoginSession.cancelled = true;
     const dc = await auth.startDeviceCode(clientId);

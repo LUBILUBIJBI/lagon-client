@@ -3,6 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 
+// Öffentliche Client-ID der Lagon-Azure-App (kein Geheimnis, darf im Client stecken).
+const DEFAULT_CLIENT_ID = '1562b541-5de5-48df-9023-726c8e2d6c85';
+
 const DEFAULTS = {
   language: null,            // 'de' | 'en' | 'zh'  (null = first start, ask)
   profile: null,             // { type: 'offline', name: '...' } | { type: 'microsoft', ... }
@@ -11,7 +14,7 @@ const DEFAULTS = {
   versions: [],
   installed: {},             // instanceKey -> { id, mcVersion, fabric, loaderVersion, installedAt }
   selectedVersion: null,     // instanceKey
-  clientId: null,            // Azure application (client) ID for Microsoft login
+  clientId: DEFAULT_CLIENT_ID, // Azure application (client) ID for Microsoft login (vorbelegt)
   character: {               // Skin & Cape (Charakter-Seite)
     model: 'classic',        // 'classic' | 'slim'
     skin: null,              // data:image/png;base64,... (64x64)
@@ -35,7 +38,8 @@ class Store {
       this.data.memory = { ...DEFAULTS.memory, ...(parsed.memory && typeof parsed.memory === 'object' ? parsed.memory : {}) };
       this.data.installed = parsed.installed && typeof parsed.installed === 'object' ? parsed.installed : {};
       this.data.character = { ...DEFAULTS.character, ...(parsed.character && typeof parsed.character === 'object' ? parsed.character : {}) };
-      this.data.lagonMods = { ...DEFAULTS.lagonMods, ...(parsed.lagonMods && typeof parsed.lagonMods === 'object' ? parsed.lagonMods : {}) };
+      this.data.lagonMods = { ...(DEFAULTS.lagonMods || {}), ...(parsed.lagonMods && typeof parsed.lagonMods === 'object' ? parsed.lagonMods : {}) };
+      if (!this.data.clientId) this.data.clientId = DEFAULT_CLIENT_ID;
     } catch {
       // first start or broken file -> defaults
     }
@@ -63,4 +67,4 @@ class Store {
   }
 }
 
-module.exports = { Store, DEFAULTS };
+module.exports = { Store, DEFAULTS, DEFAULT_CLIENT_ID };
