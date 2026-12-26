@@ -1362,3 +1362,25 @@ img { -webkit-user-drag: none; }
 .wizard-simple { max-width: 760px; margin: 0 auto; width: 100%; }
 .wiz-create-simple { align-items: center; }
 .wiz-create-simple .skin-hint { flex: 1; min-width: 220px; margin: 0; }
+
+/* Geschenk-Modpacks (Create) */
+.gift-section {
+  display: flex; flex-direction: column; gap: 12px;
+  margin-bottom: 16px; padding: 16px 16px 18px; border-radius: 16px;
+  border: 1px solid rgba(255, 200, 61, 0.28);
+  background: linear-gradient(135deg, rgba(255, 200, 61, 0.10), rgba(255, 90, 48, 0.05) 55%, rgba(10, 4, 6, 0.35));
+}
+.gift-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.gift-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px; border-radius: 14px;
+  background: rgba(12, 5, 7, 0.55); border: 1px solid rgba(255, 200, 61, 0.16);
+}
+.gift-card-head { display: flex; align-items: center; gap: 12px; }
+.gift-card-head .mod-ico { flex: none; color: #ffc83d; }
+.gift-card-head .mod-ico svg { width: 24px; height: 24px; }
+.gift-desc { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.gift-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: auto; }
+.gift-actions .btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 12.5px; }
+.gift-actions .btn svg { width: 15px; height: 15px; }
+.gift-card .task-box { margin-top: 0; }

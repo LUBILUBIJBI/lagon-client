@@ -58,7 +58,7 @@
       updatesLoading: false,
       busyContent: {}
     },
-    modpacks: { tab: 'installed', selectedKey: null, detailTab: 'mods', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false, wizard: null }
+    modpacks: { tab: 'installed', selectedKey: null, detailTab: 'mods', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false, wizard: null, gifts: [] }
   };
 
   const skinView = {
@@ -83,6 +83,7 @@
 
   const ICONS = {
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2c0 .8.9 1.3 1.6.9l10.2-6.6c.6-.4.6-1.3 0-1.7L9.6 4.5C8.9 4.1 8 4.6 8 5.4z" fill="currentColor"/></svg>',
+    gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="4" rx="1.2"/><path d="M5 12.5v7.2h14v-7.2M12 8.5v11.2"/><path d="M12 8.5C10.8 5.2 8.9 3.6 7.4 4.2 5.7 4.9 6.1 8.1 8.3 8.5H12zM12 8.5c1.2-3.3 3.1-4.9 4.6-4.3 1.7.7 1.3 3.9-.9 4.3H12z"/></svg>',
     mods: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4.3 7.7L12 12l7.7-4.3"/><path d="M12 12v8.6"/></svg>',
     versions: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l8.5 4.6L12 12.7 3.5 8.1 12 3.5z"/><path d="M3.5 12.2l8.5 4.6 8.5-4.6"/><path d="M3.5 16.1l8.5 4.6 8.5-4.6"/></svg>',
     settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg>',
@@ -1873,9 +1874,68 @@
       </div>`;
   }
 
+  function giftText(g, field) {
+    const base = g.id === 'create-complete' ? 'giftCreateComplete' : g.id === 'create-pure' ? 'giftCreatePure' : ('gift_' + String(g.id || '').replace(/-/g, '_'));
+    const key = 'modpacks.' + base + (field === 'title' ? 'Title' : 'Desc');
+    const val = t(key);
+    return val && val !== key ? val : (field === 'title' ? (g.name || g.id) : '');
+  }
+
+  function giftCardHtml(g) {
+    const packs = state.modpacks.packs || [];
+    const installed = packs.find((p) => p.gift === g.id || p.key === g.id);
+    const taskId = 'gift:' + g.id;
+    const task = state.tasks[taskId];
+    const busy = !!task && !task.done;
+    const pct = taskPercent(task);
+    const title = giftText(g, 'title');
+    const desc = giftText(g, 'desc');
+    return `
+      <div class="gift-card" data-gift-card="${escapeHtml(g.id)}">
+        <div class="gift-card-head">
+          <div class="mod-ico gift-ico">${ICONS.gift}</div>
+          <div class="mod-txt">
+            <div class="mod-name"><span>${escapeHtml(title)}</span><span class="chip gold">${escapeHtml(t('modpacks.giftTag'))}</span></div>
+            <div class="mod-sub">${escapeHtml(['1.20.1 · Fabric', t('modpacks.mods', { n: g.mods || 0 })].join(' · '))}</div>
+          </div>
+        </div>
+        <p class="gift-desc">${escapeHtml(desc)}</p>
+        <div class="gift-actions">
+          ${installed
+            ? `<span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span><button class="btn btn-ghost btn-sm" type="button" data-pack-open-btn="${escapeHtml(installed.key || installed.id)}">${escapeHtml(t('modpacks.giftOpen'))}</button>`
+            : `<span class="chip plain">${escapeHtml(t('modpacks.giftFree'))}</span><button class="btn btn-cyan btn-sm" type="button" data-gift-create="${escapeHtml(g.id)}"${busy ? ' disabled' : ''}>${busy ? '<span class="spinner"></span>' : ICONS.gift}<span>${escapeHtml(busy ? t('modpacks.giftAdding') : t('modpacks.giftAdd'))}</span></button>`}
+        </div>
+        ${busy ? `<div class="task-box pack-task" data-task-progress="gift:${escapeHtml(g.id)}">
+          <div class="task-line"><span class="task-detail">${escapeHtml(task ? phaseText(task) : t('modpacks.giftAdding'))}</span><span class="task-pct">${pct}%</span></div>
+          <div class="task-bar"><div class="task-fill" style="width:${pct}%"></div></div>
+        </div>` : ''}
+      </div>`;
+  }
+
+  function giftSectionHtml() {
+    const gifts = state.modpacks.gifts || [];
+    if (!gifts.length) return '';
+    return `
+      <div class="gift-section">
+        <div class="mods-toolbar">
+          <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('modpacks.giftsTitle'))}</span><span class="chip gold">${escapeHtml(t('modpacks.giftTag'))}</span></div>
+        </div>
+        <div class="gift-grid">${gifts.map(giftCardHtml).join('')}</div>
+      </div>`;
+  }
+
+  function lagonSupportedVersion(mcVersion) {
+    const v = String(mcVersion || '');
+    return v.startsWith('26.3') || v.startsWith('26.4');
+  }
+
   function packSettingsHtml(p) {
     const key = p.key || p.id;
     const lagonOn = p.lagonMods !== false;
+    const lagonSupported = lagonSupportedVersion(p.mcVersion);
+    const lagonBtn = lagonSupported
+      ? `<button class="btn ${lagonOn ? 'btn-cyan' : 'btn-ghost'} btn-sm" type="button" data-pack-lagon="${escapeHtml(key)}" data-lagon-on="${lagonOn ? '1' : '0'}">${lagonOn ? ICONS.check : ''}<span>${escapeHtml(lagonOn ? t('modpacks.lagonOn') : t('modpacks.lagonOff'))}</span></button>`
+      : `<button class="btn btn-ghost btn-sm" type="button" disabled><span>${escapeHtml(t('modpacks.lagonUnavailable'))}</span></button>`;
     return `
       <div class="mods-toolbar">
         <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('modpacks.detailSettings'))}</span><span class="chip plain">${escapeHtml((p.mcVersion || '') + ' · Fabric')}</span></div>
@@ -1883,11 +1943,11 @@
       <div class="pack-setting-row">
         <div class="set-txt">
           <div class="set-title">${escapeHtml(t('modpacks.lagonMods'))}</div>
-          <p class="set-sub">${escapeHtml(t('modpacks.lagonModsHint'))}</p>
+          <p class="set-sub">${escapeHtml(lagonSupported ? t('modpacks.lagonModsHint') : t('modpacks.lagonUnsupportedHint'))}</p>
         </div>
-        <button class="btn ${lagonOn ? 'btn-cyan' : 'btn-ghost'} btn-sm" type="button" data-pack-lagon="${escapeHtml(key)}" data-lagon-on="${lagonOn ? '1' : '0'}">${lagonOn ? ICONS.check : ''}<span>${escapeHtml(lagonOn ? t('modpacks.lagonOn') : t('modpacks.lagonOff'))}</span></button>
+        ${lagonBtn}
       </div>
-      <p class="skin-hint">${escapeHtml(t('modpacks.lagonVanillaHint'))}</p>
+      <p class="skin-hint">${escapeHtml(lagonSupported ? t('modpacks.lagonVanillaHint') : t('modpacks.lagonUnsupportedHint'))}</p>
       <div class="pack-setting-row pack-danger-row">
         <div class="set-txt">
           <div class="set-title">${escapeHtml(t('modpacks.remove'))}</div>
@@ -1915,7 +1975,7 @@
             <button class="btn btn-ghost btn-sm pack-back" type="button" data-pack-back>← ${escapeHtml(t('modpacks.back'))}</button>
             <div class="mod-ico${selected.iconUrl ? ' mod-ico-img' : ''}">${selected.iconUrl ? `<img src="${escapeHtml(selected.iconUrl)}" alt="">` : ICONS.package}</div>
             <div class="pack-detail-title">
-              <div class="mod-name"><span>${escapeHtml(selected.name || selected.title || key)}</span><span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span></div>
+              <div class="mod-name"><span>${escapeHtml(selected.name || selected.title || key)}</span><span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span>${selected.gift ? `<span class="chip gold">${escapeHtml(t('modpacks.giftTag'))}</span>` : ''}</div>
               <div class="mod-sub">${escapeHtml([(selected.mcVersion || '') + ' · Fabric', t(installedCount === 1 ? 'mods.namedOne' : 'mods.named', { n: installedCount }), key].join(' · '))}</div>
             </div>
           </div>
@@ -1957,13 +2017,14 @@
           </div>
         </div>
         ${mp.msg ? `<div class="mods-msg${mp.msg.cls ? ' ' + mp.msg.cls : ''}">${escapeHtml(mp.msg.text)}</div>` : ''}
+        ${giftSectionHtml()}
         ${packs.length
           ? `<p class="mods-note">${escapeHtml(t('modpacks.selectHint'))}</p>
              <div class="mods-list">${packs.map((p) => `
               <div class="mod-row pack-row pack-row-open" data-pack-open="${escapeHtml(p.key || p.id)}" role="button" tabindex="0">
                 <div class="mod-ico${p.iconUrl ? ' mod-ico-img' : ''}">${p.iconUrl ? `<img src="${escapeHtml(p.iconUrl)}" alt="">` : ICONS.package}</div>
                 <div class="mod-txt">
-                  <div class="mod-name"><span>${escapeHtml(p.name || p.id)}</span><span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span></div>
+                  <div class="mod-name"><span>${escapeHtml(p.name || p.id)}</span><span class="chip ok">${escapeHtml(t('modpacks.installedTag'))}</span>${p.gift ? `<span class="chip gold">${escapeHtml(t('modpacks.giftTag'))}</span>` : ''}</div>
                   <div class="mod-sub">${escapeHtml([p.mcVersion + (p.fabric ? ' · Fabric' : ''), t('modpacks.mods', { n: (p.mods || []).length }), p.id].join(' · '))}</div>
                 </div>
                 <div class="mod-actions">
@@ -2037,9 +2098,13 @@
   async function loadModpacks() {
     state.modpacks.packsLoading = true;
     try {
-      // Pack-Liste kommt direkt aus dem Hauptprozess (kein Warten auf den Versions-Katalog)
-      const res = await window.lagon.listModpacks();
+      // Pack-Liste + Geschenk-Packs kommen direkt aus dem Hauptprozess (kein Warten auf den Versions-Katalog)
+      const giftsPromise = (state.modpacks.gifts && state.modpacks.gifts.length)
+        ? Promise.resolve(state.modpacks.gifts)
+        : Promise.resolve(window.lagon.getGiftPacks ? window.lagon.getGiftPacks() : []).catch(() => []);
+      const [res, gifts] = await Promise.all([window.lagon.listModpacks(), giftsPromise]);
       state.modpacks.packs = res || [];
+      state.modpacks.gifts = gifts || [];
     } catch (err) {
       state.modpacks.msg = { text: cleanError(err), cls: 'error' };
     }
@@ -2107,6 +2172,42 @@
       renderModpacks(section);
       try { const main = $('#main'); if (main) main.scrollTop = 0; } catch { /* egal */ }
     };
+    $$('[data-gift-create]', page).forEach((btn) => btn.addEventListener('click', async () => {
+      const giftId = btn.dataset.giftCreate;
+      const taskId = 'gift:' + giftId;
+      if (state.tasks[taskId] && !state.tasks[taskId].done) return;
+      state.tasks[taskId] = { phase: 'search', current: 0, total: 1, done: false };
+      state.modpacks.msg = null;
+      renderModpacks(section);
+      try {
+        const res = await window.lagon.createGiftPack(giftId);
+        delete state.tasks[taskId];
+        if (res.instance) state.installed[res.instance.id] = res.instance;
+        if (res.config) {
+          state.config = res.config;
+          state.selected = res.config.selectedVersion || state.selected;
+          state.installed = res.config.installed || state.installed;
+        }
+        state.modpacks.tab = 'installed';
+        state.modpacks.selectedKey = res.key || null;
+        state.modpacks.detailTab = 'mods';
+        state.mods.key = res.key || state.mods.key;
+        state.mods.tab = 'installed';
+        state.mods.msg = null;
+        state.mods.updates = null;
+        state.mods.results = [];
+        state.mods.searched = false;
+        state.mods.query = '';
+        state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
+        state.modpacks.msg = { text: t('modpacks.giftDone', { name: res.name || giftId }), cls: '' };
+        await loadModpacks();
+      } catch (err) {
+        delete state.tasks[taskId];
+        state.modpacks.msg = { text: t('modpacks.error', { error: cleanError(err) }), cls: 'error' };
+        renderModpacks(section);
+      }
+    }));
+
     $$('[data-pack-open-btn]', page).forEach((btn) => btn.addEventListener('click', (e) => {
       e.stopPropagation();
       openPack(btn.dataset.packOpenBtn);

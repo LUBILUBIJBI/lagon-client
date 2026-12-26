@@ -214,9 +214,12 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
     const instanceModsDir = path.join(gameDir, 'versions', key, 'mods');
     if (fs.existsSync(instanceModsDir)) extraMods.push(instanceModsDir);
     const mcVerStr = String(instanceJson.mcVersion || '');
-    const lagonJarName = mcVerStr.startsWith('26.3') ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
-    const lagonModsJar = path.join(gameDir, 'lagon-mods', lagonJarName);
-    if (fs.existsSync(lagonModsJar)) extraMods.push(lagonModsJar);
+    const lagonSupported = mcVerStr.startsWith('26.3') || mcVerStr.startsWith('26.4');
+    if (lagonSupported) {
+      const lagonJarName = mcVerStr.startsWith('26.3') ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
+      const lagonModsJar = path.join(gameDir, 'lagon-mods', lagonJarName);
+      if (fs.existsSync(lagonModsJar)) extraMods.push(lagonModsJar);
+    }
     if (extraMods.length) {
       // Fabric Loader akzeptiert Dateien und Ordner, getrennt durch den System-Pfadtrenner
       jvmArgs.unshift('-Dfabric.addMods=' + extraMods.join(path.delimiter));

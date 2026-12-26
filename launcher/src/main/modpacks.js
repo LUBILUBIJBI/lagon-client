@@ -63,6 +63,7 @@ async function pickVersion(projectIdOrSlug, gameDir, { preferredMc = null, onlyM
     // Nur Spielversionen, f?r die bereits eine Java-Runtime im Spielordner liegt (schneller Start)
     if (/^1\.[78]\./.test(mcVersion)) return fs.existsSync(path.join(gameDir, 'runtime', 'jre-legacy', 'bin', 'javaw.exe'));
     if (mcVersion.startsWith('1.21.1')) return fs.existsSync(path.join(gameDir, 'runtime', 'java-runtime-delta', 'bin', 'javaw.exe'));
+    if (mcVersion.startsWith('1.20.1')) return fs.existsSync(path.join(gameDir, 'runtime', 'java-runtime-gamma', 'bin', 'javaw.exe'));
     if (/^26\./.test(mcVersion)) return fs.existsSync(path.join(gameDir, 'runtime', 'java-runtime-epsilon', 'bin', 'javaw.exe'));
     return true;
   };
@@ -362,7 +363,7 @@ function safeName(name) {
  * Erstellt ein eigenes Modpack: Name + Minecraft-Version (Fabric) + ausgewählte Inhalte
  * (Mods, Resourcepacks, Shader von Modrinth oder CurseForge) → isolierte Instanz versions/<slug>.
  */
-async function createCustomModpack({ gameDir, name, mcVersion, items = [], includeFabricApi = true, includeLagonMods = true, emit = () => {} }) {
+async function createCustomModpack({ gameDir, name, mcVersion, items = [], includeFabricApi = true, includeLagonMods = true, gift = null, emit = () => {} }) {
   const startedAt = Date.now();
   const title = String(name || '').trim();
   const mc = String(mcVersion || '').trim();
@@ -491,6 +492,7 @@ async function createCustomModpack({ gameDir, name, mcVersion, items = [], inclu
       versionNumber: '1.0.0',
       mods: installedList,
       files: installedList.length,
+      gift: gift || null,
       installedAt: new Date().toISOString()
     }
   };
@@ -509,4 +511,73 @@ async function createCustomModpack({ gameDir, name, mcVersion, items = [], inclu
   };
 }
 
-module.exports = { searchModrinth, searchContent, pickVersion, installModpack, createCustomModpack, slugify };
+// ---------------------------------------------------------------------------
+// Geschenk-Modpacks fuer Create-Spieler (Minecraft 1.20.1, Fabric)
+// ---------------------------------------------------------------------------
+function giftMod(projectId, slug, title) {
+  return { source: 'modrinth', projectId, slug, title, projectType: 'mod' };
+}
+
+const GIFT_PACKS = [
+  {
+    id: 'create-complete',
+    name: 'Create Complete',
+    mcVersion: '1.20.1',
+    items: [
+      giftMod('Xbc0uyRg', 'create-fabric', 'Create Fabric'),
+      giftMod('kU1G12Nn', 'createaddition', 'Create Crafts & Additions'),
+      giftMod('ZzjhlDgM', 'create-steam-n-rails', "Create: Steam 'n' Rails"),
+      giftMod('UT2M39wf', 'copycats', 'Create: Copycats+'),
+      giftMod('GWp4jCJj', 'create-big-cannons', 'Create Big Cannons'),
+      giftMod('sMvUb4Rb', 'create-deco', 'Create Deco'),
+      giftMod('GmjmRQ0A', 'slice-and-dice', 'Create Slice & Dice'),
+      giftMod('JWGBpFUP', 'create-enchantment-industry', 'Create: Enchantment Industry'),
+      giftMod('dzb1a5WV', 'create-dragons-plus', 'Create: Dragons Plus'),
+      giftMod('FTeXqI9v', 'create-new-age', 'Create: New Age'),
+      giftMod('r4Knci2k', 'interiors', 'Create: Interiors'),
+      giftMod('UbFnAd4l', 'create-jetpack', 'Create Jetpack'),
+      giftMod('ResbpANg', 'create-ore-excavation', 'Create Ore Excavation'),
+      giftMod('L1RT5SJc', 'create-goggles', 'Create Goggles'),
+      giftMod('15fFZ3f4', 'create-framed', 'Create: Framed'),
+      giftMod('aq9qUUQG', 'create-stuff-additions', "Create Stuff 'N Additions"),
+      giftMod('z611fdf7', 'createnuclear', 'Create Nuclear'),
+      giftMod('E9MuZ1zB', 'create-power-loader-fabric', 'Create: Power Loader (Fabric)'),
+      giftMod('6e2SlzR4', 'create-garnished', 'Create: Garnished'),
+      giftMod('WPE5gRs9', 'create-confectionery', 'Create Confectionery'),
+      giftMod('RYJzdkDr', 'create-threaded-trains', 'Create: Threaded Trains'),
+      giftMod('Jdbbtt0i', 'numismatics', 'Create: Numismatics'),
+      giftMod('KUInlTFo', 'create-alloyed', 'Alloyed'),
+      giftMod('TlQAWQCY', 'create-cyber-goggles', 'Create: Cyber Goggles'),
+      giftMod('43gwKokf', 'create-entity-control', 'Create: EntityControl'),
+      giftMod('gOPAFzp0', 'create-contraption-terminals', 'Create Contraption Terminals'),
+      giftMod('Dq3STxps', 'create-railways-navigator', 'Create Railways Navigator'),
+      giftMod('WROfLLvn', 'create-trading-floor', 'Create: Trading floor'),
+      giftMod('E6867niZ', 'rechiseled-create', 'Rechiseled: Create'),
+      // Bibliotheken / Abhaengigkeiten
+      giftMod('P7dR8mSH', 'fabric-api', 'Fabric API'),
+      giftMod('Ha28R6CL', 'fabric-language-kotlin', 'Fabric Language Kotlin'),
+      giftMod('lhGA9TYQ', 'architectury-api', 'Architectury API'),
+      giftMod('sbIsGaOV', 'dragonlib', 'DragonLib'),
+      giftMod('XZNI4Cpy', 'toms-storage', "Tom's Simple Storage Mod"),
+      giftMod('B0g2vT6l', 'rechiseled', 'Rechiseled'),
+      giftMod('p19vrgc2', 'fusion-connected-textures', 'Fusion (Connected Textures)'),
+      giftMod('LN9BxssP', 'supermartijn642s-config-lib', "SuperMartijn642's Config Lib"),
+      giftMod('rOUBggPv', 'supermartijn642s-core-lib', "SuperMartijn642's Core Lib")
+    ]
+  },
+  {
+    id: 'create-pure',
+    name: 'Create Pure',
+    mcVersion: '1.20.1',
+    items: [
+      giftMod('Xbc0uyRg', 'create-fabric', 'Create Fabric'),
+      giftMod('P7dR8mSH', 'fabric-api', 'Fabric API')
+    ]
+  }
+];
+
+function getGiftPack(id) {
+  return GIFT_PACKS.find((g) => g.id === id) || null;
+}
+
+module.exports = { searchModrinth, searchContent, pickVersion, installModpack, createCustomModpack, slugify, GIFT_PACKS, getGiftPack };

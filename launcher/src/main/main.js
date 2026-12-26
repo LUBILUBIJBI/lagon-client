@@ -344,6 +344,14 @@ function registerIpc() {
     return packs;
   });
 
+  ipcMain.handle('modpacks:gifts', () => modpackLib.GIFT_PACKS.map((g) => ({
+    id: g.id,
+    name: g.name,
+    mcVersion: g.mcVersion,
+    mods: g.items.length,
+    items: g.items.map((i) => i.title)
+  })));
+
   ipcMain.handle('modpacks:search', async (_event, query) => {
     return modpackLib.searchModrinth(String(query || ''));
   });
@@ -410,6 +418,37 @@ function registerIpc() {
       modpack: result.modpack,
       isolation: true,
       lagonMods: result.lagonMods !== false
+    };
+    store.data.selectedVersion = result.key;
+    store.save();
+    return { ...result, instance: store.data.installed[result.key], config: publicConfig() };
+  });
+
+  ipcMain.handle('modpacks:create-gift', async (_event, giftId) => {
+    const gift = modpackLib.getGiftPack(String(giftId || ''));
+    if (!gift) throw new Error('Geschenk-Modpack nicht gefunden.');
+    const taskId = 'gift:' + gift.id;
+    const emit = (p) => send('task:progress', { taskId, kind: 'gift', giftId: gift.id, ...p });
+    const gameDir = paths.resolveGameDir(store.data);
+    const result = await modpackLib.createCustomModpack({
+      gameDir,
+      name: gift.name,
+      mcVersion: gift.mcVersion,
+      items: gift.items,
+      includeFabricApi: true,
+      includeLagonMods: true,
+      gift: gift.id,
+      emit
+    });
+    store.data.installed[result.key] = {
+      id: result.key,
+      mcVersion: result.mcVersion,
+      fabric: true,
+      loaderVersion: result.loaderVersion || null,
+      installedAt: new Date().toISOString(),
+      modpack: result.modpack,
+      isolation: true,
+      lagonMods: true
     };
     store.data.selectedVersion = result.key;
     store.save();
@@ -1131,28 +1170,40 @@ function registerIpc() {
     try {
       if (info.fabric) {
         const mcVer = String(info.mcVersion || info.version || info.id || '');
-        const is263 = mcVer.startsWith('26.3');
-        const jarName = is263 ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
-        const srcJar = assetPath('lagon-mods/' + jarName);
-        // Lagon-Mods gelten fuer Modpacks (einstellbar in den Modpack-Einstellungen).
-        // Normale Versionen (Vanilla/Fabric) haben Lagon-Mods immer aktiv.
-        const useLagon = info.isolation ? info.lagonMods !== false : true;
+        // Lagon-Mods sind nur fuer Minecraft 26.3 / 26.4.1 gebaut (Java 21, neue APIs).
+        const lagonSupported = mcVer.startsWith('26.3') || mcVer.startsWith('26.4');
         // Modpack-Instanzen: versions/<key>/game/mods (Fabric scannt den Ordner automatisch)
         // Normale Instanzen: lagon-mods/<versionsspezifisches Jar> (wird per -Dfabric.addMods geladen)
         const targetDir = info.isolation
           ? path.join(gameDir, 'versions', info.id, 'game', 'mods')
           : path.join(gameDir, 'lagon-mods');
-        fs.mkdirSync(targetDir, { recursive: true });
         if (info.isolation) {
+          fs.mkdirSync(targetDir, { recursive: true });
+          // Alte Lagon-Jars immer entfernen (auch wenn das Modpack deaktiviert/aeltere MC-Version ist)
           for (const oldName of ['lagon-mods.jar', 'lagon-mods-26.3.jar']) {
             try { fs.rmSync(path.join(targetDir, oldName), { force: true }); } catch { /* egal */ }
           }
         }
-        const targetFile = path.join(targetDir, info.isolation ? 'lagon-mods.jar' : jarName);
-        if (useLagon && fs.existsSync(srcJar)) {
-          fs.copyFileSync(srcJar, targetFile);
+        if (lagonSupported) {
+          const is263 = mcVer.startsWith('26.3');
+          const jarName = is263 ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
+          const srcJar = assetPath('lagon-mods/' + jarName);
+          // Lagon-Mods gelten fuer Modpacks (einstellbar in den Modpack-Einstellungen).
+          // Normale Versionen (Vanilla/Fabric) haben Lagon-Mods immer aktiv.
+          const useLagon = info.isolation ? info.lagonMods !== false : true;
+          if (!info.isolation) fs.mkdirSync(targetDir, { recursive: true });
+          const targetFile = path.join(targetDir, info.isolation ? 'lagon-mods.jar' : jarName);
+          if (useLagon && fs.existsSync(srcJar)) {
+            fs.copyFileSync(srcJar, targetFile);
+          } else {
+            try { fs.rmSync(targetFile, { force: true }); } catch { /* egal */ }
+          }
         } else {
-          try { fs.rmSync(targetFile, { force: true }); } catch { /* egal */ }
+          pushConsoleLog(consoleTr(
+            `[Lagon] Lagon Mods sind f?r Minecraft ${mcVer} nicht verf?gbar ? Start ohne Lagon Mods.`,
+            `[Lagon] Lagon Mods are not available for Minecraft ${mcVer} ? starting without Lagon Mods.`,
+            `[Lagon] Lagon ?????? Minecraft ${mcVer} ? ???? Lagon ?????`
+          ), 'launcher');
         }
       }
     } catch (err) {
