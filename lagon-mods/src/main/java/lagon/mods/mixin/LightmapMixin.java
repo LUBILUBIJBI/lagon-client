@@ -22,7 +22,11 @@ public class LightmapMixin {
         }
         if (LagonModsClient.fullbright) {
             float v = LagonModsClient.fullbrightLevel / 15.0f;
-            state.ambientColor = new Vector3f(v, v, v);
+            if (state.ambientColor instanceof Vector3f existing) {
+                existing.set(v, v, v);
+            } else {
+                state.ambientColor = new Vector3f(v, v, v);
+            }
             state.darknessEffectScale = 0.0f;
             state.bossOverlayWorldDarkening = 0.0f;
         }

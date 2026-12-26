@@ -49,7 +49,14 @@ public final class LagonCompat {
             "net.minecraft.client.renderer.LightmapRenderStateExtractor",
             "net.minecraft.client.gui.Hud",
             "net.minecraft.client.player.LocalPlayer",
-            "net.minecraft.client.multiplayer.ClientPacketListener"
+            "net.minecraft.client.multiplayer.ClientPacketListener",
+            "net.minecraft.client.renderer.GameRenderer",
+            "net.minecraft.client.player.KeyboardInput",
+            "net.minecraft.client.Minecraft",
+            "net.minecraft.client.player.AbstractClientPlayer",
+            "net.minecraft.client.gui.screens.PauseScreen",
+            "net.minecraft.client.renderer.debug.EntityHitboxDebugRenderer",
+            "net.minecraft.client.renderer.fog.FogRenderer"
         };
     }
 

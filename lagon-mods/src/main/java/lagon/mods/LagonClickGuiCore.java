@@ -1,5 +1,6 @@
 package lagon.mods;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,14 +40,15 @@ public class LagonClickGuiCore extends Screen {
     private static final int ROW_GRID = 174;
 
     private static final String[] FLAT_MODS = {
-        "keystrokes", "cps", "fps", "coords", "armor", "inventory",
+        "keystrokes", "cps", "fps", "tps", "coords", "armor", "inventory",
         "crosshair", "attackindicator", "sprint", "freelook", "fpsboost", "zoom", "fullbright",
         "watermark", "clock", "ping", "gameTime", "session", "memory", "speed", "players", "biome",
-        "compass", "nether", "itemCounter", "reach", "health", "hearts", "xp", "itemName", "blockName",
+        "compass", "nether", "totems", "itemCounter", "reach", "health", "hearts", "xp", "held", "itemName", "blockName",
         "stopwatch", "effects", "togglesneak", "autoRespawn", "hitboxes", "noHurtCam", "noViewBobbing",
         "noVignette", "noPortal", "noNausea", "noFire", "noPowder",
         "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
-        "overworld", "moveState", "air", "date", "fallDist",
+        "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "offhand",
+        "moveState", "air", "date", "fallDist",
         "noPumpkin", "noSpyglass", "noEffectIcons", "hideHand", "noDarkness", "autoJump", "noAttackIndicator",
         "absorption", "lagonInfo", "sprintStatus", "cooldown", "fov", "noFog", "noGlint",
         "autoWalk", "hideHotbar"
@@ -59,27 +61,35 @@ public class LagonClickGuiCore extends Screen {
     };
 
     private static final class Hit {
-        final String action;
-        final int x, y, w, h;
-        final boolean clipped;
-        final boolean sidebar;
-
-        Hit(String action, int x, int y, int w, int h, boolean clipped, boolean sidebar) {
-            this.action = action;
-            this.x = x;
-            this.y = y;
-            this.w = w;
-            this.h = h;
-            this.clipped = clipped;
-            this.sidebar = sidebar;
-        }
+        String action;
+        int x, y, w, h;
+        boolean clipped;
+        boolean sidebar;
     }
 
     private String category = "hud";
     private final Set<String> expanded = new HashSet<>();
     private final List<Hit> hits = new ArrayList<>();
+    private int hitCount = 0;
     private final Map<String, int[]> sliderRects = new HashMap<>();
-    private int[] gridRect = null;
+    private final int[] gridRect = new int[6];
+    private boolean gridRectValid = false;
+
+    // Caches fuer Frame-Rendering (vermeiden Allokationen/String-Lookups pro Frame)
+    private String trLang = null;
+    private String trRawCode = null;
+    private boolean trDe = false, trZh = false;
+    private final Map<String, String> trCache = new HashMap<>();
+    private final Map<String, String> modTitleCache = new HashMap<>();
+    private final Map<String, String> modDescCache = new HashMap<>();
+    private final Map<String, String> modHayCache = new HashMap<>();
+    private final Map<String, Map<String, String>> actionCache = new HashMap<>();
+    private String filteredQuery = null;
+    private final List<String> filteredMods = new ArrayList<>();
+    private String wrapCacheKey = null;
+    private String[] wrapCacheLines = new String[2];
+    private String[] shapeOptions = null;
+    private final Map<String, String> upperCache = new HashMap<>();
 
     private String activeSlider = null;
     private String capturing = null;
@@ -134,7 +144,98 @@ public class LagonClickGuiCore extends Screen {
     }
 
     private void hit(String action, int x, int y, int w, int h, boolean clipped) {
-        hits.add(new Hit(action, x, y, w, h, clipped, drawingSidebar));
+        Hit entry;
+        if (hitCount < hits.size()) {
+            entry = hits.get(hitCount);
+        } else {
+            entry = new Hit();
+            hits.add(entry);
+        }
+        entry.action = action;
+        entry.x = x; entry.y = y; entry.w = w; entry.h = h;
+        entry.clipped = clipped;
+        entry.sidebar = drawingSidebar;
+        hitCount++;
+    }
+
+    private String cachedAction(String head, String id) {
+        Map<String, String> map = actionCache.get(head);
+        if (map == null) { map = new HashMap<>(); actionCache.put(head, map); }
+        String v = map.get(id);
+        if (v == null) { v = head + id; map.put(id, v); }
+        return v;
+    }
+
+    private String modTitle(String id) {
+        String v = modTitleCache.get(id);
+        if (v == null) { v = tr("mod." + id); modTitleCache.put(id, v); }
+        return v;
+    }
+
+    private String modDesc(String id) {
+        String v = modDescCache.get(id);
+        if (v == null) { v = tr("desc." + id); modDescCache.put(id, v); }
+        return v;
+    }
+
+    private String modHay(String id) {
+        String v = modHayCache.get(id);
+        if (v == null) {
+            v = (modTitle(id) + " " + modDesc(id) + " " + id).toLowerCase(Locale.ROOT);
+            modHayCache.put(id, v);
+        }
+        return v;
+    }
+
+    private void updateFilteredMods() {
+        String q = searchQuery.trim().toLowerCase(Locale.ROOT);
+        if (q.equals(filteredQuery)) return;
+        filteredQuery = q;
+        filteredMods.clear();
+        if (q.isEmpty()) {
+            for (String id : FLAT_MODS) filteredMods.add(id);
+            return;
+        }
+        for (String id : FLAT_MODS) {
+            if (modHay(id).contains(q)) filteredMods.add(id);
+        }
+    }
+
+    private String[] shapeOptions() {
+        if (shapeOptions == null) {
+            shapeOptions = new String[] { tr("presetPlus"), tr("presetDot"), tr("presetCircle"), tr("presetX"),
+                tr("presetSquare"), tr("presetCustom") };
+        }
+        return shapeOptions;
+    }
+
+    private String upperLabel(String label) {
+        if (label == null) return "";
+        String v = upperCache.get(label);
+        if (v == null) { v = label.toUpperCase(Locale.ROOT); upperCache.put(label, v); }
+        return v;
+    }
+
+    private String[] wrapDescription(String desc, int w) {
+        String key = w + "|" + desc;
+        if (key.equals(wrapCacheKey)) return wrapCacheLines;
+        String[] out = new String[2];
+        int n = 0;
+        String curLine = "";
+        for (String word : desc.split(" ")) {
+            String test = curLine.isEmpty() ? word : curLine + " " + word;
+            if (font.width(test) > w && !curLine.isEmpty()) {
+                out[n++] = curLine;
+                curLine = word;
+                if (n >= 2) break;
+            } else {
+                curLine = test;
+            }
+        }
+        if (n < 2 && !curLine.isEmpty()) out[n++] = curLine;
+        wrapCacheKey = key;
+        wrapCacheLines = out;
+        return out;
     }
 
     // ================================================================ Rendering
@@ -204,9 +305,9 @@ public class LagonClickGuiCore extends Screen {
     }
 
     private void renderGui(LagonGraphics g, int mx, int my) {
-        hits.clear();
-        sliderRects.clear();
-        gridRect = null;
+        hitCount = 0;
+        gridRectValid = false;
+        refreshLanguage();
 
         if (editMode) {
             renderEditMode(g, mx, my);
@@ -264,40 +365,43 @@ public class LagonClickGuiCore extends Screen {
 
         // ---------------- Linke Seite: Suche + Mod-Raster (3 pro Reihe)
         g.enableScissor(cx, cy, cx + leftW, cy + ch);
-        int y = cy - Math.round(scroll);
+        int contentStartY = cy - Math.round(scroll);
+        int y = contentStartY;
         int cardX = cx + 2;
         int cardW = leftW - 4;
         int sbH = 24;
         drawSearchBar(g, cardX, y, cardW, sbH, emx, emy);
         y += sbH + 8;
+        int listTop = y;
 
-        String q = searchQuery.trim().toLowerCase(Locale.ROOT);
-        java.util.List<String> filtered = new ArrayList<>();
-        for (String id : FLAT_MODS) {
-            if (q.isEmpty()) { filtered.add(id); continue; }
-            String hay = (tr("mod." + id) + " " + tr("desc." + id) + " " + id).toLowerCase(Locale.ROOT);
-            if (hay.contains(q)) filtered.add(id);
-        }
+        updateFilteredMods();
         int gap = 8;
         int cols = cardW >= 500 ? 3 : (cardW >= 330 ? 2 : 1);
         int cwCard = (cardW - gap * (cols - 1)) / cols;
         int chCard = Math.max(104, Math.min(150, Math.round(cwCard * 0.62f)));
-        int index = 0;
-        for (String id : filtered) {
-            int col = index % cols;
-            int row = index / cols;
-            drawGridCard(g, id, cardX + col * (cwCard + gap), y + row * (chCard + gap), cwCard, chCard, emx, emy);
-            index++;
-        }
-        if (filtered.isEmpty()) {
+        int modCount = filteredMods.size();
+        if (modCount == 0) {
             String none = tr("noResults");
             g.text(font, none, cardX + (cardW - font.width(none)) / 2, y + 16, MUTED);
             y += 42;
         } else {
-            int rows = (index + cols - 1) / cols;
-            y += rows * (chCard + gap);
+            int visibleTop = cy;
+            int visibleBottom = cy + ch;
+            int index = 0;
+            for (String id : filteredMods) {
+                int row = index / cols;
+                int cardTop = listTop + row * (chCard + gap);
+                int cardBottom = cardTop + chCard;
+                if (cardBottom >= visibleTop && cardTop <= visibleBottom) {
+                    int col = index % cols;
+                    drawGridCard(g, id, cardX + col * (cwCard + gap), cardTop, cwCard, chCard, emx, emy);
+                }
+                index++;
+            }
+            int rows = (modCount + cols - 1) / cols;
+            y = listTop + rows * (chCard + gap);
         }
-        contentHeight = y - (cy - Math.round(scroll));
+        contentHeight = y - contentStartY;
         g.disableScissor();
 
         float maxScroll = Math.max(0f, contentHeight - ch);
@@ -342,7 +446,7 @@ public class LagonClickGuiCore extends Screen {
     }
 
     private void sidebarSection(LagonGraphics g, String label, int x, int y, int w) {
-        g.text(font, label.toUpperCase(Locale.ROOT), x, y, GOLD_SOFT);
+        g.text(font, upperLabel(label), x, y, GOLD_SOFT);
         g.fill(x, y + 11, x + w, y + 12, 0x33FFC83D);
     }
 
@@ -365,18 +469,20 @@ public class LagonClickGuiCore extends Screen {
         // ---- Profile
         sidebarSection(g, tr("profiles"), x, cy, w);
         cy += 18;
-        java.util.List<String> profiles = LagonModsClient.profiles();
+        int profileCount = LagonModsClient.profileCount();
         String active = LagonModsClient.activeProfile();
-        for (String name : profiles) {
+        for (int pi = 0; pi < profileCount; pi++) {
+            String name = LagonModsClient.profileAt(pi);
+            if (name == null) continue;
             boolean act = name.equals(active);
             String label = (act ? "● " : "○ ") + name;
-            cy += sidebarButton(g, label, "profile:" + name, x, cy, w, 22, act, false, mx, my) + 4;
+            cy += sidebarButton(g, label, cachedAction("profile:", name), x, cy, w, 22, act, false, mx, my) + 4;
         }
         int bgap = 4;
         int bw3 = (w - bgap * 2) / 3;
         cy += sidebarButton(g, "+ " + tr("profileNew"), "profilenew", x, cy, bw3, 22, false, false, mx, my) + 4;
         sidebarButton(g, tr("profileRename"), "profilerename", x + bw3 + bgap, cy - 26, bw3, 22, false, false, mx, my);
-        sidebarButton(g, tr("profileDelete"), "profiledelete", x + (bw3 + bgap) * 2, cy - 26, bw3, 22, false, profiles.size() <= 1, mx, my);
+        sidebarButton(g, tr("profileDelete"), "profiledelete", x + (bw3 + bgap) * 2, cy - 26, bw3, 22, false, profileCount <= 1, mx, my);
         if (profileEditText != null) {
             fillRound(g, x - 1, cy - 1, w + 2, 24, 6, GOLD);
             fillRound(g, x, cy, w, 22, 5, 0xFF241012);
@@ -428,37 +534,24 @@ public class LagonClickGuiCore extends Screen {
         fillRound(g, tx - 1, cy - 1, tw + 2, 22, 6, enabled ? 0xFFFFF0C4 : (th ? GOLD_SOFT : BOX_BORDER));
         fillRound(g, tx, cy, tw, 20, 5, enabled ? GOLD : (th ? 0xFF3A2416 : BOX_BG));
         g.text(font, state, tx + (tw - font.width(state)) / 2, cy + 6, enabled ? DARK : TEXT);
-        hit("toggle:" + id, tx - 1, cy - 1, tw + 2, 22, true);
+        hit(cachedAction("toggle:", id), tx - 1, cy - 1, tw + 2, 22, true);
         cy += 28;
-        String title = tr("mod." + id);
+        String title = modTitle(id);
         if (font.width(title) > w) title = font.plainSubstrByWidth(title, w - 6) + "…";
         shadowText(g, title, x, cy, enabled ? TEXT : MUTED);
         cy += 13;
-        String desc = tr("desc." + id);
-        // Beschreibung in max. 2 Zeilen umbrechen
-        java.util.List<String> lines = new ArrayList<>();
-        String curLine = "";
-        for (String word : desc.split(" ")) {
-            String test = curLine.isEmpty() ? word : curLine + " " + word;
-            if (font.width(test) > w && !curLine.isEmpty()) {
-                lines.add(curLine);
-                curLine = word;
-            } else {
-                curLine = test;
-            }
-        }
-        if (!curLine.isEmpty()) lines.add(curLine);
-        int shown = 0;
-        for (String line : lines) {
-            if (shown >= 2) break;
+        String desc = modDesc(id);
+        String[] descLines = wrapDescription(desc, w);
+        for (int li = 0; li < 2; li++) {
+            String line = descLines[li];
+            if (line == null) break;
             g.text(font, line, x, cy, MUTED);
             cy += 10;
-            shown++;
         }
         cy += 4;
         g.fillGradient(x, cy, x + w, cy + 1, RED, GOLD);
         cy += 7;
-        cy += drawKeyRow(g, x, cy, w, tr("keybind"), "modKey:" + id, LagonModsClient.moduleKey(id), mx, my);
+        cy += drawKeyRow(g, x, cy, w, tr("keybind"), cachedAction("modKey:", id), LagonModsClient.moduleKey(id), mx, my);
         if (hasSettings(id)) {
             cy += 4;
             cy += drawSettings(g, id, x, cy, w, mx, my);
@@ -468,7 +561,8 @@ public class LagonClickGuiCore extends Screen {
     }
 
     private void drawSearchBar(LagonGraphics g, int x, int y, int w, int h, int mx, int my) {
-        searchRect = new int[] { x, y, w, h };
+        if (searchRect == null) searchRect = new int[4];
+        searchRect[0] = x; searchRect[1] = y; searchRect[2] = w; searchRect[3] = h;
         boolean focused = searchFocused;
         fillRound(g, x - 1, y - 1, w + 2, h + 2, 7, focused ? GOLD : BOX_BORDER);
         fillRound(g, x, y, w, h, 6, BOX_BG);
@@ -488,21 +582,21 @@ public class LagonClickGuiCore extends Screen {
     private int drawGridCard(LagonGraphics g, String id, int x, int y, int w, int h, int mx, int my) {
         boolean enabled = isEnabled(id);
         boolean hover = inside(mx, my, x, y, w, h);
-        fillRound(g, x - 1, y - 1, w + 2, h + 2, 9, enabled ? 0xAAFFC83D : (hover ? 0x88FFC83D : CARD_BORDER));
-        fillRound(g, x, y, w, h, 8, hover ? 0xFF241012 : CARD_BG);
+        fillRound(g, x - 1, y - 1, w + 2, h + 2, 7, enabled ? 0xAAFFC83D : (hover ? 0x88FFC83D : CARD_BORDER));
+        fillRound(g, x, y, w, h, 6, hover ? 0xFF241012 : CARD_BG);
         fillRound(g, x + 1, y + 10, 2, h - 20, 1, enabled ? GOLD : 0xFF4A3334);
         // Mod-Name oben
-        String title = tr("mod." + id);
+        String title = modTitle(id);
         int maxTitleW = Math.max(20, w - 24);
         if (font.width(title) > maxTitleW) title = font.plainSubstrByWidth(title, maxTitleW - 6) + "…";
         shadowText(g, title, x + 12, y + 13, enabled ? TEXT : MUTED);
-        String desc = tr("desc." + id);
+        String desc = modDesc(id);
         int maxDescW = Math.max(20, w - 24);
         if (font.width(desc) > maxDescW) desc = font.plainSubstrByWidth(desc, maxDescW - 6) + "…";
         g.text(font, desc, x + 12, y + 30, MUTED);
         int mk = LagonModsClient.moduleKey(id);
         if (mk > 0) {
-            String ks = tr("keybind") + ": " + keyName(mk);
+            String ks = tr("keybind") + ": " + LagonPerf.keyName(mk);
             g.text(font, ks, x + 12, y + 45, GOLD_SOFT);
         }
         // Unten: An/Aus + Einstellungen
@@ -524,9 +618,9 @@ public class LagonClickGuiCore extends Screen {
         String setLabel = tr("settings");
         if (font.width(setLabel) > setW - 8) setLabel = font.plainSubstrByWidth(setLabel, setW - 14) + "…";
         g.text(font, setLabel, sx + (setW - font.width(setLabel)) / 2, btnY + 8, TEXT);
-        hit("open:" + id, x, y, w, h, true);
-        hit("toggle:" + id, tx - 1, btnY - 1, toggleW + 2, btnH + 2, true);
-        hit("open:" + id, sx - 1, btnY - 1, setW + 2, btnH + 2, true);
+        hit(cachedAction("open:", id), x, y, w, h, true);
+        hit(cachedAction("toggle:", id), tx - 1, btnY - 1, toggleW + 2, btnH + 2, true);
+        hit(cachedAction("open:", id), sx - 1, btnY - 1, setW + 2, btnH + 2, true);
         return h;
     }
 
@@ -543,16 +637,16 @@ public class LagonClickGuiCore extends Screen {
         fillRound(g, x + 10, y + 10, bw, 20, 4, bh ? 0xFF3A2416 : BOX_BG);
         g.text(font, back, x + 18, y + 16, TEXT);
         hit("backtolist", x + 9, y + 9, bw + 2, 22, true);
-        String title = tr("mod." + id);
+        String title = modTitle(id);
         shadowText(g, title, x + bw + 24, y + 10, enabled ? TEXT : MUTED);
-        g.text(font, tr("desc." + id), x + bw + 24, y + 25, MUTED);
+        g.text(font, modDesc(id), x + bw + 24, y + 25, MUTED);
         int tx = x + w - 14 - 34;
         int ty = y + 13;
         drawToggle(g, tx, ty, enabled);
-        hit("toggle:" + id, tx - 46, ty - 5, 86, 24, true);
+        hit(cachedAction("toggle:", id), tx - 46, ty - 5, 86, 24, true);
         g.fillGradient(x + 12, y + 46, x + w - 12, y + 47, RED, GOLD);
         int cy = y + 62;
-        cy += drawKeyRow(g, x + 14, cy, w - 28, tr("keybind"), "modKey:" + id, LagonModsClient.moduleKey(id), mx, my);
+        cy += drawKeyRow(g, x + 14, cy, w - 28, tr("keybind"), cachedAction("modKey:", id), LagonModsClient.moduleKey(id), mx, my);
         if (hasSettings(id)) {
             cy += 4;
             cy += drawSettings(g, id, x + 14, cy, w - 28, mx, my);
@@ -574,21 +668,21 @@ public class LagonClickGuiCore extends Screen {
         fillRound(g, x, y, w, totalH, 6, CARD_BG);
         fillRound(g, x + 1, y + (compact ? 6 : 8), 2, compact ? 22 : 24, 1, enabled ? GOLD : 0xFF4A3334);
 
-        String title = tr("mod." + id);
+        String title = modTitle(id);
         int titleY = headerTitleY(y);
         shadowText(g, title, x + 14, titleY, enabled ? TEXT : MUTED);
         if (hasSet) {
             g.text(font, exp ? "-" : "+", x + 16 + font.width(title), titleY, MUTED);
         }
-        g.text(font, tr("desc." + id), x + 14, headerDescY(y), MUTED);
+        g.text(font, modDesc(id), x + 14, headerDescY(y), MUTED);
 
         int tx = x + w - (compact ? 12 : 14) - 34;
         int ty = headerToggleY(y);
         drawToggle(g, tx, ty, enabled);
         if (hasSet) {
-            hit("expand:" + id, x, y, w, headerH, true);
+            hit(cachedAction("expand:", id), x, y, w, headerH, true);
         }
-        hit("toggle:" + id, tx - 46, ty - 5, 86, 24, true);
+        hit(cachedAction("toggle:", id), tx - 46, ty - 5, 86, 24, true);
 
         if (exp) {
             g.fillGradient(x + 14, y + headerH - 3, x + w - 14, y + headerH - 2, RED, GOLD);
@@ -670,19 +764,19 @@ public class LagonClickGuiCore extends Screen {
                 break;
             case "hitboxes":
                 cy += drawSlider(g, x, cy, w, tr("hbPlayer") + " · " + tr("thickness"),
-                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxPlayerThickness),
+                    LagonPerf.f1(LagonModsClient.hitboxPlayerThickness) + "x",
                     (LagonModsClient.hitboxPlayerThickness - 1.0f) / 5.0f, "hitboxPlayerThickness", mx, my);
                 cy += drawSlider(g, x, cy, w, tr("hbEnemy") + " · " + tr("thickness"),
-                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxEnemyThickness),
+                    LagonPerf.f1(LagonModsClient.hitboxEnemyThickness) + "x",
                     (LagonModsClient.hitboxEnemyThickness - 1.0f) / 5.0f, "hitboxEnemyThickness", mx, my);
                 cy += drawSlider(g, x, cy, w, tr("hbFriendly") + " · " + tr("thickness"),
-                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxFriendlyThickness),
+                    LagonPerf.f1(LagonModsClient.hitboxFriendlyThickness) + "x",
                     (LagonModsClient.hitboxFriendlyThickness - 1.0f) / 5.0f, "hitboxFriendlyThickness", mx, my);
                 cy += drawSlider(g, x, cy, w, tr("hbProjectile") + " · " + tr("thickness"),
-                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxProjectileThickness),
+                    LagonPerf.f1(LagonModsClient.hitboxProjectileThickness) + "x",
                     (LagonModsClient.hitboxProjectileThickness - 1.0f) / 5.0f, "hitboxProjectileThickness", mx, my);
                 cy += drawSlider(g, x, cy, w, tr("hbItem") + " · " + tr("thickness"),
-                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxItemThickness),
+                    LagonPerf.f1(LagonModsClient.hitboxItemThickness) + "x",
                     (LagonModsClient.hitboxItemThickness - 1.0f) / 5.0f, "hitboxItemThickness", mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("hbPlayer"), "hitboxPlayerColor", LagonModsClient.hitboxPlayerColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("hbEnemy"), "hitboxEnemyColor", LagonModsClient.hitboxEnemyColor, mx, my);
@@ -733,18 +827,15 @@ public class LagonClickGuiCore extends Screen {
                 break;
             case "crosshair":
                 cy += drawChoice(g, x, cy, w, tr("preset"), "crosshairPreset",
-                    new String[] { tr("presetPlus"), tr("presetDot"), tr("presetCircle"), tr("presetX"),
-                        tr("presetSquare"), tr("presetCustom") },
-                    LagonModsClient.crosshairPreset, mx, my);
+                    shapeOptions(), LagonModsClient.crosshairPreset, mx, my);
                 cy += drawSlider(g, x, cy, w, tr("size"),
-                    String.format(Locale.ROOT, "%.2fx", LagonModsClient.crosshairSize),
+                    LagonPerf.f2(LagonModsClient.crosshairSize) + "x",
                     (LagonModsClient.crosshairSize - 0.5f) / 2.5f, "crosshairSize", mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("color"), "crosshairColor", LagonModsClient.crosshairColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("chEnemy"), "crosshairEnemyColor", LagonModsClient.crosshairEnemyColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("chFriendly"), "crosshairFriendlyColor", LagonModsClient.crosshairFriendlyColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("chBlock"), "crosshairBlockColor", LagonModsClient.crosshairBlockColor, mx, my);
-                String[] shapes = new String[] { tr("presetPlus"), tr("presetDot"), tr("presetCircle"), tr("presetX"),
-                    tr("presetSquare"), tr("presetCustom") };
+                String[] shapes = shapeOptions();
                 cy += drawChoice(g, x, cy, w, tr("chEnemyShape"), "crosshairEnemyPreset", shapes, LagonModsClient.crosshairEnemyPreset, mx, my);
                 cy += drawChoice(g, x, cy, w, tr("chFriendlyShape"), "crosshairFriendlyPreset", shapes, LagonModsClient.crosshairFriendlyPreset, mx, my);
                 cy += drawChoice(g, x, cy, w, tr("chBlockShape"), "crosshairBlockPreset", shapes, LagonModsClient.crosshairBlockPreset, mx, my);
@@ -758,7 +849,7 @@ public class LagonClickGuiCore extends Screen {
                 cy += drawChoice(g, x, cy, w, tr("attackStyle"), "attackIndicatorStyle",
                     new String[] { tr("attackRing"), tr("attackBar") }, LagonModsClient.attackIndicatorStyle, mx, my);
                 cy += drawSlider(g, x, cy, w, tr("size"),
-                    String.format(Locale.ROOT, "%.2fx", LagonModsClient.attackIndicatorSize),
+                    LagonPerf.f2(LagonModsClient.attackIndicatorSize) + "x",
                     (LagonModsClient.attackIndicatorSize - 0.5f) / 2.0f, "attackIndicatorSize", mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("color"), "attackIndicatorColor", LagonModsClient.attackIndicatorColor, mx, my);
                 break;
@@ -852,7 +943,9 @@ public class LagonClickGuiCore extends Screen {
     private int drawSlider(LagonGraphics g, int x, int y, int w, String label, String valueText,
                            float t, String id, int mx, int my) {
         t = Math.max(0f, Math.min(1f, t));
-        sliderRects.put(id, new int[] { x, y + 16, w, 10 });
+        int[] rect = sliderRects.get(id);
+        if (rect == null) { rect = new int[4]; sliderRects.put(id, rect); }
+        rect[0] = x; rect[1] = y + 16; rect[2] = w; rect[3] = 10;
         g.text(font, label, x, y + 2, MUTED);
         g.text(font, valueText, x + w - font.width(valueText), y + 2, TEXT);
         int ty = y + 19;
@@ -863,7 +956,7 @@ public class LagonClickGuiCore extends Screen {
         boolean active = id.equals(activeSlider);
         int knob = x + Math.round((w - 7) * t);
         fillRound(g, knob, ty - 4, 7, 12, 3, active ? 0xFFFFF4DA : (hover ? 0xFFFFE9B5 : 0xFFE6D5C8));
-        hit("slider:" + id, x - 4, y + 12, w + 8, 16, true);
+        hit(cachedAction("slider:", id), x - 4, y + 12, w + 8, 16, true);
         return ROW_SLIDER;
     }
 
@@ -917,7 +1010,7 @@ public class LagonClickGuiCore extends Screen {
         fillRound(g, tx, ty, 34, 14, 7, on ? GOLD : (hov ? 0xFF4A3335 : 0xFF3A2A2B));
         int knobX = on ? tx + 34 - 12 : tx + 2;
         fillRound(g, knobX, ty + 2, 10, 10, 5, on ? DARK : 0xFFD6C4BC);
-        hit("sub:" + id, tx - 8, ty - 5, 46, 24, true);
+        hit(cachedAction("sub:", id), tx - 8, ty - 5, 46, 24, true);
         return ROW_SUB;
     }
 
@@ -933,9 +1026,9 @@ public class LagonClickGuiCore extends Screen {
         boolean hov = inside(mx, my, bx, by, bw, bh);
         fillRound(g, bx - 1, by - 1, bw + 2, bh + 2, 5, cap ? GOLD : (hov ? GOLD_SOFT : BOX_BORDER));
         fillRound(g, bx, by, bw, bh, 4, cap ? 0xFF3A2410 : BOX_BG);
-        String text = cap ? tr("pressKey") : (currentKey <= 0 ? tr("keyNone") : keyName(currentKey));
+        String text = cap ? tr("pressKey") : (currentKey <= 0 ? tr("keyNone") : LagonPerf.keyName(currentKey));
         g.text(font, text, bx + 8, by + 5, cap ? GOLD : TEXT);
-        hit("key:" + id, bx - 1, by - 1, bw + 2, bh + 2, true);
+        hit(cachedAction("key:", id), bx - 1, by - 1, bw + 2, bh + 2, true);
         return ROW_KEY;
     }
 
@@ -1009,11 +1102,8 @@ public class LagonClickGuiCore extends Screen {
     }
 
     private static String itemNameOf(String idStr) {
-        try {
-            net.minecraft.world.item.Item it = LagonCompat.itemById(idStr);
-            if (it != null) return new net.minecraft.world.item.ItemStack(it).getHoverName().getString();
-        } catch (Throwable ignored) { /* ungueltige ID */ }
-        return idStr;
+        String name = LagonPerf.itemDisplayName(idStr);
+        return name.isEmpty() ? idStr : name;
     }
 
     private static boolean crosshairNeedsGrid() {
@@ -1041,7 +1131,8 @@ public class LagonClickGuiCore extends Screen {
                 fillRound(g, px, py, cell, cell, 2, fill);
             }
         }
-        gridRect = new int[] { gx, gy, gridW, gridW, cell, gap };
+        gridRect[0] = gx; gridRect[1] = gy; gridRect[2] = gridW; gridRect[3] = gridW; gridRect[4] = cell; gridRect[5] = gap;
+        gridRectValid = true;
         hit("grid", gx, gy, gridW, gridW, true);
         String hint = tr("gridHint");
         g.text(font, hint, x + (w - font.width(hint)) / 2, gy + gridW + 6, MUTED);
@@ -1056,9 +1147,9 @@ public class LagonClickGuiCore extends Screen {
             g.fill(x, y, x + w, y + h, color);
             return;
         }
+        int[] insets = LagonPerf.roundInsets(r);
         for (int row = 0; row < r; row++) {
-            double dy = r - row - 0.5;
-            int inset = (int) Math.round(r - Math.sqrt(Math.max(0.0, r * r - dy * dy)));
+            int inset = insets[row];
             g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
             g.fill(x + inset, y + h - row - 1, x + w - inset, y + h - row, color);
         }
@@ -1075,7 +1166,7 @@ public class LagonClickGuiCore extends Screen {
     protected boolean handleMouseClicked(double mx, double my, int button) {
         if (button != 1) return true;
         if (editMode) {
-            for (int i = hits.size() - 1; i >= 0; i--) {
+            for (int i = hitCount - 1; i >= 0; i--) {
                 Hit h = hits.get(i);
                 if (!inside(mx, my, h.x, h.y, h.w, h.h)) continue;
                 if (h.action.startsWith("resize:")) {
@@ -1116,7 +1207,7 @@ public class LagonClickGuiCore extends Screen {
             searchFocused = false;
         }
 
-        for (int i = hits.size() - 1; i >= 0; i--) {
+        for (int i = hitCount - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.sidebar) {
                 if (my < sidebarTop || my >= sidebarBottom) continue;
@@ -1127,8 +1218,8 @@ public class LagonClickGuiCore extends Screen {
             }
         }
         // Klick außerhalb des Panels schließt das Menü
-        int pw = Math.min(860, this.width - 12);
-        int ph = Math.min(540, this.height - 12);
+        int pw = Math.min(1060, this.width - 12);
+        int ph = Math.min(600, this.height - 12);
         int px = (this.width - pw) / 2;
         int py = (this.height - ph) / 2;
         if (!inside(mx, my, px, py, pw, ph)) {
@@ -1145,7 +1236,7 @@ public class LagonClickGuiCore extends Screen {
                     net.minecraft.world.item.ItemStack held = mc.player.getMainHandItem();
                     if (!held.isEmpty()) {
                         String idStr = LagonCompat.itemId(held.getItem());
-                        java.util.List<String> list = LagonModsClient.counterItems();
+                        java.util.List<String> list = new ArrayList<>(LagonModsClient.counterItems());
                         if (!list.contains(idStr)) {
                             list.add(idStr);
                             LagonModsClient.setCounterItems(list);
@@ -1158,7 +1249,7 @@ public class LagonClickGuiCore extends Screen {
         if (action.startsWith("itemremove:")) {
             try {
                 int idx = Integer.parseInt(action.substring(11));
-                java.util.List<String> list = LagonModsClient.counterItems();
+                java.util.List<String> list = new ArrayList<>(LagonModsClient.counterItems());
                 if (idx >= 0 && idx < list.size()) {
                     list.remove(idx);
                     LagonModsClient.setCounterItems(list);
@@ -1285,7 +1376,7 @@ public class LagonClickGuiCore extends Screen {
             }
             return;
         }
-        if ("grid".equals(action) && gridRect != null) {
+        if ("grid".equals(action) && gridRectValid) {
             int gx = gridRect[0], gy = gridRect[1], cell = gridRect[4], gap = gridRect[5];
             int step = cell + gap;
             int lx = (int) Math.floor(mx) - gx;
@@ -1407,15 +1498,16 @@ public class LagonClickGuiCore extends Screen {
             case "fullbright": return LagonModsClient.fullbright;
             case "crosshair": return LagonModsClient.crosshairEnabled;
             case "attackindicator": return LagonModsClient.attackIndicatorEnabled;
-            default: return reflectBool(id + "Enabled", false);
+            default: return reflectEnabled(id);
         }
     }
 
-    private static boolean reflectBool(String fieldName, boolean fallback) {
+    private static boolean reflectEnabled(String id) {
         try {
-            return LagonModsClient.class.getField(fieldName).getBoolean(null);
+            Field f = LagonModsClient.moduleEnabledField(id);
+            return f != null && f.getBoolean(null);
         } catch (Throwable ignored) {
-            return fallback;
+            return false;
         }
     }
 
@@ -1647,18 +1739,45 @@ public class LagonClickGuiCore extends Screen {
         return LagonCompat.keyName(key);
     }
 
-    private String tr(String key) {
-        String code = "en_us";
+
+
+    private void refreshLanguage() {
+        String raw = "en_us";
         try {
             Minecraft mc = this.minecraft;
             if (mc != null && mc.options != null && mc.options.languageCode != null) {
-                code = mc.options.languageCode.toLowerCase(Locale.ROOT);
+                raw = mc.options.languageCode;
             }
         } catch (Throwable ignored) {
             // Standardsprache
         }
-        boolean de = code.startsWith("de");
-        boolean zh = code.startsWith("zh");
+        if (raw.equals(trRawCode)) return;
+        trRawCode = raw;
+        String code = raw.toLowerCase(Locale.ROOT);
+        trLang = code;
+        trDe = code.startsWith("de");
+        trZh = code.startsWith("zh");
+        trCache.clear();
+        modTitleCache.clear();
+        modDescCache.clear();
+        modHayCache.clear();
+        upperCache.clear();
+        shapeOptions = null;
+        wrapCacheKey = null;
+        filteredQuery = null;
+        LagonPerf.clearTextCaches();
+    }
+
+    private String tr(String key) {
+        refreshLanguage();
+        String v = trCache.get(key);
+        if (v != null) return v;
+        v = translate(key, trDe, trZh);
+        trCache.put(key, v);
+        return v;
+    }
+
+    private String translate(String key, boolean de, boolean zh) {
         switch (key) {
             case "closeHint": return de ? "Esc / Menü-Taste zum Schließen" : zh ? "Esc / 菜单键关闭" : "Esc / menu key to close";
             case "savedHint": return de ? "Wird automatisch gespeichert" : zh ? "自动保存" : "Saved automatically";

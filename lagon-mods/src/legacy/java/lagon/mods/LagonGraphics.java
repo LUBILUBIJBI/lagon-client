@@ -9,31 +9,35 @@ import net.minecraft.world.item.ItemStack;
 /** Zeichen-Huelle fuer Minecraft 1.20.1 / 1.21.11 (GuiGraphics-API). */
 public final class LagonGraphics {
     private final GuiGraphics g;
-    private final Method mPush;
-    private final Method mPop;
-    private final Method mTranslate3;
-    private final Method mTranslate2;
-    private final Method mScale3;
-    private final Method mScale2;
+    private static volatile boolean methodsResolved = false;
+    private static Method mPush;
+    private static Method mPop;
+    private static Method mTranslate3;
+    private static Method mTranslate2;
+    private static Method mScale3;
+    private static Method mScale2;
+
+    private static synchronized void resolveMethods(Object pose) {
+        if (methodsResolved) return;
+        try {
+            mPush = pose.getClass().getMethod("pushPose");
+            mPop = pose.getClass().getMethod("popPose");
+            mTranslate3 = pose.getClass().getMethod("translate", double.class, double.class, double.class);
+            mScale3 = pose.getClass().getMethod("scale", float.class, float.class, float.class);
+        } catch (Throwable ignored) {
+            try {
+                mPush = pose.getClass().getMethod("pushMatrix");
+                mPop = pose.getClass().getMethod("popMatrix");
+                mTranslate2 = pose.getClass().getMethod("translate", float.class, float.class);
+                mScale2 = pose.getClass().getMethod("scale", float.class, float.class);
+            } catch (Throwable ignored2) { /* egal */ }
+        }
+        methodsResolved = true;
+    }
 
     public LagonGraphics(GuiGraphics g) {
         this.g = g;
-        Object pose = g.pose();
-        Method push = null, pop = null, t3 = null, t2 = null, s3 = null, s2 = null;
-        try {
-            push = pose.getClass().getMethod("pushPose");
-            pop = pose.getClass().getMethod("popPose");
-            t3 = pose.getClass().getMethod("translate", double.class, double.class, double.class);
-            s3 = pose.getClass().getMethod("scale", float.class, float.class, float.class);
-        } catch (Throwable ignored) {
-            try {
-                push = pose.getClass().getMethod("pushMatrix");
-                pop = pose.getClass().getMethod("popMatrix");
-                t2 = pose.getClass().getMethod("translate", float.class, float.class);
-                s2 = pose.getClass().getMethod("scale", float.class, float.class);
-            } catch (Throwable ignored2) { /* egal */ }
-        }
-        mPush = push; mPop = pop; mTranslate3 = t3; mTranslate2 = t2; mScale3 = s3; mScale2 = s2;
+        if (!methodsResolved) resolveMethods(g.pose());
     }
 
     public GuiGraphics raw() {

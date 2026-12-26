@@ -60,11 +60,14 @@ if ($legacyTarget) {
   $srcs += (Join-Path $root 'src\legacy\java\lagon\mods\LagonGraphics.java')
   Write-Host "$legacyTarget build: legacy overlay active"
 } elseif ($mcId -like '26.3*') {
-  $srcs = @($srcs | Where-Object { $_ -notmatch '\\mixin\\HudMixin\.java$' })
+  $srcs = @($srcs | Where-Object { $_ -notmatch '\\mixin\\HudMixin\.java$' -and $_ -notmatch '\\mixin\\FogRendererMixin\.java$' })
   $overlay = Join-Path $root 'src\26.3\java\lagon\mods\mixin\HudMixin.java'
   if (-not (Test-Path -LiteralPath $overlay)) { throw "26.3 overlay missing: $overlay" }
   $srcs += $overlay
-  Write-Host '26.3 build: HudMixin overlay active'
+  $overlayFog = Join-Path $root 'src\26.3\java\lagon\mods\mixin\FogRendererMixin.java'
+  if (-not (Test-Path -LiteralPath $overlayFog)) { throw "26.3 overlay missing: $overlayFog" }
+  $srcs += $overlayFog
+  Write-Host '26.3 build: HudMixin + FogRendererMixin overlays active'
 }
 
 $javaVer = if ($legacyTarget -eq '1.20.1') { '17' } else { '21' }

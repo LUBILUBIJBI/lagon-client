@@ -1,11 +1,16 @@
 package lagon.mods;
 
+import java.lang.reflect.Method;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 
 /** Duenne Zeichen-Huelle: vereinheitlicht die GUI-API zwischen 26.x und aelteren Versionen. */
 public final class LagonGraphics {
+    private static final Map<String, Method> MOUSE_METHODS = new ConcurrentHashMap<>();
     private final GuiGraphicsExtractor g;
 
     public LagonGraphics(GuiGraphicsExtractor g) {
@@ -70,7 +75,12 @@ public final class LagonGraphics {
 
     public int mouseFrom(String method) {
         try {
-            Object v = g.getClass().getMethod(method).invoke(g);
+            Method m = MOUSE_METHODS.get(method);
+            if (m == null) {
+                m = g.getClass().getMethod(method);
+                MOUSE_METHODS.put(method, m);
+            }
+            Object v = m.invoke(g);
             return v instanceof Number ? ((Number) v).intValue() : 0;
         } catch (Throwable ignored) {
             return 0;

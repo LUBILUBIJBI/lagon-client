@@ -33,6 +33,19 @@ public final class LagonSkin {
     private static long loadedCapeMtime = 0L;
     private static String loadedModel = "";
 
+    // Dateisystem-Checks & PlayerSkin-Erzeugung cachen (getSkin wird sehr haeufig pro Frame aufgerufen)
+    private static long lastFsCheck = 0L;
+    private static Path fsDir = null;
+    private static boolean fsHasSkin = false;
+    private static boolean fsHasCape = false;
+    private static long fsSkinMtime = 0L;
+    private static long fsCapeMtime = 0L;
+    private static PlayerSkin cachedResult = null;
+    private static PlayerSkin cachedOriginal = null;
+    private static ClientAsset.Texture cachedBodyRef = null;
+    private static ClientAsset.Texture cachedCapeRef = null;
+    private static PlayerModelType cachedModelRef = null;
+
     private LagonSkin() {
     }
 
@@ -79,18 +92,30 @@ public final class LagonSkin {
      */
     public static PlayerSkin apply(Minecraft mc, PlayerSkin original) {
         if (mc == null || mc.player == null || original == null) return original;
-        Path dir = characterDir();
+        long now = System.currentTimeMillis();
+        if (fsDir == null || now - lastFsCheck >= 1000L) {
+            lastFsCheck = now;
+            Path dir = characterDir();
+            fsDir = dir;
+            Path skinFile = dir.resolve("skin.png");
+            Path capeFile = dir.resolve("cape.png");
+            fsHasSkin = Files.isRegularFile(skinFile);
+            fsHasCape = Files.isRegularFile(capeFile);
+            fsSkinMtime = fsHasSkin ? safeMtime(skinFile) : 0L;
+            fsCapeMtime = fsHasCape ? safeMtime(capeFile) : 0L;
+        }
+        boolean hasSkin = fsHasSkin;
+        boolean hasCape = fsHasCape;
+        if (!hasSkin && !hasCape) { cachedResult = null; return original; }
+        Path dir = fsDir;
         Path skinFile = dir.resolve("skin.png");
         Path capeFile = dir.resolve("cape.png");
-        boolean hasSkin = Files.isRegularFile(skinFile);
-        boolean hasCape = Files.isRegularFile(capeFile);
-        if (!hasSkin && !hasCape) return original;
 
-        long skinMtime = hasSkin ? safeMtime(skinFile) : 0L;
-        long capeMtime = hasCape ? safeMtime(capeFile) : 0L;
+        long skinMtime = fsSkinMtime;
+        long capeMtime = fsCapeMtime;
 
         if (!downloaderReady) {
-            lastCheck = System.currentTimeMillis();
+            lastCheck = now;
             try {
                 downloader = new SkinTextureDownloader(Proxy.NO_PROXY, mc.getTextureManager(), mc::execute);
                 downloaderReady = true;
@@ -108,13 +133,14 @@ public final class LagonSkin {
             loadedCapeMtime = capeMtime;
             loadedModel = model.name();
             customModel = model;
+            cachedResult = null;
             final boolean loadSkin = hasSkin;
             final boolean loadCape = hasCape;
             try {
                 if (loadSkin) {
                     Identifier id = Identifier.fromNamespaceAndPath("lagon", "skins/local_" + hashFile(skinFile));
                     downloader.downloadAndRegisterSkin(id, skinFile, "lagon://local/skin", true)
-                        .thenAccept(tex -> { if (tex != null) customBody = tex; })
+                        .thenAccept(tex -> { if (tex != null) { customBody = tex; cachedResult = null; } })
                         .exceptionally(err -> { System.err.println("[LagonMods] Skin konnte nicht geladen werden: " + err); return null; })
                         .whenComplete((v, e) -> { loading = false; });
                 } else {
@@ -123,7 +149,7 @@ public final class LagonSkin {
                 if (loadCape) {
                     Identifier id = Identifier.fromNamespaceAndPath("lagon", "capes/local_" + hashFile(capeFile));
                     downloader.downloadAndRegisterSkin(id, capeFile, "lagon://local/cape", false)
-                        .thenAccept(tex -> { if (tex != null) customCape = tex; })
+                        .thenAccept(tex -> { if (tex != null) { customCape = tex; cachedResult = null; } })
                         .exceptionally(err -> { System.err.println("[LagonMods] Cape konnte nicht geladen werden: " + err); return null; });
                 } else {
                     customCape = null;
@@ -137,11 +163,21 @@ public final class LagonSkin {
 
         if (customBody == null && customCape == null) return original;
         try {
+            if (cachedResult != null && cachedOriginal == original && cachedBodyRef == customBody
+                && cachedCapeRef == customCape && cachedModelRef == customModel) {
+                return cachedResult;
+            }
             ClientAsset.Texture body = customBody != null ? customBody : original.body();
             ClientAsset.Texture cape = customCape != null ? customCape : original.cape();
             ClientAsset.Texture elytra = customCape != null ? null : original.elytra();
             PlayerModelType model = customBody != null ? customModel : original.model();
-            return PlayerSkin.insecure(body, cape, elytra, model);
+            PlayerSkin created = PlayerSkin.insecure(body, cape, elytra, model);
+            cachedResult = created;
+            cachedOriginal = original;
+            cachedBodyRef = customBody;
+            cachedCapeRef = customCape;
+            cachedModelRef = customModel;
+            return created;
         } catch (Throwable ignored) {
             return original;
         }

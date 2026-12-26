@@ -15,6 +15,8 @@ import java.util.Properties;
 import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.lang.reflect.Field;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -315,6 +317,18 @@ public final class LagonModsClient implements ClientModInitializer {
         "itemCounterEnabled", "heartsEnabled", "heartsShowHunger"
     };
 
+    private static final Field[] MODULE_BOOL_FIELDS = new Field[MODULE_BOOLS.length];
+
+    static {
+        for (int i = 0; i < MODULE_BOOLS.length; i++) {
+            try {
+                MODULE_BOOL_FIELDS[i] = LagonModsClient.class.getField(MODULE_BOOLS[i]);
+            } catch (Throwable ignored) {
+                MODULE_BOOL_FIELDS[i] = null;
+            }
+        }
+    }
+
     // ------------------------------------------------------------ HUD-Positionen (verschiebbar, Map statt Einzelfelder)
     private static final String[] POS_IDS = {
         "fps", "tps", "coords", "keystrokes", "cps", "armor", "inventory",
@@ -331,6 +345,18 @@ public final class LagonModsClient implements ClientModInitializer {
         return p != null ? p.clone() : new int[] { -1, -1 };
     }
 
+    /** Positions-X ohne Array-Allokation (fuer HUD-Rendering pro Frame). */
+    public static int posX(String id, int fallback) {
+        int[] p = POSITIONS.get(id);
+        return p != null && p[0] >= 0 ? p[0] : fallback;
+    }
+
+    /** Positions-Y ohne Array-Allokation (fuer HUD-Rendering pro Frame). */
+    public static int posY(String id, int fallback) {
+        int[] p = POSITIONS.get(id);
+        return p != null && p[1] >= 0 ? p[1] : fallback;
+    }
+
     public static void setPos(String id, int x, int y) {
         POSITIONS.put(id, new int[] { x, y });
     }
@@ -345,6 +371,22 @@ public final class LagonModsClient implements ClientModInitializer {
     /** Eigene Taste pro Modul (id -> interner Keycode, 0 = keine). */
     public static final Map<String, Integer> MODULE_KEYS = new LinkedHashMap<>();
     private static final Map<String, Float> MODULE_SCALES = new ConcurrentHashMap<>();
+
+    private static final Map<String, Field> MODULE_FIELD_CACHE = new ConcurrentHashMap<>();
+
+    /** Gecachtes oeffentliches Boolean-Feld eines Moduls (z. B. "totems" -> totemsEnabled). */
+    static Field moduleEnabledField(String id) {
+        if (id == null) return null;
+        Field cached = MODULE_FIELD_CACHE.get(id);
+        if (cached != null) return cached;
+        try {
+            Field f = LagonModsClient.class.getField(id + "Enabled");
+            MODULE_FIELD_CACHE.put(id, f);
+            return f;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     public static int moduleKey(String id) {
         Integer v = MODULE_KEYS.get(id);
@@ -425,8 +467,8 @@ public final class LagonModsClient implements ClientModInitializer {
             case "bgEnabled": hudBgEnabled = !hudBgEnabled; break;
             default:
                 try {
-                    Field f = LagonModsClient.class.getField(id + "Enabled");
-                    f.setBoolean(null, !f.getBoolean(null));
+                    Field f = moduleEnabledField(id);
+                    if (f != null) f.setBoolean(null, !f.getBoolean(null));
                 } catch (Throwable ignored) { /* unbekanntes Modul */ }
                 if ("togglesneak".equals(id) && !toggleSneakEnabled) sneakToggled = false;
                 if ("hitboxes".equals(id)) ensureHitboxes(Minecraft.getInstance());
@@ -464,6 +506,13 @@ public final class LagonModsClient implements ClientModInitializer {
     private static Double oldGlintStrength = null;
     public static final Set<Integer> keysDown = ConcurrentHashMap.newKeySet();
     public static final Set<Integer> mouseDown = ConcurrentHashMap.newKeySet();
+    private static final AtomicLongArray KEY_BITS = new AtomicLongArray(9);
+    private static final AtomicInteger MOUSE_BITS = new AtomicInteger(0);
+
+    private static void clearInputBits() {
+        for (int i = 0; i < KEY_BITS.length(); i++) KEY_BITS.set(i, 0L);
+        MOUSE_BITS.set(0);
+    }
 
     public static void toggleStopwatch() {
         if (stopwatchRunning) {
@@ -498,20 +547,31 @@ public final class LagonModsClient implements ClientModInitializer {
         }
     }
 
+    private static volatile String counterItemsRawSeen = null;
+    private static volatile java.util.List<String> counterItemsCached = null;
+
     /** Item-Counter: Liste der konfigurierten Item-IDs (z. B. minecraft:totem_of_undying). */
     public static java.util.List<String> counterItems() {
-        java.util.List<String> out = new java.util.ArrayList<>();
         String raw = itemCounterItems;
-        if (raw == null) return out;
-        for (String s : raw.split(",")) {
-            s = s.trim();
-            if (!s.isEmpty() && !out.contains(s)) out.add(s);
+        java.util.List<String> cached = counterItemsCached;
+        if (cached != null && java.util.Objects.equals(raw, counterItemsRawSeen)) return cached;
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (raw != null) {
+            for (String s : raw.split(",")) {
+                s = s.trim();
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
         }
-        return out;
+        java.util.List<String> view = java.util.Collections.unmodifiableList(out);
+        counterItemsRawSeen = raw;
+        counterItemsCached = view;
+        return view;
     }
 
     public static void setCounterItems(java.util.List<String> list) {
         itemCounterItems = String.join(",", list);
+        counterItemsRawSeen = null;
+        counterItemsCached = null;
         saveConfig();
     }
 
@@ -540,29 +600,38 @@ public final class LagonModsClient implements ClientModInitializer {
         }
     }
 
+    private static boolean hitboxReflectInit = false;
+    private static boolean hitboxReflectOk = false;
+    private static Object hitboxDebugKey = null;
+    private static java.lang.reflect.Method hitboxIsEnabledMethod = null;
+    private static java.lang.reflect.Method hitboxToggleMethod = null;
+
     /** Schaltet die Vanilla-Entity-Hitboxen (F3+B) passend zum Hitboxes-Modul. */
     public static void ensureHitboxes(Minecraft mc) {
+        if (mc == null) return;
         Object debugEntries = LagonCompat.debugEntries(mc);
-        if (mc == null || debugEntries == null) return;
+        if (debugEntries == null) return;
         try {
-            // 26.4.1 nutzt ResourceKey<DebugScreenEntry>, 26.3 Identifier -> per Reflection kompatibel
-            Class<?> entries = Class.forName("net.minecraft.client.gui.components.debug.DebugScreenEntries");
-            Object key = entries.getField("ENTITY_HITBOXES").get(null);
-            Class<?> listCls = debugEntries.getClass();
-            java.lang.reflect.Method isEnabled = null;
-            java.lang.reflect.Method toggle = null;
-            for (java.lang.reflect.Method m : listCls.getMethods()) {
-                if (m.getParameterCount() != 1) continue;
-                if ("isCurrentlyEnabled".equals(m.getName())) isEnabled = m;
-                else if ("toggleStatus".equals(m.getName())) toggle = m;
+            if (!hitboxReflectInit) {
+                hitboxReflectInit = true;
+                // 26.4.1 nutzt ResourceKey<DebugScreenEntry>, 26.3 Identifier -> per Reflection kompatibel
+                Class<?> entries = Class.forName("net.minecraft.client.gui.components.debug.DebugScreenEntries");
+                hitboxDebugKey = entries.getField("ENTITY_HITBOXES").get(null);
+                for (java.lang.reflect.Method m : debugEntries.getClass().getMethods()) {
+                    if (m.getParameterCount() != 1) continue;
+                    if ("isCurrentlyEnabled".equals(m.getName())) hitboxIsEnabledMethod = m;
+                    else if ("toggleStatus".equals(m.getName())) hitboxToggleMethod = m;
+                }
+                hitboxReflectOk = hitboxIsEnabledMethod != null && hitboxToggleMethod != null;
             }
-            if (isEnabled == null || toggle == null) return;
-            boolean on = (Boolean) isEnabled.invoke(debugEntries, key);
+            if (!hitboxReflectOk) return;
+            boolean on = (Boolean) hitboxIsEnabledMethod.invoke(debugEntries, hitboxDebugKey);
             if (hitboxesEnabled != on) {
-                toggle.invoke(debugEntries, key);
+                hitboxToggleMethod.invoke(debugEntries, hitboxDebugKey);
             }
             hitboxesApplied = hitboxesEnabled;
         } catch (Throwable ignored) {
+            hitboxReflectOk = false;
             // Debug-Eintrag in dieser Version nicht verfuegbar
         }
     }
@@ -639,6 +708,14 @@ public final class LagonModsClient implements ClientModInitializer {
 
     public static List<String> profiles() {
         return new ArrayList<>(PROFILES);
+    }
+
+    public static int profileCount() {
+        return PROFILES.size();
+    }
+
+    public static String profileAt(int index) {
+        return index >= 0 && index < PROFILES.size() ? PROFILES.get(index) : null;
     }
 
     public static String activeProfile() {
@@ -738,6 +815,7 @@ public final class LagonModsClient implements ClientModInitializer {
         zoomKeyDown = false;
         keysDown.clear();
         mouseDown.clear();
+        clearInputBits();
         try {
             boolean wantFps = fpsBoost;
             if (fpsBoostApplied) setFpsBoost(mc, false);
@@ -846,16 +924,32 @@ public final class LagonModsClient implements ClientModInitializer {
 
     public static void onKeyState(int key, boolean down) {
         if (key <= 0 || key >= 512) return;
+        int idx = key >>> 6;
+        long mask = 1L << (key & 63);
+        while (true) {
+            long cur = KEY_BITS.get(idx);
+            long next = down ? (cur | mask) : (cur & ~mask);
+            if (cur == next || KEY_BITS.compareAndSet(idx, cur, next)) break;
+        }
         if (down) keysDown.add(key);
         else keysDown.remove(key);
     }
 
     public static boolean isKeyDown(int key) {
-        return keysDown.contains(key);
+        if (key <= 0 || key >= 512) return false;
+        return (KEY_BITS.get(key >>> 6) & (1L << (key & 63))) != 0L;
     }
 
     public static void onMouseButton(int button, boolean down, boolean playing) {
         if (button <= 0) return;
+        if (button < 32) {
+            int mask = 1 << button;
+            while (true) {
+                int cur = MOUSE_BITS.get();
+                int next = down ? (cur | mask) : (cur & ~mask);
+                if (cur == next || MOUSE_BITS.compareAndSet(cur, next)) break;
+            }
+        }
         if (down) mouseDown.add(button);
         else mouseDown.remove(button);
         if (!down || !playing) return;
@@ -872,7 +966,8 @@ public final class LagonModsClient implements ClientModInitializer {
     }
 
     public static boolean isMouseDown(int button) {
-        return mouseDown.contains(button);
+        if (button <= 0 || button >= 32) return false;
+        return (MOUSE_BITS.get() & (1 << button)) != 0;
     }
 
     private static void pruneClicks(ArrayDeque<Long> queue, long now) {
@@ -891,6 +986,7 @@ public final class LagonModsClient implements ClientModInitializer {
     public static void clearInputState() {
         keysDown.clear();
         mouseDown.clear();
+        clearInputBits();
     }
 
     // ------------------------------------------------------------ TPS (Server-Ticks)
@@ -1019,10 +1115,11 @@ public final class LagonModsClient implements ClientModInitializer {
             int y = posY(p, id, -1);
             if (x >= 0 && y >= 0) POSITIONS.put(id, new int[] { x, y });
         }
-        for (String name : MODULE_BOOLS) {
+        for (int i = 0; i < MODULE_BOOLS.length; i++) {
+            Field f = MODULE_BOOL_FIELDS[i];
+            if (f == null) continue;
             try {
-                Field f = LagonModsClient.class.getField(name);
-                f.setBoolean(null, bool(p, name, f.getBoolean(null)));
+                f.setBoolean(null, bool(p, MODULE_BOOLS[i], f.getBoolean(null)));
             } catch (Throwable ignored) { /* unbekanntes Feld */ }
         }
         toggleSneakKey = key(p, "toggleSneakKey", toggleSneakKey);
@@ -1126,9 +1223,11 @@ public final class LagonModsClient implements ClientModInitializer {
             p.setProperty("pos." + id + ".x", String.valueOf(pos != null ? pos[0] : -1));
             p.setProperty("pos." + id + ".y", String.valueOf(pos != null ? pos[1] : -1));
         }
-        for (String name : MODULE_BOOLS) {
+        for (int i = 0; i < MODULE_BOOLS.length; i++) {
+            Field f = MODULE_BOOL_FIELDS[i];
+            if (f == null) continue;
             try {
-                p.setProperty(name, String.valueOf(LagonModsClient.class.getField(name).getBoolean(null)));
+                p.setProperty(MODULE_BOOLS[i], String.valueOf(f.getBoolean(null)));
             } catch (Throwable ignored) { /* unbekanntes Feld */ }
         }
         p.setProperty("toggleSneakKey", String.valueOf(toggleSneakKey));

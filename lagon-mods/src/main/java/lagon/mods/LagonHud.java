@@ -3,9 +3,10 @@ package lagon.mods;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Locale;
+import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -51,6 +52,97 @@ public final class LagonHud {
     private static final List<ModuleBox> boxes = new ArrayList<>();
     private static java.lang.reflect.Field destroyProgressField = null;
 
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    private static final EquipmentSlot[] ARMOR_SLOTS = {
+        EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
+    private static final ItemStack[] ARMOR_STACKS = new ItemStack[6];
+    private static final String[] ARMOR_TEXTS = new String[6];
+    private static final int[] ARMOR_WIDTHS = new int[6];
+    private static final int[] ARMOR_COLORS = new int[6];
+    private static final String[] HELD_LINES = new String[2];
+    private static final int[] HELD_COLORS = new int[2];
+    private static final String[] BLOCK_LINES = new String[8];
+    private static final int[] BLOCK_COLORS = new int[8];
+    private static final String[] EFFECT_LINES = new String[8];
+    private static final int[] EFFECT_COLORS = new int[8];
+    private static String[] ITEM_COUNTER_LINES = new String[8];
+    private static int[] ITEM_COUNTER_COLORS = new int[8];
+    private static int heldCount = 0, blockCount = 0, effectCount = 0, itemCounterCount = 0;
+
+    private static final LagonPerf.TextSlot S_FPS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_TPS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_COORDS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_PING = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_CLOCK = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_GAMETIME = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_SESSION = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_MEMORY = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_SPEED = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_PLAYERS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_BIOME = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_COMPASS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_NETHER = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_TOTEMS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_REACH = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_HEALTH = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_XP = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_HELD = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_ITEMNAME = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_BLOCK = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_STOPWATCH = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_EFFECTS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_FRAMETIME = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_SATURATION = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_ARMORPOINTS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_CHUNK = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_ROTATION = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_WEATHER = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_DIFFICULTY = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_SERVER = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_OVERWORLD = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_ARROWS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_PEARLS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_GAPPLES = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_CRYSTALS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_XPBOTTLES = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_MOVESTATE = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_AIR = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_DATE = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_FALLDIST = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_ABSORPTION = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_LAGONINFO = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_SPRINTSTATUS = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_OFFHAND = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_COOLDOWN = new LagonPerf.TextSlot();
+    private static final LagonPerf.TextSlot S_ITEMCOUNTER = new LagonPerf.TextSlot();
+
+    private static long nowMs = 0L;
+    private static int fpsColor = TEXT, tpsColor = TEXT, pingColor = TEXT, totemColor = TEXT, cooldownColor = TEXT;
+    private static int lastPing = 0;
+    private static String coordsLine1 = "", coordsLine2 = null;
+    private static int coordsW = 0, coordsH = 14;
+    private static String cpsText = "";
+    private static int cpsW = 0, cpsLastL = -1, cpsLastR = -1;
+    private static Font keyFont = null;
+    private static final Map<String, Integer> KEY_WIDTHS = new HashMap<>();
+    private static final String[] COUNT_TEXT = new String[65];
+    private static final double[] RING_COS = new double[120];
+    private static final double[] RING_SIN = new double[120];
+    private static String trLang = null;
+    private static boolean trDe = false, trZh = false;
+    private static final Map<String, String> TR_CACHE = new HashMap<>();
+
+    static {
+        for (int i = 0; i < COUNT_TEXT.length; i++) COUNT_TEXT[i] = String.valueOf(i);
+        for (int i = 0; i < RING_COS.length; i++) {
+            double a = Math.toRadians(i * 3 - 90);
+            RING_COS[i] = Math.cos(a);
+            RING_SIN[i] = Math.sin(a);
+        }
+    }
+
     private LagonHud() {
     }
 
@@ -67,17 +159,19 @@ public final class LagonHud {
             g.fill(x, y, x + w, y + h, color);
             return;
         }
+        int[] insets = LagonPerf.roundInsets(r);
         for (int row = 0; row < r; row++) {
-            double dy = r - row - 0.5;
-            int inset = (int) Math.round(r - Math.sqrt(Math.max(0.0, r * r - dy * dy)));
+            int inset = insets[row];
             g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
             g.fill(x + inset, y + h - row - 1, x + w - inset, y + h - row, color);
         }
         g.fill(x, y + r, x + w, y + h - r, color);
     }
 
+    private static int frameBoxColor = 0x66000000;
+
     private static int boxColor() {
-        return LagonModsClient.hudBgEnabled ? LagonModsClient.hudBgArgb() : 0x66000000;
+        return frameBoxColor;
     }
 
     private static void txt(LagonGraphics g, String text, int x, int y, int color) {
@@ -156,44 +250,75 @@ public final class LagonHud {
 
     private static void render(LagonGraphics g, Minecraft mc, boolean editor, String hoverId, String dragId) {
         Font font = mc.font;
+        long now = System.currentTimeMillis();
+        nowMs = now;
+        LagonPerf.refreshLanguage(mc);
+        LocalPlayer player = mc.player;
         LagonModsClient.ensureFpsBoost(mc);
         float scale = clamp(LagonModsClient.hudScale * 0.78f, 0.35f, 2.0f);
         int sw = g.guiWidth();
         int sh = g.guiHeight();
+        frameBoxColor = LagonModsClient.hudBgEnabled ? LagonModsClient.hudBgArgb() : 0x66000000;
+        int boxCol = frameBoxColor;
         if (editor) boxes.clear();
 
         // ---- FPS (Standard oben links)
         if (LagonModsClient.fpsEnabled) {
+            if (S_FPS.due(now, 100L)) {
+                int fps = mc.getFps();
+                S_FPS.text = "FPS " + fps;
+                fpsColor = fps >= 60 ? GREEN : (fps >= 30 ? GOLD : RED);
+            }
             float sc = scale * LagonModsClient.moduleScale("fps");
-            int fps = mc.getFps();
-            String value = "FPS " + fps;
-            int color = fps >= 60 ? GREEN : (fps >= 30 ? GOLD : RED);
-            int w = font.width(value) + 8;
-            int[] pos = resolvePos("fps", 6, 6);
-            if (editor) editorBox(g, font, "fps", "FPS", pos[0], pos[1], w, 14, sc, hoverId, dragId);
-            push(g, pos[0], pos[1], sc);
-            drawTextBox(g, font, value, color);
+            int w = font.width(S_FPS.text) + 8;
+            int px = LagonModsClient.posX("fps", 6);
+            int py = LagonModsClient.posY("fps", 6);
+            if (editor) editorBox(g, font, "fps", "FPS", px, py, w, 14, sc, hoverId, dragId);
+            push(g, px, py, sc);
+            fillRound(g, 0, 0, w, 14, 3, boxCol);
+            txt(g, S_FPS.text, 4, 3, fpsColor);
+            pop(g);
+        }
+
+        // ---- TPS (direkt unter FPS)
+        if (LagonModsClient.tpsEnabled) {
+            if (S_TPS.due(now, 250L)) {
+                float tps = LagonModsClient.getTps();
+                S_TPS.text = "TPS " + LagonPerf.f1(tps);
+                tpsColor = tps >= 19.5f ? GREEN : (tps >= 15.0f ? GOLD : RED);
+            }
+            float sc = scale * LagonModsClient.moduleScale("tps");
+            int w = font.width(S_TPS.text) + 8;
+            int px = LagonModsClient.posX("tps", 6);
+            int py = LagonModsClient.posY("tps", 23);
+            if (editor) editorBox(g, font, "tps", "TPS", px, py, w, 14, sc, hoverId, dragId);
+            push(g, px, py, sc);
+            fillRound(g, 0, 0, w, 14, 3, boxCol);
+            txt(g, S_TPS.text, 4, 3, tpsColor);
             pop(g);
         }
 
         // ---- Koordinaten
         if (LagonModsClient.coordsEnabled) {
-            LocalPlayer p = mc.player;
-            String line1 = String.format(Locale.ROOT, "XYZ %d %d %d",
-                (int) Math.floor(p.getX()), (int) Math.floor(p.getY()), (int) Math.floor(p.getZ()));
-            String line2 = null;
-            if (LagonModsClient.coordsShowDirection) {
-                line2 = "Facing " + facingLetter(p.getDirection());
+            if (S_COORDS.due(now, 50L)) {
+                int bx = (int) Math.floor(player.getX());
+                int by = (int) Math.floor(player.getY());
+                int bz = (int) Math.floor(player.getZ());
+                coordsLine1 = "XYZ " + bx + " " + by + " " + bz;
+                coordsLine2 = LagonModsClient.coordsShowDirection ? "Facing " + facingLetter(player.getDirection()) : null;
+                int w = font.width(coordsLine1);
+                if (coordsLine2 != null) w = Math.max(w, font.width(coordsLine2));
+                coordsW = w + 8;
+                coordsH = coordsLine2 != null ? 24 : 14;
             }
-            int w = font.width(line1);
-            if (line2 != null) w = Math.max(w, font.width(line2));
-            w += 8;
-            int h = line2 != null ? 24 : 14;
             float sc = scale * LagonModsClient.moduleScale("coords");
-            int[] pos = resolvePos("coords", 6, 40);
-            if (editor) editorBox(g, font, "coords", "Coords", pos[0], pos[1], w, h, sc, hoverId, dragId);
-            push(g, pos[0], pos[1], sc);
-            drawCoordsBox(g, font, line1, line2);
+            int px = LagonModsClient.posX("coords", 6);
+            int py = LagonModsClient.posY("coords", 40);
+            if (editor) editorBox(g, font, "coords", "Coords", px, py, coordsW, coordsH, sc, hoverId, dragId);
+            push(g, px, py, sc);
+            fillRound(g, 0, 0, coordsW, coordsH, 3, boxCol);
+            txt(g, coordsLine1, 4, 3, TEXT);
+            if (coordsLine2 != null) txt(g, coordsLine2, 4, 13, GOLD);
             pop(g);
         }
 
@@ -206,81 +331,99 @@ public final class LagonHud {
             int kh = full ? 74 : 86;
             float sc = scale * LagonModsClient.moduleScale("keystrokes");
             int defY = Math.round(sh / 2.0f - (kh * sc) / 2.0f);
-            int[] pos = resolvePos("keystrokes", 6, defY);
-            ksX = pos[0];
-            ksY = pos[1];
+            int px = LagonModsClient.posX("keystrokes", 6);
+            int py = LagonModsClient.posY("keystrokes", defY);
+            ksX = px;
+            ksY = py;
             ksH = kh;
-            if (editor) editorBox(g, font, "keystrokes", "Keystrokes", pos[0], pos[1], kw, kh, sc, hoverId, dragId);
-            push(g, pos[0], pos[1], sc);
+            if (editor) editorBox(g, font, "keystrokes", "Keystrokes", px, py, kw, kh, sc, hoverId, dragId);
+            push(g, px, py, sc);
             if (full) drawFullKeyboard(g, mc, font);
             else drawCompactKeystrokes(g, mc, font);
             pop(g);
         }
         if (LagonModsClient.cpsEnabled) {
-            String text = "LMB " + LagonModsClient.getCps(true) + "  RMB " + LagonModsClient.getCps(false);
-            int w = font.width(text) + 8;
+            int lmb = LagonModsClient.getCps(true);
+            int rmb = LagonModsClient.getCps(false);
+            if (lmb != cpsLastL || rmb != cpsLastR || cpsW <= 0) {
+                cpsLastL = lmb;
+                cpsLastR = rmb;
+                cpsText = "LMB " + lmb + "  RMB " + rmb;
+                cpsW = font.width(cpsText) + 8;
+            }
             float sc = scale * LagonModsClient.moduleScale("cps");
             int defX = 6;
-            int defY = LagonModsClient.keystrokesEnabled ? ksY + Math.round(ksH * scale * LagonModsClient.moduleScale("keystrokes")) + 4 : Math.round(sh / 2.0f + 30);
-            if (LagonModsClient.keystrokesEnabled && LagonModsClient.getPos("cps")[0] >= 0
-                && LagonModsClient.getPos("cps")[1] < 0) {
-                defY = LagonModsClient.getPos("cps")[1] >= 0 ? LagonModsClient.getPos("cps")[1] : defY;
-            }
-            int[] pos = resolvePos("cps", defX, defY);
-            if (editor) editorBox(g, font, "cps", "CPS", pos[0], pos[1], w, 14, sc, hoverId, dragId);
-            push(g, pos[0], pos[1], sc);
-            drawCpsBox(g, font);
+            int defY = LagonModsClient.keystrokesEnabled
+                ? ksY + Math.round(ksH * scale * LagonModsClient.moduleScale("keystrokes")) + 4
+                : Math.round(sh / 2.0f + 30);
+            int px = LagonModsClient.posX("cps", defX);
+            int py = LagonModsClient.posY("cps", defY);
+            if (editor) editorBox(g, font, "cps", "CPS", px, py, cpsW, 14, sc, hoverId, dragId);
+            push(g, px, py, sc);
+            fillRound(g, 0, 0, cpsW, 14, 3, boxCol);
+            txt(g, cpsText, 4, 3, TEXT);
             pop(g);
         }
 
         // ---- Rüstung + Hand/Nebenhand + Schutz (Standard unten links)
-        if (LagonModsClient.armorEnabled && mc.player != null) {
-            java.util.List<ItemStack> stacks = new java.util.ArrayList<>();
-            EquipmentSlot[] armorSlots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
-            for (EquipmentSlot slot : armorSlots) {
-                ItemStack st = mc.player.getItemBySlot(slot);
-                if (!st.isEmpty()) stacks.add(st);
+        if (LagonModsClient.armorEnabled && player != null) {
+            int stackCount = 0;
+            for (EquipmentSlot slot : ARMOR_SLOTS) {
+                ItemStack st = player.getItemBySlot(slot);
+                if (!st.isEmpty()) {
+                    ARMOR_STACKS[stackCount] = st;
+                    stackCount++;
+                }
             }
-            ItemStack off = mc.player.getOffhandItem();
-            if (!off.isEmpty()) stacks.add(off);
-            ItemStack main = mc.player.getMainHandItem();
-            if (!main.isEmpty()) stacks.add(main);
-            int prot = LagonModsClient.armorShowProtection ? Math.min(80, mc.player.getArmorValue() * 4) : -1;
-            int maxText = 0;
-            if (prot >= 0) maxText = Math.max(maxText, font.width(tr("protection") + " " + prot + "%"));
-            for (ItemStack st : stacks) maxText = Math.max(maxText, font.width(armorText(st)));
-            int rows = stacks.size() + (prot >= 0 ? 1 : 0);
+            ItemStack off = player.getOffhandItem();
+            if (!off.isEmpty()) { ARMOR_STACKS[stackCount] = off; stackCount++; }
+            ItemStack main = player.getMainHandItem();
+            if (!main.isEmpty()) { ARMOR_STACKS[stackCount] = main; stackCount++; }
+            int prot = LagonModsClient.armorShowProtection ? Math.min(80, player.getArmorValue() * 4) : -1;
+            String protText = prot >= 0 ? tr("protection") + " " + prot + "%" : null;
+            int protW = protText != null ? font.width(protText) : 0;
+            int maxText = protW;
+            for (int i = 0; i < stackCount; i++) {
+                ItemStack st = ARMOR_STACKS[i];
+                String text = armorText(st);
+                ARMOR_TEXTS[i] = text;
+                int color = TEXT;
+                if (st.isDamageableItem() && st.getMaxDamage() > 0) {
+                    float pct = Math.max(0, st.getMaxDamage() - st.getDamageValue()) * 100f / st.getMaxDamage();
+                    color = pct >= 60f ? GREEN : (pct >= 30f ? GOLD : RED);
+                }
+                ARMOR_COLORS[i] = color;
+                int tw = text.isEmpty() ? 0 : font.width(text);
+                ARMOR_WIDTHS[i] = tw;
+                if (tw > maxText) maxText = tw;
+            }
+            int rows = stackCount + (prot >= 0 ? 1 : 0);
             if (rows > 0) {
                 int w = maxText > 0 ? 26 + maxText : 18;
                 int h = rows * 19 - 1;
                 float sc = scale * LagonModsClient.moduleScale("armor");
                 int defY = Math.round(sh - 6 - h * sc);
-                int[] pos = resolvePos("armor", 6, defY);
-                if (editor) editorBox(g, font, "armor", "Armor", pos[0], pos[1], w, h, sc, hoverId, dragId);
-                push(g, pos[0], pos[1], sc);
+                int px = LagonModsClient.posX("armor", 6);
+                int py = LagonModsClient.posY("armor", defY);
+                if (editor) editorBox(g, font, "armor", "Armor", px, py, w, h, sc, hoverId, dragId);
+                push(g, px, py, sc);
                 int row = 0;
-                if (prot >= 0) {
-                    String ptxt = tr("protection") + " " + prot + "%";
-                    int tw = font.width(ptxt);
-                    fillRound(g, 0, 0, 18, 18, 2, boxColor());
-                    fillRound(g, 20, 2, tw + 6, 14, 3, boxColor());
-                    txt(g, ptxt, 23, 5, prot >= 60 ? GREEN : (prot >= 30 ? GOLD : TEXT));
+                if (protText != null) {
+                    fillRound(g, 0, 0, 18, 18, 1, boxCol);
+                    fillRound(g, 20, 2, protW + 6, 14, 2, boxCol);
+                    txt(g, protText, 23, 5, prot >= 60 ? GREEN : (prot >= 30 ? GOLD : TEXT));
                     row = 1;
                 }
-                for (ItemStack st : stacks) {
+                for (int i = 0; i < stackCount; i++) {
                     int y = row * 19;
-                    fillRound(g, 0, y, 18, 18, 2, boxColor());
+                    ItemStack st = ARMOR_STACKS[i];
+                    fillRound(g, 0, y, 18, 18, 1, boxCol);
                     g.item(st, 1, y + 1);
-                    String text = armorText(st);
+                    String text = ARMOR_TEXTS[i];
                     if (!text.isEmpty()) {
-                        int tw = font.width(text);
-                        int color = TEXT;
-                        if (st.isDamageableItem() && st.getMaxDamage() > 0) {
-                            float pct = Math.max(0, st.getMaxDamage() - st.getDamageValue()) * 100f / st.getMaxDamage();
-                            color = pct >= 60f ? GREEN : (pct >= 30f ? GOLD : RED);
-                        }
-                        fillRound(g, 20, y + 2, tw + 6, 14, 3, boxColor());
-                        txt(g, text, 23, y + 5, color);
+                        int tw = ARMOR_WIDTHS[i];
+                        fillRound(g, 20, y + 2, tw + 6, 14, 2, boxCol);
+                        txt(g, text, 23, y + 5, ARMOR_COLORS[i]);
                     }
                     row++;
                 }
@@ -293,10 +436,11 @@ public final class LagonHud {
             float sc = scale * LagonModsClient.moduleScale("inventory");
             int defX = Math.round(sw - 6 - 162 * sc);
             int defY = Math.round(sh / 2.0f - (72 * sc) / 2.0f);
-            int[] pos = resolvePos("inventory", defX, defY);
-            if (editor) editorBox(g, font, "inventory", "Inventory", pos[0], pos[1], 162, 72, sc, hoverId, dragId);
-            push(g, pos[0], pos[1], sc);
-            drawInventory(g, mc, font);
+            int px = LagonModsClient.posX("inventory", defX);
+            int py = LagonModsClient.posY("inventory", defY);
+            if (editor) editorBox(g, font, "inventory", "Inventory", px, py, 162, 72, sc, hoverId, dragId);
+            push(g, px, py, sc);
+            drawInventory(g, mc, font, boxCol);
             pop(g);
         }
         LagonModsClient.ensureHitboxes(mc);
@@ -304,406 +448,516 @@ public final class LagonHud {
         LagonModsClient.ensureNoGlint(mc);
 
         // ================================================================ Neue Info-/HUD-Module
-        LocalPlayer player = mc.player;
         // ---- Wasserzeichen (Mitte oben)
         if (LagonModsClient.watermarkEnabled) {
+            int waW = font.width("LAGON");
             String wa = "LAGON", wb = "CLIENT";
-            int ww = font.width(wa) + 4 + font.width(wb) + 10;
+            int ww = waW + 4 + font.width(wb) + 10;
             int wh = 16;
             float sc = scale * LagonModsClient.moduleScale("watermark");
             int defX = Math.round(sw / 2.0f - (ww * sc) / 2.0f);
-            int[] pos = resolvePos("watermark", defX, 6);
-            if (editor) editorBox(g, font, "watermark", "Watermark", pos[0], pos[1], ww, wh, sc, hoverId, dragId);
-            push(g, pos[0], pos[1], sc);
-            fillRound(g, 0, 0, ww, wh, 4, boxColor());
+            int px = LagonModsClient.posX("watermark", defX);
+            int py = LagonModsClient.posY("watermark", 6);
+            if (editor) editorBox(g, font, "watermark", "Watermark", px, py, ww, wh, sc, hoverId, dragId);
+            push(g, px, py, sc);
+            fillRound(g, 0, 0, ww, wh, 4, boxCol);
             g.text(font, wa, 5, 4, GOLD, true);
-            g.text(font, wb, 5 + font.width(wa) + 4, 4, RED, true);
+            g.text(font, wb, 5 + waW + 4, 4, RED, true);
             pop(g);
         }
         // ---- Ping
         if (LagonModsClient.pingEnabled) {
-            int ping = 0;
-            try {
-                if (mc.getConnection() != null && player != null) {
-                    net.minecraft.client.multiplayer.PlayerInfo pi = mc.getConnection().getPlayerInfo(player.getUUID());
-                    if (pi != null) ping = pi.getLatency();
-                }
-            } catch (Throwable ignored) { /* offline */ }
-            int color = ping <= 80 ? GREEN : (ping <= 150 ? GOLD : RED);
-            lineModule(g, mc, font, "ping", "Ping " + ping + " ms", color, 6, true, scale, editor, hoverId, dragId);
+            if (S_PING.due(now, 500L)) {
+                int ping = 0;
+                try {
+                    if (mc.getConnection() != null && player != null) {
+                        net.minecraft.client.multiplayer.PlayerInfo pi = mc.getConnection().getPlayerInfo(player.getUUID());
+                        if (pi != null) ping = pi.getLatency();
+                    }
+                } catch (Throwable ignored) { /* offline */ }
+                lastPing = ping;
+                S_PING.text = "Ping " + ping + " ms";
+                pingColor = ping <= 80 ? GREEN : (ping <= 150 ? GOLD : RED);
+            }
+            lineModule(g, mc, font, "ping", S_PING.text, pingColor, 6, true, scale, editor, hoverId, dragId);
         }
         // ---- Uhrzeit (echte Zeit)
         if (LagonModsClient.clockEnabled) {
-            String t = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
-            lineModule(g, mc, font, "clock", "Time " + t, TEXT, 23, true, scale, editor, hoverId, dragId);
+            if (S_CLOCK.due(now, 250L)) {
+                S_CLOCK.text = "Time " + LocalTime.now().format(TIME_FMT);
+            }
+            lineModule(g, mc, font, "clock", S_CLOCK.text, TEXT, 23, true, scale, editor, hoverId, dragId);
         }
         // ---- Minecraft-Zeit (Tag + Uhrzeit)
         if (LagonModsClient.gameTimeEnabled && mc.level != null) {
-            try {
-                long t = LagonCompat.overworldClockTime(mc.level);
-                long day = Math.floorDiv(t, 24000L) + 1L;
-                long tod = Math.floorMod(t, 24000L);
-                int hours = (int) ((tod / 1000L + 6L) % 24L);
-                int mins = (int) ((tod % 1000L) * 60L / 1000L);
-                String s = String.format(Locale.ROOT, "Day %d · %02d:%02d", day, hours, mins);
-                lineModule(g, mc, font, "gameTime", s, GOLD, 40, true, scale, editor, hoverId, dragId);
-            } catch (Throwable ignored) { /* egal */ }
+            if (S_GAMETIME.due(now, 250L)) {
+                try {
+                    long t = LagonCompat.overworldClockTime(mc.level);
+                    long day = Math.floorDiv(t, 24000L) + 1L;
+                    long tod = Math.floorMod(t, 24000L);
+                    int hours = (int) ((tod / 1000L + 6L) % 24L);
+                    int mins = (int) ((tod % 1000L) * 60L / 1000L);
+                    S_GAMETIME.text = "Day " + day + " · " + LagonPerf.two(hours) + ":" + LagonPerf.two(mins);
+                } catch (Throwable ignored) { /* egal */ }
+            }
+            lineModule(g, mc, font, "gameTime", S_GAMETIME.text, GOLD, 40, true, scale, editor, hoverId, dragId);
         }
         // ---- Session-Zeit
         if (LagonModsClient.sessionEnabled) {
-            long sec = Math.max(0L, (System.currentTimeMillis() - LagonModsClient.sessionStart) / 1000L);
-            String s = String.format(Locale.ROOT, "Session %02d:%02d:%02d", sec / 3600L, (sec / 60L) % 60L, sec % 60L);
-            lineModule(g, mc, font, "session", s, TEXT, 57, true, scale, editor, hoverId, dragId);
+            if (S_SESSION.due(now, 250L)) {
+                long sec = Math.max(0L, (now - LagonModsClient.sessionStart) / 1000L);
+                S_SESSION.text = "Session " + LagonPerf.two((int) (sec / 3600L)) + ":" + LagonPerf.two((int) ((sec / 60L) % 60L)) + ":" + LagonPerf.two((int) (sec % 60L));
+            }
+            lineModule(g, mc, font, "session", S_SESSION.text, TEXT, 57, true, scale, editor, hoverId, dragId);
         }
         // ---- Speicher (RAM)
         if (LagonModsClient.memoryEnabled) {
-            Runtime rt = Runtime.getRuntime();
-            long used = (rt.totalMemory() - rt.freeMemory()) / 1048576L;
-            long max = rt.maxMemory() / 1048576L;
-            lineModule(g, mc, font, "memory", "RAM " + used + " / " + max + " MB", TEXT, 74, true, scale, editor, hoverId, dragId);
+            if (S_MEMORY.due(now, 500L)) {
+                Runtime rt = Runtime.getRuntime();
+                long used = (rt.totalMemory() - rt.freeMemory()) / 1048576L;
+                long max = rt.maxMemory() / 1048576L;
+                S_MEMORY.text = "RAM " + used + " / " + max + " MB";
+            }
+            lineModule(g, mc, font, "memory", S_MEMORY.text, TEXT, 74, true, scale, editor, hoverId, dragId);
         }
         // ---- Geschwindigkeit
         if (LagonModsClient.speedEnabled && player != null) {
-            double sp = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z) * 20.0;
-            lineModule(g, mc, font, "speed", String.format(Locale.ROOT, "Speed %.2f m/s", sp), TEXT, 91, true, scale, editor, hoverId, dragId);
+            if (S_SPEED.due(now, 50L)) {
+                double sp = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z) * 20.0;
+                S_SPEED.text = "Speed " + LagonPerf.f2(sp) + " m/s";
+            }
+            lineModule(g, mc, font, "speed", S_SPEED.text, TEXT, 91, true, scale, editor, hoverId, dragId);
         }
         // ---- Spieleranzahl
         if (LagonModsClient.playersEnabled) {
-            int count = 0;
-            try { if (mc.getConnection() != null) count = mc.getConnection().getOnlinePlayers().size(); } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "players", "Players " + count, TEXT, 108, true, scale, editor, hoverId, dragId);
+            if (S_PLAYERS.due(now, 500L)) {
+                int count = 0;
+                try { if (mc.getConnection() != null) count = mc.getConnection().getOnlinePlayers().size(); } catch (Throwable ignored) { /* egal */ }
+                S_PLAYERS.text = "Players " + count;
+            }
+            lineModule(g, mc, font, "players", S_PLAYERS.text, TEXT, 108, true, scale, editor, hoverId, dragId);
         }
         // ---- Biom
         if (LagonModsClient.biomeEnabled && player != null && mc.level != null) {
-            String biome = "?";
-            try {
-                String reg = LagonCompat.biomeName(mc.level, player.blockPosition());
-                int idx = reg.indexOf(':');
-                String raw = idx >= 0 ? reg.substring(idx + 1) : reg;
-                raw = raw.replace('_', ' ');
-                if (!raw.isEmpty()) biome = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "biome", "Biome: " + biome, TEXT, 70, false, scale, editor, hoverId, dragId);
+            if (S_BIOME.due(now, 500L)) {
+                String biome = "?";
+                try {
+                    String reg = LagonCompat.biomeName(mc.level, player.blockPosition());
+                    int idx = reg.indexOf(':');
+                    String raw = idx >= 0 ? reg.substring(idx + 1) : reg;
+                    raw = raw.replace('_', ' ');
+                    if (!raw.isEmpty()) biome = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
+                } catch (Throwable ignored) { /* egal */ }
+                S_BIOME.text = "Biome: " + biome;
+            }
+            lineModule(g, mc, font, "biome", S_BIOME.text, TEXT, 70, false, scale, editor, hoverId, dragId);
         }
         // ---- Blickrichtung / Kompass
         if (LagonModsClient.compassEnabled && player != null) {
-            int yaw = Math.round(((player.getYRot() % 360f) + 360f) % 360f);
-            lineModule(g, mc, font, "compass", "Facing " + facingLetter(player.getDirection()) + " " + yaw + "°", GOLD, 87, false, scale, editor, hoverId, dragId);
+            if (S_COMPASS.due(now, 50L)) {
+                int yaw = Math.round(((player.getYRot() % 360f) + 360f) % 360f);
+                S_COMPASS.text = "Facing " + facingLetter(player.getDirection()) + " " + yaw + "°";
+            }
+            lineModule(g, mc, font, "compass", S_COMPASS.text, GOLD, 87, false, scale, editor, hoverId, dragId);
         }
         // ---- Nether-Koordinaten
         if (LagonModsClient.netherEnabled && player != null) {
-            boolean inNether = false;
-            try { inNether = mc.level != null && mc.level.dimension() == net.minecraft.world.level.Level.NETHER; } catch (Throwable ignored) { /* egal */ }
-            String s;
-            long py = (long) Math.floor(player.getY());
-            if (inNether) {
-                long ox = (long) Math.floor(player.getX() * 8.0);
-                long oz = (long) Math.floor(player.getZ() * 8.0);
-                s = "Overworld " + ox + ", " + py + ", " + oz;
-            } else {
-                long nx = (long) Math.floor(player.getX() / 8.0);
-                long nz = (long) Math.floor(player.getZ() / 8.0);
-                s = "Nether " + nx + ", " + py + ", " + nz;
+            if (S_NETHER.due(now, 100L)) {
+                boolean inNether = false;
+                try { inNether = mc.level != null && mc.level.dimension() == net.minecraft.world.level.Level.NETHER; } catch (Throwable ignored) { /* egal */ }
+                String s;
+                long py = (long) Math.floor(player.getY());
+                if (inNether) {
+                    long ox = (long) Math.floor(player.getX() * 8.0);
+                    long oz = (long) Math.floor(player.getZ() * 8.0);
+                    s = "Overworld " + ox + ", " + py + ", " + oz;
+                } else {
+                    long nx = (long) Math.floor(player.getX() / 8.0);
+                    long nz = (long) Math.floor(player.getZ() / 8.0);
+                    s = "Nether " + nx + ", " + py + ", " + nz;
+                }
+                S_NETHER.text = s;
             }
-            lineModule(g, mc, font, "nether", s, TEXT, 104, false, scale, editor, hoverId, dragId);
+            lineModule(g, mc, font, "nether", S_NETHER.text, TEXT, 104, false, scale, editor, hoverId, dragId);
         }
         // ---- Totem-Zähler
         if (LagonModsClient.totemsEnabled && player != null) {
-            int totems = 0;
-            try {
-                Inventory inv = player.getInventory();
-                for (int i = 0; i < 36; i++) {
-                    ItemStack st = inv.getItem(i);
-                    if (!st.isEmpty() && st.is(Items.TOTEM_OF_UNDYING)) totems += st.getCount();
-                }
-                ItemStack off = player.getOffhandItem();
-                if (!off.isEmpty() && off.is(Items.TOTEM_OF_UNDYING)) totems += off.getCount();
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "totems", "Totems " + totems, totems > 0 ? GOLD : TEXT, 121, false, scale, editor, hoverId, dragId);
+            if (S_TOTEMS.due(now, 100L)) {
+                int totems = countItem(player, Items.TOTEM_OF_UNDYING);
+                S_TOTEMS.text = "Totems " + totems;
+                totemColor = totems > 0 ? GOLD : TEXT;
+            }
+            lineModule(g, mc, font, "totems", S_TOTEMS.text, totemColor, 121, false, scale, editor, hoverId, dragId);
         }
         // ---- Reach (Distanz zum Ziel)
         if (LagonModsClient.reachEnabled && player != null) {
-            String s = "Reach -";
-            try {
-                if (mc.hitResult != null) {
-                    double d = mc.hitResult.getLocation().distanceTo(player.getEyePosition());
-                    s = String.format(Locale.ROOT, "Reach %.2f", d);
-                }
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "reach", s, TEXT, 138, false, scale, editor, hoverId, dragId);
+            if (S_REACH.due(now, 50L)) {
+                String s = "Reach -";
+                try {
+                    if (mc.hitResult != null) {
+                        double d = mc.hitResult.getLocation().distanceTo(player.getEyePosition());
+                        s = "Reach " + LagonPerf.f2(d);
+                    }
+                } catch (Throwable ignored) { /* egal */ }
+                S_REACH.text = s;
+            }
+            lineModule(g, mc, font, "reach", S_REACH.text, TEXT, 138, false, scale, editor, hoverId, dragId);
         }
         // ---- Leben & Hunger
         if (LagonModsClient.healthEnabled && player != null) {
-            String s = "HP " + Math.round(player.getHealth()) + "/" + Math.round(player.getMaxHealth()) + "  Food " + player.getFoodData().getFoodLevel() + "/20";
-            lineModule(g, mc, font, "health", s, TEXT, 155, false, scale, editor, hoverId, dragId);
+            if (S_HEALTH.due(now, 50L)) {
+                S_HEALTH.text = "HP " + Math.round(player.getHealth()) + "/" + Math.round(player.getMaxHealth())
+                    + "  Food " + player.getFoodData().getFoodLevel() + "/20";
+            }
+            lineModule(g, mc, font, "health", S_HEALTH.text, TEXT, 155, false, scale, editor, hoverId, dragId);
         }
         // ---- XP-Level
         if (LagonModsClient.xpEnabled && player != null) {
-            String s = "XP " + player.experienceLevel + " (" + Math.round(player.experienceProgress * 100f) + "%)";
-            lineModule(g, mc, font, "xp", s, GREEN, 172, false, scale, editor, hoverId, dragId);
+            if (S_XP.due(now, 50L)) {
+                S_XP.text = "XP " + player.experienceLevel + " (" + Math.round(player.experienceProgress * 100f) + "%)";
+            }
+            lineModule(g, mc, font, "xp", S_XP.text, GREEN, 172, false, scale, editor, hoverId, dragId);
         }
         // ---- Haltbarkeit der Hand-Items
         if (LagonModsClient.heldEnabled && player != null) {
-            java.util.List<String> lines = new java.util.ArrayList<>();
-            for (int hand = 0; hand < 2; hand++) {
-                ItemStack st = hand == 0 ? player.getMainHandItem() : player.getOffhandItem();
-                if (st.isEmpty()) continue;
-                if (st.isDamageableItem() && st.getMaxDamage() > 0) {
-                    int rem = Math.max(0, st.getMaxDamage() - st.getDamageValue());
-                    int pct = Math.round(rem * 100f / st.getMaxDamage());
-                    lines.add((hand == 0 ? "Main " : "Off ") + pct + "%");
-                } else if (hand == 0) {
-                    lines.add("Main " + st.getHoverName().getString());
+            if (S_HELD.due(now, 100L)) {
+                heldCount = 0;
+                for (int hand = 0; hand < 2; hand++) {
+                    ItemStack st = hand == 0 ? player.getMainHandItem() : player.getOffhandItem();
+                    if (st.isEmpty()) continue;
+                    if (st.isDamageableItem() && st.getMaxDamage() > 0) {
+                        int rem = Math.max(0, st.getMaxDamage() - st.getDamageValue());
+                        int pct = Math.round(rem * 100f / st.getMaxDamage());
+                        HELD_LINES[heldCount] = (hand == 0 ? "Main " : "Off ") + pct + "%";
+                        HELD_COLORS[heldCount] = TEXT;
+                        heldCount++;
+                    } else if (hand == 0) {
+                        HELD_LINES[heldCount] = "Main " + st.getHoverName().getString();
+                        HELD_COLORS[heldCount] = TEXT;
+                        heldCount++;
+                    }
                 }
             }
-            if (!lines.isEmpty()) {
-                simpleModule(g, mc, font, "held", lines.toArray(new String[0]), null, 189, false, scale, editor, hoverId, dragId);
+            if (heldCount > 0) {
+                simpleModule(g, mc, font, "held", HELD_LINES, heldCount, HELD_COLORS, 189, false, scale, editor, hoverId, dragId);
             }
         }
         // ---- Item-Name in der Hand
         if (LagonModsClient.itemNameEnabled && player != null) {
-            ItemStack st = player.getMainHandItem();
-            String name = st.isEmpty() ? "-" : st.getHoverName().getString();
-            if (name.length() > 28) name = name.substring(0, 27) + "…";
-            lineModule(g, mc, font, "itemName", "Hand: " + name, TEXT, 206, false, scale, editor, hoverId, dragId);
+            if (S_ITEMNAME.due(now, 100L)) {
+                ItemStack st = player.getMainHandItem();
+                String name = st.isEmpty() ? "-" : st.getHoverName().getString();
+                if (name.length() > 28) name = name.substring(0, 27) + "…";
+                S_ITEMNAME.text = "Hand: " + name;
+            }
+            lineModule(g, mc, font, "itemName", S_ITEMNAME.text, TEXT, 206, false, scale, editor, hoverId, dragId);
         }
         // ---- Lade: Block-Infos (Name, Koordinaten, Licht, Tool, Abbauzeit, Time to go)
         if (LagonModsClient.blockNameEnabled && player != null && mc.level != null) {
-            java.util.List<String> bl = new java.util.ArrayList<>();
-            java.util.List<Integer> bc = new java.util.ArrayList<>();
-            try {
-                if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
-                    net.minecraft.core.BlockPos bp = ((BlockHitResult) mc.hitResult).getBlockPos();
-                    net.minecraft.world.level.block.state.BlockState state = mc.level.getBlockState(bp);
-                    bl.add(state.getBlock().getName().getString());
-                    bc.add(GOLD);
-                    bl.add("X " + bp.getX() + "  Y " + bp.getY() + "  Z " + bp.getZ());
-                    bc.add(TEXT);
-                    int light = 0;
-                    try { light = mc.level.getMaxLocalRawBrightness(bp); } catch (Throwable ignored) { /* egal */ }
-                    bl.add("Light " + light + "/15");
-                    bc.add(GOLD);
-                    boolean correct = false;
-                    try { correct = player.hasCorrectToolForDrops(state); } catch (Throwable ignored) { /* egal */ }
-                    bl.add("Tool: " + (correct ? "OK" : tr("wrong")));
-                    bc.add(correct ? GREEN : RED);
-                    float progress = 0f;
-                    try { progress = state.getDestroyProgress(player, mc.level, bp); } catch (Throwable ignored) { /* egal */ }
-                    float seconds = progress <= 0.00001f ? -1f : 1.0f / (progress * 20.0f);
-                    float mined = 0f;
-                    try {
-                        if (mc.gameMode != null && mc.gameMode.isDestroying()) {
-                            if (destroyProgressField == null) {
-                                destroyProgressField = mc.gameMode.getClass().getDeclaredField("destroyProgress");
-                                destroyProgressField.setAccessible(true);
+            if (S_BLOCK.due(now, 100L)) {
+                blockCount = 0;
+                try {
+                    if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
+                        net.minecraft.core.BlockPos bp = ((BlockHitResult) mc.hitResult).getBlockPos();
+                        net.minecraft.world.level.block.state.BlockState state = mc.level.getBlockState(bp);
+                        BLOCK_LINES[blockCount] = state.getBlock().getName().getString();
+                        BLOCK_COLORS[blockCount++] = GOLD;
+                        BLOCK_LINES[blockCount] = "X " + bp.getX() + "  Y " + bp.getY() + "  Z " + bp.getZ();
+                        BLOCK_COLORS[blockCount++] = TEXT;
+                        int light = 0;
+                        try { light = mc.level.getMaxLocalRawBrightness(bp); } catch (Throwable ignored) { /* egal */ }
+                        BLOCK_LINES[blockCount] = "Light " + light + "/15";
+                        BLOCK_COLORS[blockCount++] = GOLD;
+                        boolean correct = false;
+                        try { correct = player.hasCorrectToolForDrops(state); } catch (Throwable ignored) { /* egal */ }
+                        BLOCK_LINES[blockCount] = "Tool: " + (correct ? "OK" : tr("wrong"));
+                        BLOCK_COLORS[blockCount++] = correct ? GREEN : RED;
+                        float progress = 0f;
+                        try { progress = state.getDestroyProgress(player, mc.level, bp); } catch (Throwable ignored) { /* egal */ }
+                        float seconds = progress <= 0.00001f ? -1f : 1.0f / (progress * 20.0f);
+                        float mined = 0f;
+                        try {
+                            if (mc.gameMode != null && mc.gameMode.isDestroying()) {
+                                if (destroyProgressField == null) {
+                                    destroyProgressField = mc.gameMode.getClass().getDeclaredField("destroyProgress");
+                                    destroyProgressField.setAccessible(true);
+                                }
+                                mined = destroyProgressField.getFloat(mc.gameMode);
                             }
-                            mined = destroyProgressField.getFloat(mc.gameMode);
+                        } catch (Throwable ignored) { /* egal */ }
+                        mined = Math.max(0f, Math.min(1f, mined));
+                        if (seconds < 0f) {
+                            BLOCK_LINES[blockCount] = "Break: unendlich";
+                            BLOCK_COLORS[blockCount++] = TEXT;
+                            BLOCK_LINES[blockCount] = "To go: unendlich";
+                            BLOCK_COLORS[blockCount++] = GOLD;
+                        } else {
+                            BLOCK_LINES[blockCount] = "Break: " + LagonPerf.f2(seconds) + "s";
+                            BLOCK_COLORS[blockCount++] = TEXT;
+                            BLOCK_LINES[blockCount] = "To go: " + LagonPerf.f2(Math.max(0f, seconds * (1f - mined))) + "s";
+                            BLOCK_COLORS[blockCount++] = GOLD;
                         }
-                    } catch (Throwable ignored) { /* egal */ }
-                    mined = Math.max(0f, Math.min(1f, mined));
-                    if (seconds < 0f) {
-                        bl.add("Break: unendlich");
-                        bc.add(TEXT);
-                        bl.add("To go: unendlich");
-                        bc.add(GOLD);
                     } else {
-                        bl.add(String.format(Locale.ROOT, "Break: %.2fs", seconds));
-                        bc.add(TEXT);
-                        bl.add(String.format(Locale.ROOT, "To go: %.2fs", Math.max(0f, seconds * (1f - mined))));
-                        bc.add(GOLD);
+                        BLOCK_LINES[blockCount] = "Block: -";
+                        BLOCK_COLORS[blockCount++] = TEXT;
                     }
-                } else {
-                    bl.add("Block: -");
-                    bc.add(TEXT);
+                } catch (Throwable ignored) {
+                    blockCount = 0;
+                    BLOCK_LINES[blockCount] = "Block: -";
+                    BLOCK_COLORS[blockCount++] = TEXT;
                 }
-            } catch (Throwable ignored) {
-                bl.clear();
-                bc.clear();
-                bl.add("Block: -");
-                bc.add(TEXT);
             }
-            if (!bl.isEmpty()) {
-                int[] cols = new int[bc.size()];
-                for (int i = 0; i < cols.length; i++) cols[i] = bc.get(i);
-                simpleModule(g, mc, font, "blockName", bl.toArray(new String[0]), cols, 190, false, scale, editor, hoverId, dragId);
+            if (blockCount > 0) {
+                simpleModule(g, mc, font, "blockName", BLOCK_LINES, blockCount, BLOCK_COLORS, 190, false, scale, editor, hoverId, dragId);
             }
         }
         // ---- Stoppuhr
         if (LagonModsClient.stopwatchEnabled) {
-            long ms = LagonModsClient.stopwatchMillis();
-            String s = String.format(Locale.ROOT, "Timer %02d:%02d.%d", (ms / 60000L) % 100L, (ms / 1000L) % 60L, (ms / 100L) % 10L);
-            lineModule(g, mc, font, "stopwatch", s, LagonModsClient.stopwatchRunning ? GOLD : TEXT, 240, false, scale, editor, hoverId, dragId);
+            if (S_STOPWATCH.due(now, 50L)) {
+                long ms = LagonModsClient.stopwatchMillis();
+                S_STOPWATCH.text = "Timer " + LagonPerf.two((int) ((ms / 60000L) % 100L)) + ":"
+                    + LagonPerf.two((int) ((ms / 1000L) % 60L)) + "." + ((ms / 100L) % 10L);
+            }
+            lineModule(g, mc, font, "stopwatch", S_STOPWATCH.text, LagonModsClient.stopwatchRunning ? GOLD : TEXT, 240, false, scale, editor, hoverId, dragId);
         }
         // ---- Potion-Effekte
         if (LagonModsClient.effectsEnabled && player != null) {
-            java.util.List<String> lines = new java.util.ArrayList<>();
-            java.util.List<Integer> cols = new java.util.ArrayList<>();
-            try {
-                int shown = 0;
-                for (MobEffectInstance eff : player.getActiveEffects()) {
-                    if (shown >= 8) break;
-                    String name = LagonCompat.effectName(eff);
-                    int amp = eff.getAmplifier();
-                    String lvl = amp <= 0 ? "" : (amp == 1 ? " II" : amp == 2 ? " III" : amp == 3 ? " IV" : " " + (amp + 1));
-                    String dur;
-                    if (eff.isInfiniteDuration()) dur = "∞";
-                    else {
-                        int sec = Math.max(0, eff.getDuration() / 20);
-                        dur = String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60);
+            if (S_EFFECTS.due(now, 250L)) {
+                effectCount = 0;
+                try {
+                    for (MobEffectInstance eff : player.getActiveEffects()) {
+                        if (effectCount >= 8) break;
+                        String name = LagonCompat.effectName(eff);
+                        int amp = eff.getAmplifier();
+                        String lvl = amp <= 0 ? "" : (amp == 1 ? " II" : amp == 2 ? " III" : amp == 3 ? " IV" : " " + (amp + 1));
+                        String dur;
+                        if (eff.isInfiniteDuration()) dur = "∞";
+                        else {
+                            int sec = Math.max(0, eff.getDuration() / 20);
+                            dur = (sec / 60) + ":" + LagonPerf.two(sec % 60);
+                        }
+                        EFFECT_LINES[effectCount] = name + lvl + "  " + dur;
+                        EFFECT_COLORS[effectCount] = TEXT;
+                        effectCount++;
                     }
-                    lines.add(name + lvl + "  " + dur);
-                    cols.add(TEXT);
-                    shown++;
-                }
-            } catch (Throwable ignored) { /* egal */ }
-            if (!lines.isEmpty()) {
-                int[] colorArr = new int[cols.size()];
-                for (int i = 0; i < colorArr.length; i++) colorArr[i] = cols.get(i);
-                simpleModule(g, mc, font, "effects", lines.toArray(new String[0]), colorArr, 150, true, scale, editor, hoverId, dragId);
+                } catch (Throwable ignored) { /* egal */ }
+            }
+            if (effectCount > 0) {
+                simpleModule(g, mc, font, "effects", EFFECT_LINES, effectCount, EFFECT_COLORS, 150, true, scale, editor, hoverId, dragId);
             }
         }
 
         // ================================================================ Batch 2: weitere Info-Module
         if (LagonModsClient.frameTimeEnabled) {
-            double ms = 1000.0 / Math.max(1, mc.getFps());
-            lineModule(g, mc, font, "frameTime", String.format(Locale.ROOT, "Frame %.1f ms", ms), TEXT, 125, true, scale, editor, hoverId, dragId);
+            if (S_FRAMETIME.due(now, 100L)) {
+                double ms = 1000.0 / Math.max(1, mc.getFps());
+                S_FRAMETIME.text = "Frame " + LagonPerf.f1(ms) + " ms";
+            }
+            lineModule(g, mc, font, "frameTime", S_FRAMETIME.text, TEXT, 125, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.saturationEnabled && player != null) {
-            lineModule(g, mc, font, "saturation", String.format(Locale.ROOT, "Saturation %.1f", player.getFoodData().getSaturationLevel()), TEXT, 142, true, scale, editor, hoverId, dragId);
+            if (S_SATURATION.due(now, 50L)) {
+                S_SATURATION.text = "Saturation " + LagonPerf.f1(player.getFoodData().getSaturationLevel());
+            }
+            lineModule(g, mc, font, "saturation", S_SATURATION.text, TEXT, 142, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.armorPointsEnabled && player != null) {
-            lineModule(g, mc, font, "armorPoints", "Armor " + player.getArmorValue(), GOLD, 159, true, scale, editor, hoverId, dragId);
+            if (S_ARMORPOINTS.due(now, 100L)) {
+                S_ARMORPOINTS.text = "Armor " + player.getArmorValue();
+            }
+            lineModule(g, mc, font, "armorPoints", S_ARMORPOINTS.text, GOLD, 159, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.chunkEnabled && player != null) {
-            long cx = (long) Math.floor(player.getX() / 16.0);
-            long cz = (long) Math.floor(player.getZ() / 16.0);
-            lineModule(g, mc, font, "chunk", "Chunk " + cx + ", " + cz, TEXT, 176, true, scale, editor, hoverId, dragId);
+            if (S_CHUNK.due(now, 100L)) {
+                long cx = (long) Math.floor(player.getX() / 16.0);
+                long cz = (long) Math.floor(player.getZ() / 16.0);
+                S_CHUNK.text = "Chunk " + cx + ", " + cz;
+            }
+            lineModule(g, mc, font, "chunk", S_CHUNK.text, TEXT, 176, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.rotationEnabled && player != null) {
-            String s = String.format(Locale.ROOT, "Yaw %.1f  Pitch %.1f", player.getYRot(), player.getXRot());
-            lineModule(g, mc, font, "rotation", s, TEXT, 193, true, scale, editor, hoverId, dragId);
+            if (S_ROTATION.due(now, 50L)) {
+                S_ROTATION.text = "Yaw " + LagonPerf.f1(player.getYRot()) + "  Pitch " + LagonPerf.f1(player.getXRot());
+            }
+            lineModule(g, mc, font, "rotation", S_ROTATION.text, TEXT, 193, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.weatherEnabled && mc.level != null) {
-            String w = "Clear";
-            try {
-                if (mc.level.isThundering()) w = "Thunder";
-                else if (mc.level.isRaining()) w = "Rain";
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "weather", "Weather: " + w, TEXT, 210, true, scale, editor, hoverId, dragId);
+            if (S_WEATHER.due(now, 500L)) {
+                String w = "Clear";
+                try {
+                    if (mc.level.isThundering()) w = "Thunder";
+                    else if (mc.level.isRaining()) w = "Rain";
+                } catch (Throwable ignored) { /* egal */ }
+                S_WEATHER.text = "Weather: " + w;
+            }
+            lineModule(g, mc, font, "weather", S_WEATHER.text, TEXT, 210, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.difficultyEnabled && mc.level != null) {
-            String d = "?";
-            try { d = mc.level.getDifficulty().getDisplayName().getString(); } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "difficulty", "Difficulty: " + d, TEXT, 227, true, scale, editor, hoverId, dragId);
+            if (S_DIFFICULTY.due(now, 1000L)) {
+                String d = "?";
+                try { d = mc.level.getDifficulty().getDisplayName().getString(); } catch (Throwable ignored) { /* egal */ }
+                S_DIFFICULTY.text = "Difficulty: " + d;
+            }
+            lineModule(g, mc, font, "difficulty", S_DIFFICULTY.text, TEXT, 227, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.serverEnabled) {
-            String s = "Server: Multiplayer";
-            try {
-                if (mc.hasSingleplayerServer()) s = "Server: Singleplayer";
-                else if (mc.getConnection() != null && mc.getConnection().getServerData() != null) {
-                    String n = mc.getConnection().getServerData().name;
-                    s = "Server: " + (n != null && !n.isEmpty() ? n : mc.getConnection().getServerData().ip);
-                }
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "server", s, TEXT, 244, true, scale, editor, hoverId, dragId);
+            if (S_SERVER.due(now, 1000L)) {
+                String s = "Server: Multiplayer";
+                try {
+                    if (mc.hasSingleplayerServer()) s = "Server: Singleplayer";
+                    else if (mc.getConnection() != null && mc.getConnection().getServerData() != null) {
+                        String n = mc.getConnection().getServerData().name;
+                        s = "Server: " + (n != null && !n.isEmpty() ? n : mc.getConnection().getServerData().ip);
+                    }
+                } catch (Throwable ignored) { /* egal */ }
+                S_SERVER.text = s;
+            }
+            lineModule(g, mc, font, "server", S_SERVER.text, TEXT, 244, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.overworldEnabled && player != null) {
-            long ox = (long) Math.floor(player.getX() * 8.0);
-            long oz = (long) Math.floor(player.getZ() * 8.0);
-            lineModule(g, mc, font, "overworld", "Overworld " + ox + ", " + (long) Math.floor(player.getY()) + ", " + oz, TEXT, 125, true, scale, editor, hoverId, dragId);
+            if (S_OVERWORLD.due(now, 100L)) {
+                long ox = (long) Math.floor(player.getX() * 8.0);
+                long oz = (long) Math.floor(player.getZ() * 8.0);
+                S_OVERWORLD.text = "Overworld " + ox + ", " + (long) Math.floor(player.getY()) + ", " + oz;
+            }
+            lineModule(g, mc, font, "overworld", S_OVERWORLD.text, TEXT, 125, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.arrowsEnabled && player != null) {
-            lineModule(g, mc, font, "arrows", "Arrows " + countItem(player, Items.ARROW, Items.SPECTRAL_ARROW), TEXT, 142, true, scale, editor, hoverId, dragId);
+            if (S_ARROWS.due(now, 150L)) {
+                S_ARROWS.text = "Arrows " + countItem(player, Items.ARROW, Items.SPECTRAL_ARROW);
+            }
+            lineModule(g, mc, font, "arrows", S_ARROWS.text, TEXT, 142, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.pearlsEnabled && player != null) {
-            lineModule(g, mc, font, "pearls", "Pearls " + countItem(player, Items.ENDER_PEARL), TEXT, 159, true, scale, editor, hoverId, dragId);
+            if (S_PEARLS.due(now, 150L)) {
+                S_PEARLS.text = "Pearls " + countItem(player, Items.ENDER_PEARL);
+            }
+            lineModule(g, mc, font, "pearls", S_PEARLS.text, TEXT, 159, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.gapplesEnabled && player != null) {
-            lineModule(g, mc, font, "gapples", "Gapples " + countItem(player, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE), GOLD, 176, true, scale, editor, hoverId, dragId);
+            if (S_GAPPLES.due(now, 150L)) {
+                S_GAPPLES.text = "Gapples " + countItem(player, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE);
+            }
+            lineModule(g, mc, font, "gapples", S_GAPPLES.text, GOLD, 176, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.crystalsEnabled && player != null) {
-            lineModule(g, mc, font, "crystals", "Crystals " + countItem(player, Items.END_CRYSTAL), GOLD, 193, true, scale, editor, hoverId, dragId);
+            if (S_CRYSTALS.due(now, 150L)) {
+                S_CRYSTALS.text = "Crystals " + countItem(player, Items.END_CRYSTAL);
+            }
+            lineModule(g, mc, font, "crystals", S_CRYSTALS.text, GOLD, 193, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.xpbottlesEnabled && player != null) {
-            lineModule(g, mc, font, "xpbottles", "XP Bottles " + countItem(player, Items.EXPERIENCE_BOTTLE), GREEN, 210, true, scale, editor, hoverId, dragId);
+            if (S_XPBOTTLES.due(now, 150L)) {
+                S_XPBOTTLES.text = "XP Bottles " + countItem(player, Items.EXPERIENCE_BOTTLE);
+            }
+            lineModule(g, mc, font, "xpbottles", S_XPBOTTLES.text, GREEN, 210, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.moveStateEnabled && player != null) {
-            String st = "Walking";
-            try {
-                if (player.isSprinting()) st = "Sprinting";
-                else if (player.isShiftKeyDown()) st = "Sneaking";
-                else if (player.isSwimming()) st = "Swimming";
-                else if (player.getAbilities().flying) st = "Flying";
-                else if (!player.onGround()) st = "Airborne";
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "moveState", "State: " + st, TEXT, 227, true, scale, editor, hoverId, dragId);
+            if (S_MOVESTATE.due(now, 100L)) {
+                String st = "Walking";
+                try {
+                    if (player.isSprinting()) st = "Sprinting";
+                    else if (player.isShiftKeyDown()) st = "Sneaking";
+                    else if (player.isSwimming()) st = "Swimming";
+                    else if (player.getAbilities().flying) st = "Flying";
+                    else if (!player.onGround()) st = "Airborne";
+                } catch (Throwable ignored) { /* egal */ }
+                S_MOVESTATE.text = "State: " + st;
+            }
+            lineModule(g, mc, font, "moveState", S_MOVESTATE.text, TEXT, 227, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.airEnabled && player != null) {
-            lineModule(g, mc, font, "air", "Air " + player.getAirSupply() + "/" + player.getMaxAirSupply(), TEXT, 244, true, scale, editor, hoverId, dragId);
+            if (S_AIR.due(now, 50L)) {
+                S_AIR.text = "Air " + player.getAirSupply() + "/" + player.getMaxAirSupply();
+            }
+            lineModule(g, mc, font, "air", S_AIR.text, TEXT, 244, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.dateEnabled) {
-            String d = java.time.LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
-            lineModule(g, mc, font, "date", "Date " + d, TEXT, 125, true, scale, editor, hoverId, dragId);
+            if (S_DATE.due(now, 1000L)) {
+                S_DATE.text = "Date " + java.time.LocalDate.now().format(DATE_FMT);
+            }
+            lineModule(g, mc, font, "date", S_DATE.text, TEXT, 125, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.fallDistEnabled && player != null) {
-            lineModule(g, mc, font, "fallDist", String.format(Locale.ROOT, "Fall %.1f blocks", player.fallDistance), TEXT, 142, true, scale, editor, hoverId, dragId);
+            if (S_FALLDIST.due(now, 50L)) {
+                S_FALLDIST.text = "Fall " + LagonPerf.f1(player.fallDistance) + " blocks";
+            }
+            lineModule(g, mc, font, "fallDist", S_FALLDIST.text, TEXT, 142, true, scale, editor, hoverId, dragId);
         }
         // ---- Batch 3
         if (LagonModsClient.absorptionEnabled && player != null) {
-            lineModule(g, mc, font, "absorption", String.format(Locale.ROOT, "Absorption %.1f", player.getAbsorptionAmount()), GOLD, 159, true, scale, editor, hoverId, dragId);
+            if (S_ABSORPTION.due(now, 50L)) {
+                S_ABSORPTION.text = "Absorption " + LagonPerf.f1(player.getAbsorptionAmount());
+            }
+            lineModule(g, mc, font, "absorption", S_ABSORPTION.text, GOLD, 159, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.lagonInfoEnabled) {
-            String ver = "0.3.0";
-            try {
-                ver = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("lagonmods")
-                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(ver);
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "lagonInfo", "Lagon Mods " + ver, GOLD, 176, true, scale, editor, hoverId, dragId);
+            if (S_LAGONINFO.due(now, 60000L)) {
+                String ver = "0.4.0";
+                try {
+                    ver = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("lagonmods")
+                        .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(ver);
+                } catch (Throwable ignored) { /* egal */ }
+                S_LAGONINFO.text = "Lagon Mods " + ver;
+            }
+            lineModule(g, mc, font, "lagonInfo", S_LAGONINFO.text, GOLD, 176, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.sprintStatusEnabled) {
-            String s;
-            if (!LagonModsClient.sprintEnabled) s = "Sprint: Vanilla";
-            else if (LagonModsClient.sprintMode == 1) s = "Sprint: Always";
-            else s = "Sprint: Toggle " + (LagonModsClient.sprintToggled ? "ON" : "OFF");
-            lineModule(g, mc, font, "sprintStatus", s, LagonModsClient.sprintEnabled ? GOLD : TEXT, 193, true, scale, editor, hoverId, dragId);
+            if (S_SPRINTSTATUS.due(now, 100L)) {
+                String s;
+                if (!LagonModsClient.sprintEnabled) s = "Sprint: Vanilla";
+                else if (LagonModsClient.sprintMode == 1) s = "Sprint: Always";
+                else s = "Sprint: Toggle " + (LagonModsClient.sprintToggled ? "ON" : "OFF");
+                S_SPRINTSTATUS.text = s;
+            }
+            lineModule(g, mc, font, "sprintStatus", S_SPRINTSTATUS.text, LagonModsClient.sprintEnabled ? GOLD : TEXT, 193, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.offhandEnabled && player != null) {
-            ItemStack off = player.getOffhandItem();
-            String s = "Off: -";
-            if (!off.isEmpty()) {
-                if (off.isDamageableItem() && off.getMaxDamage() > 0) {
-                    int rem = Math.max(0, off.getMaxDamage() - off.getDamageValue());
-                    s = "Off: " + Math.round(rem * 100f / off.getMaxDamage()) + "%";
-                } else {
-                    s = "Off: " + off.getHoverName().getString();
+            if (S_OFFHAND.due(now, 100L)) {
+                ItemStack off = player.getOffhandItem();
+                String s = "Off: -";
+                if (!off.isEmpty()) {
+                    if (off.isDamageableItem() && off.getMaxDamage() > 0) {
+                        int rem = Math.max(0, off.getMaxDamage() - off.getDamageValue());
+                        s = "Off: " + Math.round(rem * 100f / off.getMaxDamage()) + "%";
+                    } else {
+                        s = "Off: " + off.getHoverName().getString();
+                    }
+                    if (s.length() > 34) s = s.substring(0, 33) + "…";
                 }
-                if (s.length() > 34) s = s.substring(0, 33) + "…";
+                S_OFFHAND.text = s;
             }
-            lineModule(g, mc, font, "offhand", s, TEXT, 210, true, scale, editor, hoverId, dragId);
+            lineModule(g, mc, font, "offhand", S_OFFHAND.text, TEXT, 210, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.cooldownEnabled && player != null) {
-            int pct = Math.round(player.getAttackStrengthScale(0f) * 100f);
-            lineModule(g, mc, font, "cooldown", "Cooldown " + pct + "%", pct >= 100 ? GREEN : GOLD, 227, true, scale, editor, hoverId, dragId);
+            if (S_COOLDOWN.due(now, 50L)) {
+                int pct = Math.round(player.getAttackStrengthScale(0f) * 100f);
+                S_COOLDOWN.text = "Cooldown " + pct + "%";
+                cooldownColor = pct >= 100 ? GREEN : GOLD;
+            }
+            lineModule(g, mc, font, "cooldown", S_COOLDOWN.text, cooldownColor, 227, true, scale, editor, hoverId, dragId);
         }
         // ---- Item Counter (beliebige Items, im Menue hinzufuegbar)
         if (LagonModsClient.itemCounterEnabled && player != null) {
-            java.util.List<String> items = LagonModsClient.counterItems();
-            java.util.List<String> lines = new java.util.ArrayList<>();
-            java.util.List<Integer> cols = new java.util.ArrayList<>();
-            for (String idStr : items) {
-                try {
+            if (S_ITEMCOUNTER.due(now, 100L)) {
+                itemCounterCount = 0;
+                for (String idStr : LagonModsClient.counterItems()) {
+                    String name = LagonPerf.itemDisplayName(idStr);
+                    if (name.isEmpty()) continue;
                     net.minecraft.world.item.Item item = LagonCompat.itemById(idStr);
                     if (item == null) continue;
-                    String name = new ItemStack(item).getHoverName().getString();
                     int count = countItem(player, item);
-                    lines.add(name + ": " + count);
-                    cols.add(count > 0 ? GOLD : MUTED);
-                } catch (Throwable ignored) { /* ungueltige ID */ }
+                    if (itemCounterCount >= ITEM_COUNTER_LINES.length) {
+                        ITEM_COUNTER_LINES = java.util.Arrays.copyOf(ITEM_COUNTER_LINES, ITEM_COUNTER_LINES.length * 2);
+                        ITEM_COUNTER_COLORS = java.util.Arrays.copyOf(ITEM_COUNTER_COLORS, ITEM_COUNTER_COLORS.length * 2);
+                    }
+                    ITEM_COUNTER_LINES[itemCounterCount] = name + ": " + count;
+                    ITEM_COUNTER_COLORS[itemCounterCount] = count > 0 ? GOLD : MUTED;
+                    itemCounterCount++;
+                }
             }
-            if (!lines.isEmpty()) {
-                int[] colorArr = new int[cols.size()];
-                for (int i = 0; i < colorArr.length; i++) colorArr[i] = cols.get(i);
-                simpleModule(g, mc, font, "itemCounter", lines.toArray(new String[0]), colorArr, 121, false, scale, editor, hoverId, dragId);
+            if (itemCounterCount > 0) {
+                simpleModule(g, mc, font, "itemCounter", ITEM_COUNTER_LINES, itemCounterCount, ITEM_COUNTER_COLORS, 121, false, scale, editor, hoverId, dragId);
             }
         }
         // ---- Herzen + Absorption + Hunger (custom Groesse)
@@ -717,21 +971,32 @@ public final class LagonHud {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.options != null && mc.options.languageCode != null) {
-                code = mc.options.languageCode.toLowerCase(Locale.ROOT);
+                code = mc.options.languageCode;
             }
         } catch (Throwable ignored) { /* Standardsprache */ }
-        boolean de = code.startsWith("de");
-        boolean zh = code.startsWith("zh");
-        switch (key) {
-            case "protection": return de ? "Schutz" : (zh ? "??" : "Protection");
-            case "wrong": return de ? "Falsch" : (zh ? "??" : "Wrong");
-            default: return key;
+        if (!code.equals(trLang)) {
+            trLang = code;
+            String low = code.toLowerCase(Locale.ROOT);
+            trDe = low.startsWith("de");
+            trZh = low.startsWith("zh");
+            TR_CACHE.clear();
+            LagonPerf.clearTextCaches();
         }
+        String cached = TR_CACHE.get(key);
+        if (cached != null) return cached;
+        String value;
+        switch (key) {
+            case "protection": value = trDe ? "Schutz" : (trZh ? "保护" : "Protection"); break;
+            case "wrong": value = trDe ? "Falsch" : (trZh ? "错误" : "Wrong"); break;
+            default: value = key; break;
+        }
+        TR_CACHE.put(key, value);
+        return value;
     }
 
     private static String fmtNum(double v) {
         if (Math.abs(v - Math.rint(v)) < 0.05) return String.valueOf(Math.round(v));
-        return String.format(Locale.ROOT, "%.1f", v);
+        return LagonPerf.f1(v);
     }
 
     /** Zeigt Zahlen links neben den Vanilla-Herzen und rechts neben der Hunger-Leiste (keine doppelten Icons). */
@@ -776,49 +1041,74 @@ public final class LagonHud {
         return name.length() > 18 ? name.substring(0, 17) + "…" : name;
     }
 
-    private static int countItem(LocalPlayer p, net.minecraft.world.item.Item... items) {
+    private static int countItem(LocalPlayer p, net.minecraft.world.item.Item item) {
         int total = 0;
         try {
             Inventory inv = p.getInventory();
             for (int i = 0; i < 36; i++) {
                 ItemStack st = inv.getItem(i);
-                if (st.isEmpty()) continue;
-                for (net.minecraft.world.item.Item it : items) {
-                    if (st.is(it)) { total += st.getCount(); break; }
-                }
+                if (!st.isEmpty() && st.is(item)) total += st.getCount();
             }
             ItemStack off = p.getOffhandItem();
-            if (!off.isEmpty()) {
-                for (net.minecraft.world.item.Item it : items) {
-                    if (off.is(it)) { total += off.getCount(); break; }
-                }
+            if (!off.isEmpty() && off.is(item)) total += off.getCount();
+        } catch (Throwable ignored) { /* egal */ }
+        return total;
+    }
+
+    private static int countItem(LocalPlayer p, net.minecraft.world.item.Item first, net.minecraft.world.item.Item second) {
+        int total = 0;
+        try {
+            Inventory inv = p.getInventory();
+            for (int i = 0; i < 36; i++) {
+                ItemStack st = inv.getItem(i);
+                if (!st.isEmpty() && (st.is(first) || st.is(second))) total += st.getCount();
             }
+            ItemStack off = p.getOffhandItem();
+            if (!off.isEmpty() && (off.is(first) || off.is(second))) total += off.getCount();
         } catch (Throwable ignored) { /* egal */ }
         return total;
     }
 
     private static void lineModule(LagonGraphics g, Minecraft mc, Font font, String id, String text, int color,
                                    int defY, boolean rightAlign, float scale, boolean editor, String hoverId, String dragId) {
-        simpleModule(g, mc, font, id, new String[] { text }, new int[] { color }, defY, rightAlign, scale, editor, hoverId, dragId);
+        if (text == null || text.isEmpty()) return;
+        float sc = clamp(scale * LagonModsClient.moduleScale(id), 0.25f, 6.0f);
+        int w = font.width(text) + 8;
+        int sw = g.guiWidth();
+        int defX = rightAlign ? Math.round(sw - 6 - w * sc) : 6;
+        int px = LagonModsClient.posX(id, defX);
+        int py = LagonModsClient.posY(id, defY);
+        if (editor) editorBox(g, font, id, id, px, py, w, 14, sc, hoverId, dragId);
+        push(g, px, py, sc);
+        fillRound(g, 0, 0, w, 14, 2, boxColor());
+        txt(g, text, 4, 3, color);
+        pop(g);
     }
 
-    private static void simpleModule(LagonGraphics g, Minecraft mc, Font font, String id, String[] lines, int[] colors,
-                                     int defY, boolean rightAlign, float scale, boolean editor, String hoverId, String dragId) {
-        if (lines == null || lines.length == 0) return;
-        scale = clamp(scale * LagonModsClient.moduleScale(id), 0.25f, 6.0f);
+    private static void simpleModule(LagonGraphics g, Minecraft mc, Font font, String id, String[] lines, int lineCount,
+                                     int[] colors, int defY, boolean rightAlign, float scale, boolean editor,
+                                     String hoverId, String dragId) {
+        if (lines == null || lineCount <= 0) return;
+        float sc = clamp(scale * LagonModsClient.moduleScale(id), 0.25f, 6.0f);
         int w = 0;
-        for (String s : lines) w = Math.max(w, font.width(s));
+        for (int i = 0; i < lineCount; i++) {
+            String line = lines[i];
+            if (line != null) w = Math.max(w, font.width(line));
+        }
         w += 8;
-        int h = lines.length * 10 + 4;
+        int h = lineCount * 10 + 4;
         int sw = g.guiWidth();
-        int defX = rightAlign ? Math.round(sw - 6 - w * scale) : 6;
-        int[] pos = resolvePos(id, defX, defY);
-        if (editor) editorBox(g, font, id, id, pos[0], pos[1], w, h, scale, hoverId, dragId);
-        push(g, pos[0], pos[1], scale);
-        fillRound(g, 0, 0, w, h, 3, boxColor());
-        for (int i = 0; i < lines.length; i++) {
+        int defX = rightAlign ? Math.round(sw - 6 - w * sc) : 6;
+        int px = LagonModsClient.posX(id, defX);
+        int py = LagonModsClient.posY(id, defY);
+        if (editor) editorBox(g, font, id, id, px, py, w, h, sc, hoverId, dragId);
+        push(g, px, py, sc);
+        fillRound(g, 0, 0, w, h, 2, boxColor());
+        for (int i = 0; i < lineCount; i++) {
+            String line = lines[i];
+            if (line == null) continue;
             int c = colors != null && i < colors.length ? colors[i] : TEXT;
-            txt(g, lines[i], 4, 3 + i * 10, c);
+            txt(g, line, 4, 3 + i * 10, c);
         }
         pop(g);
     }
@@ -838,7 +1128,7 @@ public final class LagonHud {
 
     private static void drawTextBox(LagonGraphics g, Font font, String text, int color) {
         int w = font.width(text) + 8;
-        fillRound(g, 0, 0, w, 14, 3, boxColor());
+        fillRound(g, 0, 0, w, 14, 2, boxColor());
         txt(g, text, 4, 3, color);
     }
 
@@ -860,9 +1150,27 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ Keystrokes
 
+    private static int keyLabelWidth(Font font, String label) {
+        if (keyFont != font) {
+            keyFont = font;
+            KEY_WIDTHS.clear();
+        }
+        Integer w = KEY_WIDTHS.get(label);
+        if (w == null) {
+            w = font.width(label);
+            KEY_WIDTHS.put(label, w);
+        }
+        return w;
+    }
+
+    private static void keyBox(LagonGraphics g, Font font, int x, int y, int w, int h, String label, boolean pressed, int radius) {
+        fillRound(g, x, y, w, h, radius, pressed ? GOLD : boxColor());
+        int tw = keyLabelWidth(font, label);
+        g.text(font, label, x + (w - tw) / 2, y + (h - 8) / 2, pressed ? DARK : TEXT, true);
+    }
+
     private static void keyBox(LagonGraphics g, Font font, int x, int y, int w, int h, String label, boolean pressed) {
-        fillRound(g, x, y, w, h, 3, pressed ? GOLD : boxColor());
-        txtC(g, label, x, y, w, h, pressed ? DARK : TEXT);
+        keyBox(g, font, x, y, w, h, label, pressed, 2);
     }
 
     private static void drawCompactKeystrokes(LagonGraphics g, Minecraft mc, Font font) {
@@ -925,7 +1233,7 @@ public final class LagonHud {
             for (int c = 0; c < KB_ROWS[row]; c++, index++) {
                 int scan = KB_KEYS[index][0];
                 int w = KB_KEYS[index][1];
-                keyBox(g, font, x, y, w, kh, KB_LABELS[index], LagonModsClient.isKeyDown(scan));
+                keyBox(g, font, x, y, w, kh, KB_LABELS[index], LagonModsClient.isKeyDown(scan), 1);
                 x += w + gap;
             }
             y += kh + gap;
@@ -937,11 +1245,10 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ Inventar
 
-    private static void drawInventory(LagonGraphics g, Minecraft mc, Font font) {
+    private static void drawInventory(LagonGraphics g, Minecraft mc, Font font, int box) {
         if (mc.player == null) return;
         Inventory inv = mc.player.getInventory();
         int selected = LagonCompat.selectedSlot(inv);
-        int box = boxColor();
         for (int row = 0; row < 4; row++) {
             for (int col = 0; col < 9; col++) {
                 int x = col * 18;
@@ -951,7 +1258,7 @@ public final class LagonHud {
                 ItemStack stack = inv.getItem(slot);
                 boolean sel = hotbar && col == selected;
                 if (!stack.isEmpty() || LagonModsClient.inventoryShowEmpty) {
-                    fillRound(g, x, y, 18, 18, 2, sel ? 0xCCFFC83D : box);
+                    fillRound(g, x, y, 18, 18, 1, sel ? 0xCCFFC83D : box);
                 }
                 if (sel) {
                     // Ausgewaehlter Hotbar-Slot: goldener Rahmen
@@ -964,7 +1271,7 @@ public final class LagonHud {
                     g.item(stack, x + 1, y + 1);
                     int count = stack.getCount();
                     if (count > 1) {
-                        g.text(font, String.valueOf(count), x + 2, y + 2, 0xFFFFFFFF, true);
+                        g.text(font, count < COUNT_TEXT.length ? COUNT_TEXT[count] : String.valueOf(count), x + 2, y + 2, 0xFFFFFFFF, true);
                     }
                 }
             }
@@ -1133,18 +1440,11 @@ public final class LagonHud {
             double radius = Math.max(8.0, 11.0 * size);
             int thickness = Math.max(2, Math.round(2.5f * size));
             int track = 0x55000000;
-            for (int deg = 0; deg < 360; deg += 3) {
-                double a = Math.toRadians(deg - 90);
-                int px = (int) Math.round(cx + Math.cos(a) * radius - thickness / 2.0);
-                int py = (int) Math.round(cy + Math.sin(a) * radius - thickness / 2.0);
-                g.fill(px, py, px + thickness, py + thickness, track);
-            }
-            int sweep = Math.round(360.0f * progress);
-            for (int deg = 0; deg < sweep; deg++) {
-                double a0 = Math.toRadians(deg - 90);
-                int px = (int) Math.round(cx + Math.cos(a0) * radius - thickness / 2.0);
-                int py = (int) Math.round(cy + Math.sin(a0) * radius - thickness / 2.0);
-                g.fill(px, py, px + thickness, py + thickness, col);
+            int filled = Math.round(progress * RING_COS.length);
+            for (int i = 0; i < RING_COS.length; i++) {
+                int px = (int) Math.round(cx + RING_COS[i] * radius - thickness / 2.0);
+                int py = (int) Math.round(cy + RING_SIN[i] * radius - thickness / 2.0);
+                g.fill(px, py, px + thickness, py + thickness, i < filled ? col : track);
             }
         } else {
             int w = Math.max(24, Math.round(46.0f * size));

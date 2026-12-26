@@ -28,6 +28,7 @@ public class HitboxMixin {
             if (mc.player != null && entity.distanceToSqr(mc.player) > 128.0 * 128.0) continue;
             Vec3 pos = entity.getPosition(partialTick);
             AABB box = entity.getBoundingBox().move(pos.subtract(entity.position()));
+            if (frustum != null && !frustum.isVisible(box)) continue;
             Gizmos.cuboid(box, GizmoStyle.stroke(LagonModsClient.hitboxColorArgb(entity), LagonModsClient.hitboxThicknessFor(entity)));
         }
     }
