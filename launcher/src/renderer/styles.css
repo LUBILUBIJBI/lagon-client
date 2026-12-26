@@ -1357,3 +1357,8 @@ img { -webkit-user-drag: none; }
 .mods-mount { display: block; }
 .mods-empty-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .pack-settings + .mods-mount { margin-top: 0; }
+
+/* Neues Modpack: schlankes Formular (Name + Version), Mods danach im Modpack */
+.wizard-simple { max-width: 760px; margin: 0 auto; width: 100%; }
+.wiz-create-simple { align-items: center; }
+.wiz-create-simple .skin-hint { flex: 1; min-width: 220px; margin: 0; }

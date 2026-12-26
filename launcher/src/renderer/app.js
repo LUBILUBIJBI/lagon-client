@@ -1837,37 +1837,10 @@
       return `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.wizNoVersions'))}</div></div><button class="btn btn-cyan btn-sm" id="packs-goto-versions" type="button">${escapeHtml(t('modpacks.goVersions'))}</button></div>`;
     }
     if (!w.mcVersion || !versions.some((v) => v.id === w.mcVersion)) w.mcVersion = versions[0].id;
-    const selected = w.selected || [];
-    const selRows = selected.map((it, i) => {
-      const typeLabel = it.projectType === 'resourcepack' ? t('modpacks.wizTypePack') : it.projectType === 'shader' ? t('modpacks.wizTypeShader') : t('modpacks.wizTypeMod');
-      const srcLabel = it.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
-      const icon = it.iconUrl ? `<span class="mod-ico mod-ico-img"><img src="${escapeHtml(it.iconUrl)}" alt=""></span>` : `<span class="mod-ico">${ICONS.cube}</span>`;
-      return `
-        <div class="mod-row wiz-sel-row">
-          ${icon}
-          <div class="mod-txt">
-            <div class="mod-name"><span>${escapeHtml(it.title || it.slug || it.projectId || '')}</span><span class="chip plain">${escapeHtml(typeLabel)}</span></div>
-            <div class="mod-sub">${escapeHtml([srcLabel, it.versionNumber || (it.cfFile && it.cfFile.version) || ''].filter(Boolean).join(' · '))}</div>
-          </div>
-          <div class="mod-actions">
-            <button class="btn btn-ghost btn-sm mod-remove" type="button" data-wiz-remove="${i}">${escapeHtml(t('modpacks.wizRemove'))}</button>
-          </div>
-        </div>`;
-    }).join('');
-    const res = w.results || [];
     const task = state.tasks['pack:create'];
     const pct = taskPercent(task);
-    const typeBtn = (type, label) => `<button class="seg-btn${w.type === type ? ' active' : ''}" type="button" data-wiz-type="${type}">${escapeHtml(label)}</button>`;
-    const resultsHtml = w.searching && !res.length
-      ? `<div class="mods-loading"><span class="spinner big"></span><span>${escapeHtml(t('modpacks.wizSearching'))}</span></div>`
-      : (w.searched && !res.length && !w.searchError
-        ? `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.search}</span><div><div class="soon-title">${escapeHtml(t('modpacks.noResults'))}</div></div></div>`
-        : (res.length
-          ? `<div class="mods-results">${res.map((r, i) => wizResultHtml(r, i, w)).join('')}</div>
-             ${res.length % 24 === 0 ? `<div class="mods-more"><button class="btn btn-ghost" id="wiz-more-btn" type="button"${w.searching ? ' disabled' : ''}>${w.searching ? `<span class="spinner"></span>${escapeHtml(t('modpacks.wizSearching'))}` : escapeHtml(t('mods.loadMore'))}</button></div>` : ''}`
-          : ''));
     return `
-      <div class="wizard">
+      <div class="wizard wizard-simple">
         <div class="wiz-head">
           <div class="soon-ico">${ICONS.package}</div>
           <div class="set-txt">
@@ -1885,47 +1858,8 @@
             <select id="wiz-version" class="mods-select">${versions.map((v) => `<option value="${escapeHtml(v.id)}"${v.id === w.mcVersion ? ' selected' : ''}>${escapeHtml(v.id)} · Fabric</option>`).join('')}</select>
           </label>
         </div>
-        <div class="wiz-selected">
-          <div class="mods-toolbar-title">
-            <span class="set-title">${escapeHtml(t('modpacks.wizSelected', { n: selected.length }))}</span>
-            <span class="chip plain">${escapeHtml(w.mcVersion)} · Fabric</span>
-          </div>
-          ${selected.length ? `<div class="mods-list wiz-sel-list">${selRows}</div>` : `<p class="skin-hint">${escapeHtml(t('modpacks.wizSelectedEmpty'))}</p>`}
-          <p class="skin-hint">${escapeHtml(t('modpacks.wizEmptyContent'))}</p>
-        </div>
-        <div class="wiz-content">
-          <div class="mods-toolbar">
-            <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('modpacks.wizContent'))}</span></div>
-            <div class="seg" role="tablist">
-              ${typeBtn('mod', t('modpacks.wizTypeMod'))}
-              ${typeBtn('resourcepack', t('modpacks.wizTypePack'))}
-              ${typeBtn('shader', t('modpacks.wizTypeShader'))}
-            </div>
-          </div>
-          <div class="mods-searchrow">
-            <div class="mods-searchbox">
-              <span class="mods-search-ico">${ICONS.search}</span>
-              <input class="text-input" id="wiz-query" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('modpacks.wizSearchPh'))}" value="${escapeHtml(w.query || '')}">
-            </div>
-            <button class="btn btn-cyan" id="wiz-search-btn" type="button"${w.searching ? ' disabled' : ''}>${escapeHtml(w.searching ? t('modpacks.wizSearching') : t('modpacks.wizSearch'))}</button>
-          </div>
-          ${w.searchError ? `<div class="mods-msg error">${escapeHtml(t('modpacks.wizLoadError', { error: w.searchError }))}</div>` : ''}
-          ${resultsHtml}
-          <div class="wiz-cf">
-            <div class="set-title">${escapeHtml(t('modpacks.wizCfTitle'))}</div>
-            <div class="mods-searchrow">
-              <div class="mods-searchbox">
-                <span class="mods-search-ico">${ICONS.fire}</span>
-                <input class="text-input" id="wiz-cf-input" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('modpacks.wizCfPh'))}" value="${escapeHtml(w.cfInput || '')}">
-              </div>
-              <button class="btn btn-ghost" id="wiz-cf-add" type="button"${w.cfBusy ? ' disabled' : ''}>${escapeHtml(w.cfBusy ? t('modpacks.wizCfBusy') : t('modpacks.wizCfAdd'))}</button>
-            </div>
-            <p class="skin-hint">${escapeHtml(w.cfError ? t('modpacks.wizCfError', { error: w.cfError }) : t('modpacks.wizCfHint'))}</p>
-          </div>
-        </div>
-        <div class="wiz-create-row">
-          <label class="wiz-check"><input type="checkbox" id="wiz-lagon-mods"${w.includeLagonMods ? ' checked' : ''}><span>${escapeHtml(t('modpacks.wizLagonMods'))}</span></label>
-          <label class="wiz-check"><input type="checkbox" id="wiz-fabric-api"${w.includeFabricApi ? ' checked' : ''}><span>${escapeHtml(t('modpacks.wizFabricApi'))}</span></label>
+        <div class="wiz-create-row wiz-create-simple">
+          <p class="skin-hint">${escapeHtml(t('modpacks.wizNextHint'))}</p>
           <div class="mods-toolbar-actions">
             <button class="btn btn-cyan" id="wiz-create" type="button"${w.creating ? ' disabled' : ''}>${ICONS.check}<span>${escapeHtml(w.creating ? t('modpacks.wizCreating') : t('modpacks.wizCreate'))}</span></button>
           </div>
@@ -1936,7 +1870,6 @@
             <div class="task-bar"><div class="task-fill" style="width:${pct}%"></div></div>
           </div>` : ''}
         ${w.error ? `<div class="mods-msg error">${escapeHtml(w.error)}</div>` : ''}
-        <p class="skin-hint">${escapeHtml(t('modpacks.wizHint'))}</p>
       </div>`;
   }
 
@@ -2020,7 +1953,7 @@
         <div class="mods-toolbar">
           <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('modpacks.installedTitle'))}</span><span class="chip plain">${escapeHtml(t('modpacks.installedSub'))}</span></div>
           <div class="mods-toolbar-actions">
-            <button class="btn btn-cyan btn-sm" type="button" data-packs-tab="create">+ ${escapeHtml(t('modpacks.newTab'))}</button>
+            <button class="btn btn-cyan btn-sm" type="button" data-packs-tab="create">${escapeHtml(t('modpacks.newTab'))}</button>
           </div>
         </div>
         ${mp.msg ? `<div class="mods-msg${mp.msg.cls ? ' ' + mp.msg.cls : ''}">${escapeHtml(mp.msg.text)}</div>` : ''}
@@ -2039,7 +1972,7 @@
                   <button class="btn btn-ghost btn-sm mod-remove" type="button" data-pack-remove="${escapeHtml(p.id)}" data-pack-name="${escapeHtml(p.name || p.id)}">${escapeHtml(t('modpacks.remove'))}</button>
                 </div>
               </div>`).join('')}</div>`
-          : `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.emptyTitle'))}</div><p class="soon-sub">${escapeHtml(t('modpacks.emptySub'))}</p><div class="mods-empty-row"><button class="btn btn-cyan btn-sm" type="button" data-packs-tab="create">+ ${escapeHtml(t('modpacks.newTab'))}</button><button class="btn btn-ghost btn-sm" type="button" data-packs-tab="browse">${escapeHtml(t('modpacks.browseTab'))}</button></div></div></div>`}`;
+          : `<div class="mods-empty-inline"><span class="soon-ico">${ICONS.package}</span><div><div class="soon-title">${escapeHtml(t('modpacks.emptyTitle'))}</div><p class="soon-sub">${escapeHtml(t('modpacks.emptySub'))}</p><div class="mods-empty-row"><button class="btn btn-cyan btn-sm" type="button" data-packs-tab="create">${escapeHtml(t('modpacks.newTab'))}</button><button class="btn btn-ghost btn-sm" type="button" data-packs-tab="browse">${escapeHtml(t('modpacks.browseTab'))}</button></div></div></div>`}`;
     } else if (mp.tab === 'browse') {
       const res = mp.results || [];
       body = `
@@ -2218,7 +2151,7 @@
       });
     });
 
-    // ---- Eigenes Modpack (Wizard) ----
+    // ---- Neues Modpack: erst Name + Version, danach Mods im Modpack hinzufuegen ----
     const wiz = state.modpacks.wizard;
     if (state.modpacks.tab === 'create' && wiz) {
       const wizName = $('#wiz-name', page);
@@ -2226,97 +2159,8 @@
       const wizVer = $('#wiz-version', page);
       if (wizVer) wizVer.addEventListener('change', () => {
         wiz.mcVersion = wizVer.value;
-        wiz.query = '';
-        wiz.results = [];
-        wiz.searched = false;
-        wiz.searchError = null;
-        wiz.selected = [];
         renderModpacks(section);
       });
-      $$('[data-wiz-type]', page).forEach((btn) => {
-        btn.addEventListener('click', () => {
-          if (wiz.type === btn.dataset.wizType) return;
-          wiz.type = btn.dataset.wizType;
-          wiz.query = '';
-          wiz.results = [];
-          wiz.searched = false;
-          wiz.searchError = null;
-          renderModpacks(section);
-        });
-      });
-      const wizQuery = $('#wiz-query', page);
-      const wizSearchBtn = $('#wiz-search-btn', page);
-      const doWizSearch = () => {
-        if (wiz.searching) return;
-        wiz.query = (wizQuery && wizQuery.value ? wizQuery.value : '').trim();
-        wiz.searched = false;
-        wiz.results = [];
-        wiz.searchError = null;
-        loadWizardContent();
-      };
-      if (wizSearchBtn) wizSearchBtn.addEventListener('click', doWizSearch);
-      if (wizQuery) wizQuery.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doWizSearch(); } });
-      const wizMore = $('#wiz-more-btn', page);
-      if (wizMore) wizMore.addEventListener('click', () => loadWizardContent({ append: true }));
-      $$('[data-wiz-add]', page).forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.dataset.wizAdd);
-          const r = (wiz.results || [])[idx];
-          if (!r) return;
-          const item = { ...r, projectType: wiz.type, source: r.source || 'modrinth' };
-          const key = wizItemKey(item);
-          const pos = (wiz.selected || []).findIndex((x) => wizItemKey(x) === key);
-          if (pos >= 0) wiz.selected.splice(pos, 1);
-          else wiz.selected.push(item);
-          renderModpacks(section);
-        });
-      });
-      $$('[data-wiz-remove]', page).forEach((btn) => {
-        btn.addEventListener('click', () => {
-          wiz.selected.splice(Number(btn.dataset.wizRemove), 1);
-          renderModpacks(section);
-        });
-      });
-      const wizFab = $('#wiz-fabric-api', page);
-      if (wizFab) wizFab.addEventListener('change', () => { wiz.includeFabricApi = wizFab.checked; });
-      const wizCfInput = $('#wiz-cf-input', page);
-      if (wizCfInput) wizCfInput.addEventListener('input', () => { wiz.cfInput = wizCfInput.value; });
-      const wizCfAdd = $('#wiz-cf-add', page);
-      if (wizCfAdd) wizCfAdd.addEventListener('click', async () => {
-        if (wiz.cfBusy) return;
-        const input = (wizCfInput && wizCfInput.value ? wizCfInput.value : wiz.cfInput || '').trim();
-        wiz.cfInput = input;
-        if (!input) return;
-        wiz.cfBusy = true;
-        wiz.cfError = null;
-        renderModpacks(section);
-        try {
-          const r = await window.lagon.resolveCurseForgeContent({ input, mcVersion: wiz.mcVersion });
-          const item = {
-            source: 'curseforge',
-            projectId: r.projectId,
-            slug: r.slug,
-            title: r.title,
-            description: r.description,
-            author: r.author,
-            downloads: r.downloads,
-            categories: r.categories || [],
-            iconUrl: r.iconUrl,
-            projectType: r.projectType || 'mod',
-            cfType: r.cfType,
-            cfFile: r.cfFile,
-            versionNumber: r.versionNumber || (r.cfFile && r.cfFile.version) || ''
-          };
-          if (!wiz.selected.some((x) => wizItemKey(x) === wizItemKey(item))) wiz.selected.push(item);
-          wiz.cfInput = '';
-        } catch (err) {
-          wiz.cfError = cleanError(err);
-        }
-        wiz.cfBusy = false;
-        renderModpacks(section);
-      });
-      const wizLagon = $('#wiz-lagon-mods', page);
-      if (wizLagon) wizLagon.addEventListener('change', () => { wiz.includeLagonMods = wizLagon.checked; });
       const wizCreate = $('#wiz-create', page);
       if (wizCreate) wizCreate.addEventListener('click', async () => {
         if (wiz.creating) return;
@@ -2328,16 +2172,13 @@
         state.tasks['pack:create'] = { phase: 'search', current: 0, total: 1, done: false };
         renderModpacks(section);
         try {
-          const items = (wiz.selected || []).map((it) => ({
-            source: it.source || 'modrinth',
-            projectId: it.projectId,
-            slug: it.slug,
-            title: it.title,
-            projectType: it.projectType || 'mod',
-            cfType: it.cfType || null,
-            cfFile: it.cfFile || null
-          }));
-          const res = await window.lagon.createModpack({ name: wiz.name, mcVersion: wiz.mcVersion, items, includeFabricApi: !!wiz.includeFabricApi, includeLagonMods: !!wiz.includeLagonMods });
+          const res = await window.lagon.createModpack({
+            name: wiz.name,
+            mcVersion: wiz.mcVersion,
+            items: [],
+            includeFabricApi: true,
+            includeLagonMods: true
+          });
           delete state.tasks['pack:create'];
           if (res.instance) state.installed[res.instance.id] = res.instance;
           if (res.config) {
@@ -2366,10 +2207,6 @@
           renderModpacks(section);
         }
       });
-      if (!wiz.searched && !wiz.searching) {
-        loadWizardContent();
-        return;
-      }
     }
 
     const queryInput = $('#packs-query', page);
