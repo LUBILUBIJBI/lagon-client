@@ -95,6 +95,22 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
   const nativesDir = path.join(instanceDir, 'natives');
   const assetsDir = path.join(gameDir, 'assets');
   // Modpack-Instanzen sind isoliert: eigener Spielordner + eigenes gameDir für Mods/Konfigs
+  // Aeltere Modpack-Instanzen haben mainClass/fabricLibraries evtl. nicht gespeichert:
+  // dann aus der Fabric-Basisinstanz derselben Minecraft-Version nachlesen.
+  if (instanceJson.fabric) {
+    const missingFabric = !instanceJson.mainClass || !Array.isArray(instanceJson.fabricLibraries) || !instanceJson.fabricLibraries.length;
+    if (missingFabric) {
+      try {
+        const baseFabric = readJson(path.join(gameDir, 'versions', `${mcVersion}-fabric`, 'instance.json'));
+        if (baseFabric) {
+          if (!instanceJson.mainClass && baseFabric.mainClass) instanceJson.mainClass = baseFabric.mainClass;
+          if ((!Array.isArray(instanceJson.fabricLibraries) || !instanceJson.fabricLibraries.length) && Array.isArray(baseFabric.fabricLibraries)) {
+            instanceJson.fabricLibraries = baseFabric.fabricLibraries;
+          }
+        }
+      } catch { /* keine Fabric-Basis vorhanden */ }
+    }
+  }
   const isolated = !!(instanceJson.isolation || (instanceJson.modpack && instanceJson.modpack.slug));
   const workDir = isolated ? path.join(instanceDir, 'game') : gameDir;
   fs.mkdirSync(workDir, { recursive: true });

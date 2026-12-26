@@ -212,6 +212,7 @@ function refreshInstalled() {
       };
       if (inst.modpack) base.modpack = inst.modpack;
       if (inst.isolation) base.isolation = inst.isolation;
+      if (typeof inst.lagonMods === 'boolean') base.lagonMods = inst.lagonMods;
       const prev = installed[entry.name];
       if (!prev) { installed[entry.name] = base; changed = true; }
       else if (JSON.stringify(prev) !== JSON.stringify(base)) { installed[entry.name] = base; changed = true; }
@@ -338,7 +339,7 @@ function registerIpc() {
     refreshInstalled();
     const packs = [];
     for (const [key, info] of Object.entries(store.data.installed || {})) {
-      if (info && info.modpack) packs.push({ key, ...info.modpack, mcVersion: info.mcVersion, fabric: !!info.fabric });
+      if (info && info.modpack) packs.push({ key, ...info.modpack, mcVersion: info.mcVersion, fabric: !!info.fabric, isolation: !!info.isolation, lagonMods: info.lagonMods !== false });
     }
     return packs;
   });
@@ -364,6 +365,26 @@ function registerIpc() {
     );
   });
 
+  ipcMain.handle('modpacks:set-lagon', (_event, args) => {
+    const key = args && args.key;
+    refreshInstalled();
+    const info = key && store.data.installed ? store.data.installed[key] : null;
+    if (!info) throw new Error('Modpack nicht gefunden.');
+    const enabled = !(args && args.enabled === false);
+    info.lagonMods = enabled;
+    store.save();
+    try {
+      const gameDir = paths.resolveGameDir(store.data);
+      const instFile = path.join(gameDir, 'versions', key, 'instance.json');
+      if (fs.existsSync(instFile)) {
+        const inst = JSON.parse(fs.readFileSync(instFile, 'utf8'));
+        inst.lagonMods = enabled;
+        fs.writeFileSync(instFile, JSON.stringify(inst, null, 2), 'utf8');
+      }
+    } catch { /* egal */ }
+    return publicConfig();
+  });
+
   ipcMain.handle('modpacks:create', async (_event, args) => {
     const name = String((args && args.name) || '').trim();
     const mcVersion = String((args && args.mcVersion) || '').trim();
@@ -377,6 +398,7 @@ function registerIpc() {
       mcVersion,
       items,
       includeFabricApi: !(args && args.includeFabricApi === false),
+      includeLagonMods: !(args && args.includeLagonMods === false),
       emit
     });
     store.data.installed[result.key] = {
@@ -386,7 +408,8 @@ function registerIpc() {
       loaderVersion: result.loaderVersion || null,
       installedAt: new Date().toISOString(),
       modpack: result.modpack,
-      isolation: true
+      isolation: true,
+      lagonMods: result.lagonMods !== false
     };
     store.data.selectedVersion = result.key;
     store.save();
@@ -407,7 +430,8 @@ function registerIpc() {
       loaderVersion: result.loaderVersion || null,
       installedAt: new Date().toISOString(),
       modpack: result.modpack,
-      isolation: result.isolation
+      isolation: result.isolation,
+      lagonMods: result.lagonMods !== false
     };
     store.data.selectedVersion = result.key;
     store.save();
@@ -1110,6 +1134,9 @@ function registerIpc() {
         const is263 = mcVer.startsWith('26.3');
         const jarName = is263 ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
         const srcJar = assetPath('lagon-mods/' + jarName);
+        // Lagon-Mods gelten fuer Modpacks (einstellbar in den Modpack-Einstellungen).
+        // Normale Versionen (Vanilla/Fabric) haben Lagon-Mods immer aktiv.
+        const useLagon = info.isolation ? info.lagonMods !== false : true;
         // Modpack-Instanzen: versions/<key>/game/mods (Fabric scannt den Ordner automatisch)
         // Normale Instanzen: lagon-mods/<versionsspezifisches Jar> (wird per -Dfabric.addMods geladen)
         const targetDir = info.isolation
@@ -1118,11 +1145,14 @@ function registerIpc() {
         fs.mkdirSync(targetDir, { recursive: true });
         if (info.isolation) {
           for (const oldName of ['lagon-mods.jar', 'lagon-mods-26.3.jar']) {
-            if (oldName !== 'lagon-mods.jar') { try { fs.rmSync(path.join(targetDir, oldName), { force: true }); } catch { /* egal */ } }
+            try { fs.rmSync(path.join(targetDir, oldName), { force: true }); } catch { /* egal */ }
           }
         }
-        if (fs.existsSync(srcJar)) {
-          fs.copyFileSync(srcJar, path.join(targetDir, info.isolation ? 'lagon-mods.jar' : jarName));
+        const targetFile = path.join(targetDir, info.isolation ? 'lagon-mods.jar' : jarName);
+        if (useLagon && fs.existsSync(srcJar)) {
+          fs.copyFileSync(srcJar, targetFile);
+        } else {
+          try { fs.rmSync(targetFile, { force: true }); } catch { /* egal */ }
         }
       }
     } catch (err) {
@@ -1305,13 +1335,6 @@ async function runSmoke() {
     await waitFor(`!!document.querySelector('.acc-signed')`);
     await sleep(350);
     await shot('09-play-logged-in');
-    await run(`document.querySelector('[data-nav="mods"]').click()`);
-    await waitFor(`!!document.querySelector('.mods-bar, .mods-empty')`, 6000);
-    await sleep(350);
-    await shot('10-mods-installed');
-    await run(`(() => { const b = document.querySelector('[data-mods-tab="browse"]'); if (b) b.click(); })()`);
-    await sleep(350);
-    await shot('10b-mods-browse');
     await run(`document.querySelector('[data-nav="modpacks"]').click()`);
     await sleep(700);
     await shot('10m-modpacks-installed');
@@ -1327,7 +1350,22 @@ async function runSmoke() {
       await sleep(500);
       await shot('10o-modpacks-search');
     }
-    await run(`document.querySelector('[data-nav="mods"]').click()`);
+    if (hasFlag('--smoke-modpacks-detail')) {
+      await run(`document.querySelector('[data-nav="modpacks"]').click()`);
+      await sleep(400);
+      await run(`(() => { const b = document.querySelector('[data-packs-tab="installed"]'); if (b) b.click(); })()`);
+      await sleep(400);
+      await run(`(() => { const b = document.querySelector('[data-pack-open]'); if (b) b.click(); })()`);
+      await waitFor(`!!document.querySelector('.mods-mount .mods-page, .mods-mount .mods-empty')`, 6000);
+      await sleep(400);
+      await shot('10-mods-installed');
+      await run(`(() => { const b = document.querySelector('[data-mods-tab="browse"]'); if (b) b.click(); })()`);
+      await sleep(400);
+      await shot('10b-mods-browse');
+      await run(`(() => { const b = document.querySelector('[data-pack-detail-tab="settings"]'); if (b) b.click(); })()`);
+      await sleep(400);
+      await shot('10b2-modpack-settings');
+    }
     await sleep(500);
     if (hasFlag('--smoke-mods-search')) {
       await run(`(() => { const b = document.querySelector('[data-mods-tab="browse"]'); if (b) b.click(); })()`);

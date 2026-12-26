@@ -1331,3 +1331,29 @@ img { -webkit-user-drag: none; }
 ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffc83d, #ff8a3c 55%, #ff3b30); border-radius: 8px; border: 2px solid rgba(10, 4, 6, 0.9); }
 ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #ffe08a, #ffa14a 55%, #ff5a4d); }
 ::-webkit-scrollbar-corner { background: transparent; }
+
+/* Modpack-Detail: Pack auswaehlen -> Mods verwalten / Einstellungen */
+.pack-row-open { cursor: pointer; }
+.pack-row-open:focus-visible { outline: 2px solid rgba(255, 200, 61, 0.7); outline-offset: 2px; }
+.pack-detail-bar { align-items: center; }
+.pack-detail-left { gap: 12px; flex-wrap: nowrap; min-width: 0; }
+.pack-detail-left .mod-ico { flex: none; }
+.pack-detail-title { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pack-detail-title .mod-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pack-back { flex: none; }
+.pack-detail-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.pack-detail-actions .btn { height: 38px; padding: 0 16px; border-radius: 11px; }
+.pack-detail-tabs { margin-bottom: 14px; }
+.pack-settings { display: flex; flex-direction: column; gap: 14px; }
+.pack-setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  padding: 16px 18px; border-radius: 14px;
+  background: rgba(10, 4, 6, 0.42); border: 1px solid rgba(255, 200, 61, 0.14);
+}
+.pack-setting-row .set-txt { flex: 1; min-width: 220px; }
+.pack-setting-row .btn { height: 38px; padding: 0 16px; border-radius: 11px; flex: none; }
+.pack-setting-row .btn svg { width: 15px; height: 15px; }
+.pack-danger-row { border-color: rgba(255, 59, 48, 0.24); }
+.mods-mount { display: block; }
+.mods-empty-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.pack-settings + .mods-mount { margin-top: 0; }

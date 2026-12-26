@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('lagon', {
   searchModpackContent: (args) => ipcRenderer.invoke('modpacks:search-content', args || {}),
   resolveCurseForgeContent: (args) => ipcRenderer.invoke('modpacks:cf-resolve', args || {}),
   createModpack: (args) => ipcRenderer.invoke('modpacks:create', args || {}),
+  setModpackLagon: (key, enabled) => ipcRenderer.invoke('modpacks:set-lagon', { key, enabled: !!enabled }),
 
   // Charakter (Skin & Cape)
   setCharacter: (patch) => ipcRenderer.invoke('character:set', patch),

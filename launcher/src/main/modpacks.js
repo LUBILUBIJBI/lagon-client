@@ -311,9 +311,12 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
     fabric: true,
     loaderVersion: loaderVersionFinal,
     fabricLibraries: fabricLibraries,
+    mainClass: baseInstance.mainClass || null,
+    intermediaryVersion: baseInstance.intermediaryVersion || null,
     javaComponent: baseInstance.javaComponent || javaComponent,
     installedAt: new Date().toISOString(),
     isolation: true,
+    lagonMods: true,
     modpack: {
       projectId: proj.id || projectId,
       versionId: ver.id || null,
@@ -329,7 +332,7 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
   };
   await fsp.writeFile(path.join(instanceDir, 'instance.json'), JSON.stringify(instanceInfo, null, 2), 'utf8');
   emit({ phase: 'done', label: 'Fertig', detail: `${name} ist installiert`, current: 1, total: 1, done: true });
-  return { key, mcVersion, loaderVersion: instanceInfo.loaderVersion, isolation: true, mods, modpack: instanceInfo.modpack, seconds: Math.round((Date.now() - startedAt) / 1000) };
+  return { key, mcVersion, loaderVersion: instanceInfo.loaderVersion, isolation: true, lagonMods: true, mods, modpack: instanceInfo.modpack, seconds: Math.round((Date.now() - startedAt) / 1000) };
 }
 
 async function sha1File(file) {
@@ -359,7 +362,7 @@ function safeName(name) {
  * Erstellt ein eigenes Modpack: Name + Minecraft-Version (Fabric) + ausgewählte Inhalte
  * (Mods, Resourcepacks, Shader von Modrinth oder CurseForge) → isolierte Instanz versions/<slug>.
  */
-async function createCustomModpack({ gameDir, name, mcVersion, items = [], includeFabricApi = true, emit = () => {} }) {
+async function createCustomModpack({ gameDir, name, mcVersion, items = [], includeFabricApi = true, includeLagonMods = true, emit = () => {} }) {
   const startedAt = Date.now();
   const title = String(name || '').trim();
   const mc = String(mcVersion || '').trim();
@@ -472,9 +475,12 @@ async function createCustomModpack({ gameDir, name, mcVersion, items = [], inclu
     fabric: true,
     loaderVersion: baseInstance.loaderVersion || null,
     fabricLibraries: baseInstance.fabricLibraries || [],
+    mainClass: baseInstance.mainClass || null,
+    intermediaryVersion: baseInstance.intermediaryVersion || null,
     javaComponent: baseInstance.javaComponent || null,
     installedAt: new Date().toISOString(),
     isolation: true,
+    lagonMods: !!includeLagonMods,
     modpack: {
       projectId: null,
       custom: true,
@@ -496,6 +502,7 @@ async function createCustomModpack({ gameDir, name, mcVersion, items = [], inclu
     mcVersion: mc,
     loaderVersion: instanceInfo.loaderVersion,
     isolation: true,
+    lagonMods: !!includeLagonMods,
     mods: installedList,
     modpack: instanceInfo.modpack,
     seconds: Math.round((Date.now() - startedAt) / 1000)
