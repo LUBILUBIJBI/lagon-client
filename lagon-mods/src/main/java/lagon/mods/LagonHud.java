@@ -128,6 +128,12 @@ public final class LagonHud {
         int tw = font.width(label) + 7;
         fillRound(g, x, ly, tw, 11, 2, 0xE6150708);
         g.text(font, label, x + 3, ly + 2, active ? 0xFFFFF0C4 : TEXT, false);
+        // Groessen-Griff unten rechts (ziehen = Modul skalieren)
+        int hx = x + w - 9, hy = y + h - 9;
+        fillRound(g, hx - 1, hy - 1, 11, 11, 3, 0xFFFFF0C4);
+        fillRound(g, hx, hy, 9, 9, 2, GOLD);
+        g.fill(hx + 2, hy + 5, hx + 7, hy + 6, DARK);
+        g.fill(hx + 5, hy + 2, hx + 6, hy + 7, DARK);
     }
 
     // ------------------------------------------------------------ Einstieg
@@ -158,13 +164,14 @@ public final class LagonHud {
 
         // ---- FPS (Standard oben links)
         if (LagonModsClient.fpsEnabled) {
+            float sc = scale * LagonModsClient.moduleScale("fps");
             int fps = mc.getFps();
             String value = "FPS " + fps;
             int color = fps >= 60 ? GREEN : (fps >= 30 ? GOLD : RED);
             int w = font.width(value) + 8;
             int[] pos = resolvePos("fps", 6, 6);
-            if (editor) editorBox(g, font, "fps", "FPS", pos[0], pos[1], w, 14, scale, hoverId, dragId);
-            push(g, pos[0], pos[1], scale);
+            if (editor) editorBox(g, font, "fps", "FPS", pos[0], pos[1], w, 14, sc, hoverId, dragId);
+            push(g, pos[0], pos[1], sc);
             drawTextBox(g, font, value, color);
             pop(g);
         }
@@ -182,9 +189,10 @@ public final class LagonHud {
             if (line2 != null) w = Math.max(w, font.width(line2));
             w += 8;
             int h = line2 != null ? 24 : 14;
+            float sc = scale * LagonModsClient.moduleScale("coords");
             int[] pos = resolvePos("coords", 6, 40);
-            if (editor) editorBox(g, font, "coords", "Coords", pos[0], pos[1], w, h, scale, hoverId, dragId);
-            push(g, pos[0], pos[1], scale);
+            if (editor) editorBox(g, font, "coords", "Coords", pos[0], pos[1], w, h, sc, hoverId, dragId);
+            push(g, pos[0], pos[1], sc);
             drawCoordsBox(g, font, line1, line2);
             pop(g);
         }
@@ -196,13 +204,14 @@ public final class LagonHud {
             boolean mouse = LagonModsClient.keystrokesShowMouse;
             int kw = full ? 223 + (mouse ? 6 + 56 : 0) : 82 + (mouse ? 6 + 62 : 0);
             int kh = full ? 74 : 86;
-            int defY = Math.round(sh / 2.0f - (kh * scale) / 2.0f);
+            float sc = scale * LagonModsClient.moduleScale("keystrokes");
+            int defY = Math.round(sh / 2.0f - (kh * sc) / 2.0f);
             int[] pos = resolvePos("keystrokes", 6, defY);
             ksX = pos[0];
             ksY = pos[1];
             ksH = kh;
-            if (editor) editorBox(g, font, "keystrokes", "Keystrokes", pos[0], pos[1], kw, kh, scale, hoverId, dragId);
-            push(g, pos[0], pos[1], scale);
+            if (editor) editorBox(g, font, "keystrokes", "Keystrokes", pos[0], pos[1], kw, kh, sc, hoverId, dragId);
+            push(g, pos[0], pos[1], sc);
             if (full) drawFullKeyboard(g, mc, font);
             else drawCompactKeystrokes(g, mc, font);
             pop(g);
@@ -210,15 +219,16 @@ public final class LagonHud {
         if (LagonModsClient.cpsEnabled) {
             String text = "LMB " + LagonModsClient.getCps(true) + "  RMB " + LagonModsClient.getCps(false);
             int w = font.width(text) + 8;
+            float sc = scale * LagonModsClient.moduleScale("cps");
             int defX = 6;
-            int defY = LagonModsClient.keystrokesEnabled ? ksY + Math.round(ksH * scale) + 4 : Math.round(sh / 2.0f + 30);
+            int defY = LagonModsClient.keystrokesEnabled ? ksY + Math.round(ksH * scale * LagonModsClient.moduleScale("keystrokes")) + 4 : Math.round(sh / 2.0f + 30);
             if (LagonModsClient.keystrokesEnabled && LagonModsClient.getPos("cps")[0] >= 0
                 && LagonModsClient.getPos("cps")[1] < 0) {
                 defY = LagonModsClient.getPos("cps")[1] >= 0 ? LagonModsClient.getPos("cps")[1] : defY;
             }
             int[] pos = resolvePos("cps", defX, defY);
-            if (editor) editorBox(g, font, "cps", "CPS", pos[0], pos[1], w, 14, scale, hoverId, dragId);
-            push(g, pos[0], pos[1], scale);
+            if (editor) editorBox(g, font, "cps", "CPS", pos[0], pos[1], w, 14, sc, hoverId, dragId);
+            push(g, pos[0], pos[1], sc);
             drawCpsBox(g, font);
             pop(g);
         }
@@ -243,10 +253,11 @@ public final class LagonHud {
             if (rows > 0) {
                 int w = maxText > 0 ? 26 + maxText : 18;
                 int h = rows * 19 - 1;
-                int defY = Math.round(sh - 6 - h * scale);
+                float sc = scale * LagonModsClient.moduleScale("armor");
+                int defY = Math.round(sh - 6 - h * sc);
                 int[] pos = resolvePos("armor", 6, defY);
-                if (editor) editorBox(g, font, "armor", "Armor", pos[0], pos[1], w, h, scale, hoverId, dragId);
-                push(g, pos[0], pos[1], scale);
+                if (editor) editorBox(g, font, "armor", "Armor", pos[0], pos[1], w, h, sc, hoverId, dragId);
+                push(g, pos[0], pos[1], sc);
                 int row = 0;
                 if (prot >= 0) {
                     String ptxt = "Schutz " + prot + "%";
@@ -279,11 +290,12 @@ public final class LagonHud {
 
         // ---- Inventar (Standard rechts mittig)
         if (LagonModsClient.inventoryEnabled) {
-            int defX = Math.round(sw - 6 - 162 * scale);
-            int defY = Math.round(sh / 2.0f - (72 * scale) / 2.0f);
+            float sc = scale * LagonModsClient.moduleScale("inventory");
+            int defX = Math.round(sw - 6 - 162 * sc);
+            int defY = Math.round(sh / 2.0f - (72 * sc) / 2.0f);
             int[] pos = resolvePos("inventory", defX, defY);
-            if (editor) editorBox(g, font, "inventory", "Inventory", pos[0], pos[1], 162, 72, scale, hoverId, dragId);
-            push(g, pos[0], pos[1], scale);
+            if (editor) editorBox(g, font, "inventory", "Inventory", pos[0], pos[1], 162, 72, sc, hoverId, dragId);
+            push(g, pos[0], pos[1], sc);
             drawInventory(g, mc, font);
             pop(g);
         }
@@ -298,10 +310,11 @@ public final class LagonHud {
             String wa = "LAGON", wb = "CLIENT";
             int ww = font.width(wa) + 4 + font.width(wb) + 10;
             int wh = 16;
-            int defX = Math.round(sw / 2.0f - (ww * scale) / 2.0f);
+            float sc = scale * LagonModsClient.moduleScale("watermark");
+            int defX = Math.round(sw / 2.0f - (ww * sc) / 2.0f);
             int[] pos = resolvePos("watermark", defX, 6);
-            if (editor) editorBox(g, font, "watermark", "Watermark", pos[0], pos[1], ww, wh, scale, hoverId, dragId);
-            push(g, pos[0], pos[1], scale);
+            if (editor) editorBox(g, font, "watermark", "Watermark", pos[0], pos[1], ww, wh, sc, hoverId, dragId);
+            push(g, pos[0], pos[1], sc);
             fillRound(g, 0, 0, ww, wh, 4, boxColor());
             g.text(font, wa, 5, 4, GOLD, true);
             g.text(font, wb, 5 + font.width(wa) + 4, 4, RED, true);
@@ -698,71 +711,35 @@ public final class LagonHud {
         }
     }
 
-    private static final String[] HEART_MASK = { "0110110", "1111111", "1111111", "0111110", "0011100", "0001000" };
-    private static final String[] FOOD_MASK = { "0011100", "0111110", "0111110", "0011100", "0001100", "0000100" };
-
-    private static void drawPixelIcon(LagonGraphics g, int x, int y, String[] mask, int full, int empty, int state) {
-        for (int r = 0; r < mask.length; r++) {
-            String row = mask[r];
-            for (int c = 0; c < row.length(); c++) {
-                if (row.charAt(c) != '1') continue;
-                boolean filled = state == 2 || (state == 1 && c <= 3);
-                g.fill(x + c, y + r, x + c + 1, y + r + 1, filled ? full : empty);
-            }
-        }
+    private static String fmtNum(double v) {
+        if (Math.abs(v - Math.rint(v)) < 0.05) return String.valueOf(Math.round(v));
+        return String.format(Locale.ROOT, "%.1f", v);
     }
 
+    /** Zeigt Zahlen links neben den Vanilla-Herzen und rechts neben der Hunger-Leiste (keine doppelten Icons). */
     private static void renderHearts(LagonGraphics g, Minecraft mc, Font font, LocalPlayer player, float scale,
                                      boolean editor, String hoverId, String dragId) {
-        int totalH = LagonModsClient.heartsMaxHearts == 20 ? 20 : 10;
-        boolean hunger = LagonModsClient.heartsShowHunger;
-        int totalF = LagonModsClient.heartsMaxHunger == 20 ? 20 : 10;
-        int perRow = 10, stepX = 8, stepY = 7;
+        int sw = g.guiWidth(), sh = g.guiHeight();
         double maxHp = Math.max(1.0, player.getMaxHealth());
         double hp = Math.max(0.0, player.getHealth());
-        double unit = maxHp / totalH;
-        double heartFill = (hp / maxHp) * totalH;
+        float pct = (float) (hp / maxHp);
+        int hpColor = pct >= 0.6f ? GREEN : (pct >= 0.3f ? GOLD : RED);
+        String hpTxt = fmtNum(hp);
+        int heartsLeft = sw / 2 - 91;
+        int barY = sh - 39;
+        int hx = heartsLeft - 4 - font.width(hpTxt);
+        g.text(font, hpTxt, hx, barY, hpColor, true);
         double absorption = Math.max(0.0, player.getAbsorptionAmount());
-        int absHearts = (int) Math.ceil(absorption / unit);
-        int heartRows = (totalH + absHearts + perRow - 1) / perRow;
-        double foodFill = (player.getFoodData().getFoodLevel() / 20.0) * totalF;
-        int foodRows = hunger ? (totalF + perRow - 1) / perRow : 0;
-        int w = (perRow - 1) * stepX + 7 + 8;
-        int h = 3 + heartRows * stepY + (hunger ? 2 + foodRows * stepY : 0) + 2;
-        int sw = g.guiWidth(), sh = g.guiHeight();
-        int defX = Math.round(sw / 2.0f - (w * scale) / 2.0f);
-        int defY = Math.max(4, Math.round(sh - 42 - h * scale));
-        int[] pos = resolvePos("hearts", defX, defY);
-        if (editor) editorBox(g, font, "hearts", "Hearts", pos[0], pos[1], w, h, scale, hoverId, dragId);
-        push(g, pos[0], pos[1], scale);
-        fillRound(g, 0, 0, w, h, 3, boxColor());
-        int totalDraw = totalH + absHearts;
-        int idx = 0;
-        for (int i = 0; i < totalDraw; i++, idx++) {
-            int row = idx / perRow, col = idx % perRow;
-            int x = 4 + col * stepX, y = 3 + row * stepY;
-            if (i < totalH) {
-                double f = heartFill - i;
-                int st = f >= 0.999 ? 2 : (f >= 0.5 ? 1 : 0);
-                drawPixelIcon(g, x, y, HEART_MASK, 0xFFFF3B30, 0x553A1818, st);
-            } else {
-                double f = (absorption / unit) - (i - totalH);
-                int st = f >= 0.999 ? 2 : (f >= 0.5 ? 1 : 0);
-                drawPixelIcon(g, x, y, HEART_MASK, 0xFFFFC83D, 0x55403010, st);
-            }
+        if (absorption > 0.05) {
+            String absTxt = "+" + fmtNum(absorption);
+            g.text(font, absTxt, hx - 3 - font.width(absTxt), barY, GOLD, true);
         }
-        if (hunger) {
-            int baseY = 3 + heartRows * stepY + 2;
-            idx = 0;
-            for (int i = 0; i < totalF; i++, idx++) {
-                int row = idx / perRow, col = idx % perRow;
-                int x = 4 + col * stepX, y = baseY + row * stepY;
-                double f = foodFill - i;
-                int st = f >= 0.999 ? 2 : (f >= 0.5 ? 1 : 0);
-                drawPixelIcon(g, x, y, FOOD_MASK, 0xFFD98A3D, 0x55302018, st);
-            }
+        if (LagonModsClient.heartsShowHunger) {
+            int food = player.getFoodData().getFoodLevel();
+            String foodTxt = String.valueOf(food);
+            int fx = sw / 2 + 91 + 4;
+            g.text(font, foodTxt, fx, barY, food >= 14 ? GREEN : (food >= 6 ? GOLD : RED), true);
         }
-        pop(g);
     }
 
     private static String armorText(ItemStack st) {
@@ -810,6 +787,7 @@ public final class LagonHud {
     private static void simpleModule(LagonGraphics g, Minecraft mc, Font font, String id, String[] lines, int[] colors,
                                      int defY, boolean rightAlign, float scale, boolean editor, String hoverId, String dragId) {
         if (lines == null || lines.length == 0) return;
+        scale = clamp(scale * LagonModsClient.moduleScale(id), 0.25f, 6.0f);
         int w = 0;
         for (String s : lines) w = Math.max(w, font.width(s));
         w += 8;
@@ -1034,9 +1012,10 @@ public final class LagonHud {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null) {
                 if (mc.crosshairPickEntity instanceof LivingEntity) {
-                    col = mc.crosshairPickEntity instanceof net.minecraft.world.entity.monster.Enemy ? RED : GREEN;
+                    col = mc.crosshairPickEntity instanceof net.minecraft.world.entity.monster.Enemy
+                        ? color(LagonModsClient.crosshairEnemyColor) : color(LagonModsClient.crosshairFriendlyColor);
                 } else if (mc.hitResult != null && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
-                    col = GOLD;
+                    col = color(LagonModsClient.crosshairBlockColor);
                 }
             }
         }

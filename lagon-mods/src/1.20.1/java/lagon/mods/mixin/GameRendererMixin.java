@@ -2,6 +2,7 @@ package lagon.mods.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import lagon.mods.LagonModsClient;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,7 +37,12 @@ public class GameRendererMixin {
             changed = true;
         }
         if (LagonModsClient.fovEnabled) {
-            fov *= Math.max(0.5f, Math.min(1.5f, LagonModsClient.fovScale));
+            double baseFov = 70.0;
+            try {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc != null && mc.options != null) baseFov = ((Number) mc.options.fov().get()).doubleValue();
+            } catch (Throwable ignored) { /* Standard */ }
+            fov = LagonModsClient.applyFov((float) fov, baseFov);
             changed = true;
         }
         if (changed) cir.setReturnValue(fov);

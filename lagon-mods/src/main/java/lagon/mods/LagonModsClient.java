@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Properties;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.lang.reflect.Field;
@@ -19,6 +20,12 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 
 /**
  * Lagon Mods – Client-Einstieg.
@@ -141,6 +148,9 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile int crosshairColor = 0xFFFFFF;
     /** Crosshair-Farbe passt sich an: Gegner rot, freundliche Mobs grün, Blöcke gold. */
     public static volatile boolean crosshairTargets = true;
+    public static volatile int crosshairEnemyColor = 0xFF3B30;
+    public static volatile int crosshairFriendlyColor = 0x7CFC8A;
+    public static volatile int crosshairBlockColor = 0xFFC83D;
     /** 11x11-Pixelraster für das eigene Crosshair (121 Zeichen '0'/'1'). */
     public static volatile String crosshairCustom = defaultCustomCrosshair();
 
@@ -183,6 +193,12 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile boolean toggleSneakEnabled = false;
     public static volatile boolean autoRespawnEnabled = false;
     public static volatile boolean hitboxesEnabled = false;
+    public static volatile float hitboxThickness = 2.0f;
+    public static volatile int hitboxPlayerColor = 0xFF3B30;
+    public static volatile int hitboxEnemyColor = 0xFFC83D;
+    public static volatile int hitboxFriendlyColor = 0x7CFC8A;
+    public static volatile int hitboxProjectileColor = 0x32D7E0;
+    public static volatile int hitboxItemColor = 0xFFFFFF;
 
     // ------------------------------------------------------------ Batch 2: weitere Info-/HUD-Module
     public static volatile boolean frameTimeEnabled = false;
@@ -277,7 +293,110 @@ public final class LagonModsClient implements ClientModInitializer {
 
     public static void resetPositions() {
         POSITIONS.clear();
+        MODULE_SCALES.clear();
         saveConfig();
+    }
+
+    // ------------------------------------------------------------ Keybinds & Groesse pro Modul
+    /** Eigene Taste pro Modul (id -> interner Keycode, 0 = keine). */
+    public static final Map<String, Integer> MODULE_KEYS = new LinkedHashMap<>();
+    private static final Map<String, Float> MODULE_SCALES = new ConcurrentHashMap<>();
+
+    public static int moduleKey(String id) {
+        Integer v = MODULE_KEYS.get(id);
+        return v == null ? 0 : v;
+    }
+
+    public static void setModuleKey(String id, int key) {
+        if (key <= 0) MODULE_KEYS.remove(id);
+        else MODULE_KEYS.put(id, key);
+    }
+
+    public static float moduleScale(String id) {
+        Float v = MODULE_SCALES.get(id);
+        return v == null ? 1.0f : v;
+    }
+
+    public static void setModuleScale(String id, float scale) {
+        float v = clampFloat(scale, 0.5f, 3.0f);
+        if (Math.abs(v - 1.0f) < 0.01f) MODULE_SCALES.remove(id);
+        else MODULE_SCALES.put(id, v);
+    }
+
+    public static int hitboxColorArgb(Entity e) {
+        int rgb;
+        if (e instanceof Player) rgb = hitboxPlayerColor;
+        else if (e instanceof Enemy) rgb = hitboxEnemyColor;
+        else if (e instanceof Projectile) rgb = hitboxProjectileColor;
+        else if (e instanceof LivingEntity) rgb = hitboxFriendlyColor;
+        else rgb = hitboxItemColor;
+        return 0xFF000000 | (rgb & 0xFFFFFF);
+    }
+
+    /** Wird bei Tastendruck im Spiel aufgerufen: schaltet Module mit passendem Keybind um. */
+    public static void handleModuleKeys(int key) {
+        if (key <= 0) return;
+        for (Map.Entry<String, Integer> e : MODULE_KEYS.entrySet()) {
+            if (e.getValue() != null && e.getValue() == key) {
+                toggleModule(e.getKey());
+            }
+        }
+    }
+
+    public static void toggleModule(String id) {
+        switch (id) {
+            case "keystrokes": keystrokesEnabled = !keystrokesEnabled; break;
+            case "cps": cpsEnabled = !cpsEnabled; break;
+            case "fps": fpsEnabled = !fpsEnabled; break;
+            case "tps": tpsEnabled = !tpsEnabled; break;
+            case "coords": coordsEnabled = !coordsEnabled; break;
+            case "armor": armorEnabled = !armorEnabled; break;
+            case "inventory": inventoryEnabled = !inventoryEnabled; break;
+            case "sprint":
+                sprintEnabled = !sprintEnabled;
+                sprintToggled = false;
+                break;
+            case "freelook":
+                freeLookEnabled = !freeLookEnabled;
+                if (!freeLookEnabled) {
+                    freeLookKeyDown = false;
+                    freeLookYaw = 0f;
+                    freeLookPitch = 0f;
+                }
+                break;
+            case "fpsboost":
+                setFpsBoost(Minecraft.getInstance(), !fpsBoost);
+                break;
+            case "zoom":
+                zoomEnabled = !zoomEnabled;
+                if (!zoomEnabled) zoomKeyDown = false;
+                break;
+            case "fullbright": fullbright = !fullbright; break;
+            case "crosshair": crosshairEnabled = !crosshairEnabled; break;
+            case "attackindicator": attackIndicatorEnabled = !attackIndicatorEnabled; break;
+            case "bgEnabled": hudBgEnabled = !hudBgEnabled; break;
+            default:
+                try {
+                    Field f = LagonModsClient.class.getField(id + "Enabled");
+                    f.setBoolean(null, !f.getBoolean(null));
+                } catch (Throwable ignored) { /* unbekanntes Modul */ }
+                if ("togglesneak".equals(id) && !toggleSneakEnabled) sneakToggled = false;
+                if ("hitboxes".equals(id)) ensureHitboxes(Minecraft.getInstance());
+                if ("autoJump".equals(id)) ensureAutoJump(Minecraft.getInstance());
+                if ("noGlint".equals(id)) ensureNoGlint(Minecraft.getInstance());
+                break;
+        }
+        saveConfig();
+    }
+
+    /** FOV-Modul: ersetzt die Vanilla-FOV (30-120 Grad) statt sie zu multiplizieren; Sprint-Effekt bleibt einfach. */
+    public static float applyFov(float vanillaFov, double vanillaBase) {
+        if (!fovEnabled || vanillaBase <= 0.0) return vanillaFov;
+        float target = (float) Math.max(30.0, Math.min(120.0, 70.0 * fovScale));
+        float ratio = (float) (vanillaFov / vanillaBase);
+        if (ratio < 0.5f) ratio = 0.5f;
+        if (ratio > 1.4f) ratio = 1.4f;
+        return Math.max(10.0f, Math.min(140.0f, target * ratio));
     }
 
     // ------------------------------------------------------------ Laufzeit
@@ -638,7 +757,7 @@ public final class LagonModsClient implements ClientModInitializer {
         freeLookEnabled = bool(p, "freeLookEnabled", freeLookEnabled);
         freeLookKey = key(p, "freeLookKey", freeLookKey);
         fpsBoost = bool(p, "fpsBoost", fpsBoost);
-        fovScale = clampFloat(parseFloat(p.getProperty("fovScale"), fovScale), 0.5f, 1.5f);
+        fovScale = clampFloat(parseFloat(p.getProperty("fovScale"), fovScale), 0.5f, 1.6f);
         armorShowNumbers = bool(p, "armorShowNumbers", armorShowNumbers);
         armorShowProtection = bool(p, "armorShowProtection", armorShowProtection);
         String ci = p.getProperty("itemCounterItems");
@@ -685,7 +804,27 @@ public final class LagonModsClient implements ClientModInitializer {
         crosshairPreset = Math.max(0, Math.min(5, parseInt(p.getProperty("crosshairPreset"), crosshairPreset)));
         crosshairSize = clampFloat(parseFloat(p.getProperty("crosshairSize"), crosshairSize), 0.5f, 3.0f);
         crosshairColor = color(p, "crosshairColor", crosshairColor);
+        crosshairEnemyColor = color(p, "crosshairEnemyColor", crosshairEnemyColor);
+        crosshairFriendlyColor = color(p, "crosshairFriendlyColor", crosshairFriendlyColor);
+        crosshairBlockColor = color(p, "crosshairBlockColor", crosshairBlockColor);
         crosshairTargets = bool(p, "crosshairTargets", crosshairTargets);
+        hitboxThickness = clampFloat(parseFloat(p.getProperty("hitboxThickness"), hitboxThickness), 1.0f, 6.0f);
+        hitboxPlayerColor = color(p, "hitboxPlayerColor", hitboxPlayerColor);
+        hitboxEnemyColor = color(p, "hitboxEnemyColor", hitboxEnemyColor);
+        hitboxFriendlyColor = color(p, "hitboxFriendlyColor", hitboxFriendlyColor);
+        hitboxProjectileColor = color(p, "hitboxProjectileColor", hitboxProjectileColor);
+        hitboxItemColor = color(p, "hitboxItemColor", hitboxItemColor);
+        MODULE_KEYS.clear();
+        MODULE_SCALES.clear();
+        for (String name : p.stringPropertyNames()) {
+            if (name.startsWith("modkey.")) {
+                int k = parseInt(p.getProperty(name), 0);
+                if (k > 0 && k < 512) MODULE_KEYS.put(name.substring(7), k);
+            } else if (name.startsWith("size.")) {
+                float v = clampFloat(parseFloat(p.getProperty(name), 1.0f), 0.5f, 3.0f);
+                if (Math.abs(v - 1.0f) >= 0.01f) MODULE_SCALES.put(name.substring(5), v);
+            }
+        }
         String grid = p.getProperty("crosshairCustom");
         if (grid != null) {
             grid = grid.trim();
@@ -761,7 +900,23 @@ public final class LagonModsClient implements ClientModInitializer {
         p.setProperty("crosshairPreset", String.valueOf(crosshairPreset));
         p.setProperty("crosshairSize", String.valueOf(crosshairSize));
         p.setProperty("crosshairColor", String.valueOf(crosshairColor));
+        p.setProperty("crosshairEnemyColor", String.valueOf(crosshairEnemyColor));
+        p.setProperty("crosshairFriendlyColor", String.valueOf(crosshairFriendlyColor));
+        p.setProperty("crosshairBlockColor", String.valueOf(crosshairBlockColor));
         p.setProperty("crosshairTargets", String.valueOf(crosshairTargets));
+        p.setProperty("hitboxThickness", String.valueOf(hitboxThickness));
+        p.setProperty("hitboxPlayerColor", String.valueOf(hitboxPlayerColor));
+        p.setProperty("hitboxEnemyColor", String.valueOf(hitboxEnemyColor));
+        p.setProperty("hitboxFriendlyColor", String.valueOf(hitboxFriendlyColor));
+        p.setProperty("hitboxProjectileColor", String.valueOf(hitboxProjectileColor));
+        p.setProperty("hitboxItemColor", String.valueOf(hitboxItemColor));
+        for (Map.Entry<String, Integer> e : MODULE_KEYS.entrySet()) {
+            p.setProperty("modkey." + e.getKey(), String.valueOf(e.getValue()));
+        }
+        for (String id : POS_IDS) {
+            float ms = moduleScale(id);
+            if (Math.abs(ms - 1.0f) >= 0.01f) p.setProperty("size." + id, String.valueOf(ms));
+        }
         p.setProperty("crosshairCustom", crosshairCustom == null ? defaultCustomCrosshair() : crosshairCustom);
 
         p.setProperty("attackIndicatorEnabled", String.valueOf(attackIndicatorEnabled));

@@ -67,6 +67,7 @@ public class KeyboardInputMixin {
                 LagonModsClient.autoWalkEnabled = !LagonModsClient.autoWalkEnabled;
                 LagonModsClient.saveConfig();
             }
+            LagonModsClient.handleModuleKeys(key);
         }
     }
 }
