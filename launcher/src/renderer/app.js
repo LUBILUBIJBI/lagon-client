@@ -3400,9 +3400,43 @@
   }
 
   // ------------------------------------------------------------------------
+  // Visuelle Effekte: Parallax + Klick-Ripple
+  // ------------------------------------------------------------------------
+  function initVisualFx() {
+    const fx = $('#fx');
+    let raf = 0;
+    document.addEventListener('pointermove', (e) => {
+      if (!fx) return;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const x = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+        const y = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+        fx.style.setProperty('--mx', x.toFixed(3));
+        fx.style.setProperty('--my', y.toFixed(3));
+      });
+    }, { passive: true });
+    document.addEventListener('pointerdown', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.btn-play, .btn-primary, .btn-cyan, .btn-ms') : null;
+      if (!btn || btn.disabled) return;
+      const r = btn.getBoundingClientRect();
+      const size = Math.max(r.width, r.height) * 0.9;
+      const span = document.createElement('span');
+      span.className = 'ripple';
+      span.style.width = size + 'px';
+      span.style.height = size + 'px';
+      span.style.left = (e.clientX - r.left - size / 2) + 'px';
+      span.style.top = (e.clientY - r.top - size / 2) + 'px';
+      btn.appendChild(span);
+      setTimeout(() => { try { span.remove(); } catch { /* ignore */ } }, 650);
+    }, { passive: true });
+  }
+
+  // ------------------------------------------------------------------------
   // Start
   // ------------------------------------------------------------------------
   async function init() {
+    initVisualFx();
     $$('[data-ico]').forEach((el) => { el.innerHTML = ICONS[el.dataset.ico] || ''; });
     initTitlebar();
     initNav();
