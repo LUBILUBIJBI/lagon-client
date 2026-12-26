@@ -226,6 +226,16 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile boolean noGlintEnabled = false;
     public static volatile boolean autoWalkEnabled = false;
     public static volatile boolean hideHotbarEnabled = false;
+    // ------------------------------------------------------------ Batch 4: Ausbau (Item Counter, Herzen, Stärke, Armor)
+    public static volatile boolean itemCounterEnabled = false;
+    public static volatile String itemCounterItems = "minecraft:totem_of_undying";
+    public static volatile boolean heartsEnabled = false;
+    public static volatile int heartsMaxHearts = 10;
+    public static volatile boolean heartsShowHunger = true;
+    public static volatile int heartsMaxHunger = 10;
+    public static volatile float visualStrength = 1.0f;
+    public static volatile boolean armorShowNumbers = true;
+    public static volatile boolean armorShowProtection = true;
 
     /** Alle neuen Modul-Schalter (Property-Name == Feldname) fuer Laden/Speichern. */
     public static final String[] MODULE_BOOLS = {
@@ -242,7 +252,8 @@ public final class LagonModsClient implements ClientModInitializer {
         "noPumpkinEnabled", "noSpyglassEnabled", "noEffectIconsEnabled", "hideHandEnabled",
         "noDarknessEnabled", "autoJumpEnabled", "noAttackIndicatorEnabled",
         "absorptionEnabled", "lagonInfoEnabled", "sprintStatusEnabled", "offhandEnabled", "cooldownEnabled",
-        "fovEnabled", "noFogEnabled", "noGlintEnabled", "autoWalkEnabled", "hideHotbarEnabled"
+        "fovEnabled", "noFogEnabled", "noGlintEnabled", "autoWalkEnabled", "hideHotbarEnabled",
+        "itemCounterEnabled", "heartsEnabled", "heartsShowHunger"
     };
 
     // ------------------------------------------------------------ HUD-Positionen (verschiebbar, Map statt Einzelfelder)
@@ -252,7 +263,7 @@ public final class LagonModsClient implements ClientModInitializer {
         "biome", "effects", "compass", "memory", "nether", "players", "itemName", "blockName", "watermark", "stopwatch",
         "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
         "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist",
-        "absorption", "lagonInfo", "sprintStatus", "offhand", "cooldown"
+        "absorption", "lagonInfo", "sprintStatus", "offhand", "cooldown", "itemCounter", "hearts"
     };
     private static final Map<String, int[]> POSITIONS = new ConcurrentHashMap<>();
 
@@ -319,6 +330,29 @@ public final class LagonModsClient implements ClientModInitializer {
         } catch (Throwable ignored) {
             // Option in dieser Version nicht verfuegbar
         }
+    }
+
+    /** Item-Counter: Liste der konfigurierten Item-IDs (z. B. minecraft:totem_of_undying). */
+    public static java.util.List<String> counterItems() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String raw = itemCounterItems;
+        if (raw == null) return out;
+        for (String s : raw.split(",")) {
+            s = s.trim();
+            if (!s.isEmpty() && !out.contains(s)) out.add(s);
+        }
+        return out;
+    }
+
+    public static void setCounterItems(java.util.List<String> list) {
+        itemCounterItems = String.join(",", list);
+        saveConfig();
+    }
+
+    /** Faktor fuer "No Visual"-Module: 1 = normal, 0 = komplett aus (visualStrength = 0..1). */
+    public static float visualFactor() {
+        float s = Math.max(0.0f, Math.min(1.0f, visualStrength));
+        return 1.0f - s;
     }
 
     /** Schaltet den Verzauberungs-Glanz passend zum No-Glint-Modul stumm (0.0). */
@@ -614,6 +648,13 @@ public final class LagonModsClient implements ClientModInitializer {
         freeLookKey = key(p, "freeLookKey", freeLookKey);
         fpsBoost = bool(p, "fpsBoost", fpsBoost);
         fovScale = clampFloat(parseFloat(p.getProperty("fovScale"), fovScale), 0.5f, 1.5f);
+        armorShowNumbers = bool(p, "armorShowNumbers", armorShowNumbers);
+        armorShowProtection = bool(p, "armorShowProtection", armorShowProtection);
+        String ci = p.getProperty("itemCounterItems");
+        if (ci != null) itemCounterItems = ci.trim();
+        heartsMaxHearts = parseInt(p.getProperty("heartsMaxHearts"), heartsMaxHearts) == 20 ? 20 : 10;
+        heartsMaxHunger = parseInt(p.getProperty("heartsMaxHunger"), heartsMaxHunger) == 20 ? 20 : 10;
+        visualStrength = clampFloat(parseFloat(p.getProperty("visualStrength"), visualStrength), 0.0f, 1.0f);
 
         hudScale = clampFloat(parseFloat(p.getProperty("hudScale"), hudScale), 0.5f, 2.0f);
         hudBgEnabled = bool(p, "hudBgEnabled", hudBgEnabled);
@@ -685,6 +726,12 @@ public final class LagonModsClient implements ClientModInitializer {
         p.setProperty("freeLookKey", String.valueOf(freeLookKey));
         p.setProperty("fpsBoost", String.valueOf(fpsBoost));
         p.setProperty("fovScale", String.valueOf(fovScale));
+        p.setProperty("armorShowNumbers", String.valueOf(armorShowNumbers));
+        p.setProperty("armorShowProtection", String.valueOf(armorShowProtection));
+        p.setProperty("itemCounterItems", itemCounterItems == null ? "" : itemCounterItems);
+        p.setProperty("heartsMaxHearts", String.valueOf(heartsMaxHearts));
+        p.setProperty("heartsMaxHunger", String.valueOf(heartsMaxHunger));
+        p.setProperty("visualStrength", String.valueOf(visualStrength));
         p.setProperty("fovScale", String.valueOf(fovScale));
 
         p.setProperty("hudScale", String.valueOf(hudScale));

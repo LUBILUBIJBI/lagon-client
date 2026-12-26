@@ -46,13 +46,13 @@ public class LagonClickGui extends Screen {
         "keystrokes", "cps", "fps", "coords", "armor", "inventory",
         "crosshair", "attackindicator", "sprint", "freelook", "fpsboost", "zoom", "fullbright",
         "watermark", "clock", "ping", "gameTime", "session", "memory", "speed", "players", "biome",
-        "compass", "nether", "totems", "reach", "health", "xp", "held", "itemName", "blockName",
+        "compass", "nether", "itemCounter", "reach", "health", "hearts", "xp", "itemName", "blockName",
         "stopwatch", "effects", "togglesneak", "autoRespawn", "hitboxes", "noHurtCam", "noViewBobbing",
         "noVignette", "noPortal", "noNausea", "noFire", "noPowder",
         "frameTime", "saturation", "armorPoints", "chunk", "rotation", "weather", "difficulty", "server",
-        "overworld", "arrows", "pearls", "gapples", "crystals", "xpbottles", "moveState", "air", "date", "fallDist",
+        "overworld", "moveState", "air", "date", "fallDist",
         "noPumpkin", "noSpyglass", "noEffectIcons", "hideHand", "noDarkness", "autoJump", "noAttackIndicator",
-        "absorption", "lagonInfo", "sprintStatus", "offhand", "cooldown", "fov", "noFog", "noGlint",
+        "absorption", "lagonInfo", "sprintStatus", "cooldown", "fov", "noFog", "noGlint",
         "autoWalk", "hideHotbar"
     };
     private static final String[] UNUSED_CATEGORIES = { "hud", "movement", "crosshair", "style" };
@@ -337,7 +337,8 @@ public class LagonClickGui extends Screen {
         switch (id) {
             case "keystrokes": case "coords": case "armor": case "inventory":
             case "sprint": case "togglesneak": case "freelook": case "fov": case "zoom": case "fullbright":
-            case "crosshair": case "attackindicator":
+            case "crosshair": case "attackindicator": case "itemCounter": case "hearts":
+            case "noPortal": case "noNausea": case "noSpyglass": case "noFire": case "noPowder": case "noPumpkin":
                 return true;
             default:
                 return false;
@@ -347,7 +348,13 @@ public class LagonClickGui extends Screen {
     private int settingsHeight(String id) {
         switch (id) {
             case "keystrokes": return ROW_CHOICE + ROW_SUB;
-            case "coords": case "armor": case "inventory": return ROW_SUB;
+            case "coords": return ROW_SUB;
+            case "armor": return ROW_SUB * 3;
+            case "inventory": return ROW_SUB;
+            case "itemCounter": return ROW_CHOICE + LagonModsClient.counterItems().size() * ROW_SUB;
+            case "hearts": return ROW_CHOICE + ROW_SUB + ROW_CHOICE;
+            case "noPortal": case "noNausea": case "noSpyglass": case "noFire": case "noPowder": case "noPumpkin":
+                return ROW_SLIDER;
             case "sprint": return ROW_CHOICE + ROW_KEY;
             case "togglesneak": return ROW_KEY;
             case "freelook": return ROW_KEY;
@@ -376,6 +383,26 @@ public class LagonClickGui extends Screen {
             case "armor":
                 cy += drawSub(g, x, cy, w, tr("showDurability"), LagonModsClient.armorShowDurability,
                     "armorShowDurability", mx, my);
+                cy += drawSub(g, x, cy, w, tr("showNumbers"), LagonModsClient.armorShowNumbers,
+                    "armorShowNumbers", mx, my);
+                cy += drawSub(g, x, cy, w, tr("showProtection"), LagonModsClient.armorShowProtection,
+                    "armorShowProtection", mx, my);
+                break;
+            case "itemCounter":
+                cy += drawItemCounterSettings(g, x, cy, w, mx, my);
+                break;
+            case "hearts":
+                cy += drawChoice(g, x, cy, w, tr("heartsMaxLabel"), "heartsMax",
+                    new String[] { tr("hearts10"), tr("hearts20") }, LagonModsClient.heartsMaxHearts == 20 ? 1 : 0, mx, my);
+                cy += drawSub(g, x, cy, w, tr("heartsShowHunger"), LagonModsClient.heartsShowHunger,
+                    "heartsShowHunger", mx, my);
+                cy += drawChoice(g, x, cy, w, tr("hungerMaxLabel"), "heartsMaxHunger",
+                    new String[] { tr("hunger10"), tr("hunger20") }, LagonModsClient.heartsMaxHunger == 20 ? 1 : 0, mx, my);
+                break;
+            case "noPortal": case "noNausea": case "noSpyglass": case "noFire": case "noPowder": case "noPumpkin":
+                cy += drawSlider(g, x, cy, w, tr("strengthLabel"),
+                    Math.round(LagonModsClient.visualStrength * 100f) + "%",
+                    LagonModsClient.visualStrength, "visualStrength", mx, my);
                 break;
             case "inventory":
                 cy += drawSub(g, x, cy, w, tr("showEmpty"), LagonModsClient.inventoryShowEmpty,
@@ -611,6 +638,43 @@ public class LagonClickGui extends Screen {
         return ROW_SWATCH;
     }
 
+    private int drawItemCounterSettings(GuiGraphicsExtractor g, int x, int y, int w, int mx, int my) {
+        int cy = y;
+        boolean hov = inside(mx, my, x, cy, w, 20);
+        fillRound(g, x - 1, cy - 1, w + 2, 22, 5, hov ? GOLD_SOFT : BOX_BORDER);
+        fillRound(g, x, cy, w, 20, 4, hov ? 0xFF3A2416 : BOX_BG);
+        String addLabel = "+ " + tr("addHeldItem");
+        g.text(font, addLabel, x + (w - font.width(addLabel)) / 2, cy + 6, TEXT);
+        hit("itemadd", x - 1, cy - 1, w + 2, 22, true);
+        cy += ROW_CHOICE;
+        java.util.List<String> items = LagonModsClient.counterItems();
+        for (int i = 0; i < items.size(); i++) {
+            String id = items.get(i);
+            String name = itemNameOf(id);
+            if (name.length() > 26) name = name.substring(0, 25) + "…";
+            g.text(font, name, x, cy + 7, TEXT);
+            String rem = tr("removeItem");
+            int bw = font.width(rem) + 14;
+            int bx = x + w - bw;
+            boolean rh = inside(mx, my, bx, cy + 3, bw, 18);
+            fillRound(g, bx - 1, cy + 2, bw + 2, 20, 5, rh ? GOLD_SOFT : BOX_BORDER);
+            fillRound(g, bx, cy + 3, bw, 18, 4, rh ? 0xFF3A2416 : BOX_BG);
+            g.text(font, rem, bx + 7, cy + 8, TEXT);
+            hit("itemremove:" + i, bx - 1, cy + 2, bw + 2, 20, true);
+            cy += ROW_SUB;
+        }
+        return cy - y;
+    }
+
+    private static String itemNameOf(String idStr) {
+        try {
+            net.minecraft.resources.Identifier rl = net.minecraft.resources.Identifier.parse(idStr);
+            net.minecraft.world.item.Item it = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(rl);
+            if (it != null) return new net.minecraft.world.item.ItemStack(it).getHoverName().getString();
+        } catch (Throwable ignored) { /* ungueltige ID */ }
+        return idStr;
+    }
+
     private void drawCustomGrid(GuiGraphicsExtractor g, int x, int y, int w, int mx, int my) {
         g.text(font, tr("gridTitle"), x, y + 2, MUTED);
         int cell = 12, gap = 1;
@@ -715,6 +779,34 @@ public class LagonClickGui extends Screen {
     }
 
     private void handleAction(String action, double mx, double my) {
+        if ("itemadd".equals(action)) {
+            try {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc != null && mc.player != null) {
+                    net.minecraft.world.item.ItemStack held = mc.player.getMainHandItem();
+                    if (!held.isEmpty()) {
+                        String idStr = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+                        java.util.List<String> list = LagonModsClient.counterItems();
+                        if (!list.contains(idStr)) {
+                            list.add(idStr);
+                            LagonModsClient.setCounterItems(list);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) { /* egal */ }
+            return;
+        }
+        if (action.startsWith("itemremove:")) {
+            try {
+                int idx = Integer.parseInt(action.substring(11));
+                java.util.List<String> list = LagonModsClient.counterItems();
+                if (idx >= 0 && idx < list.size()) {
+                    list.remove(idx);
+                    LagonModsClient.setCounterItems(list);
+                }
+            } catch (Throwable ignored) { /* egal */ }
+            return;
+        }
         if ("hudedit".equals(action)) {
             editMode = true;
             draggingId = null;
@@ -860,6 +952,7 @@ public class LagonClickGui extends Screen {
             case "crosshairSize": LagonModsClient.crosshairSize = 0.5f + 2.5f * f; break;
             case "attackIndicatorSize": LagonModsClient.attackIndicatorSize = 0.5f + 2.0f * f; break;
             case "fovScale": LagonModsClient.fovScale = 0.5f + 1.0f * f; break;
+            case "visualStrength": LagonModsClient.visualStrength = f; break;
             default: break;
         }
     }
@@ -950,6 +1043,9 @@ public class LagonClickGui extends Screen {
             case "coordsShowDirection": LagonModsClient.coordsShowDirection = !LagonModsClient.coordsShowDirection; break;
             case "armorShowDurability": LagonModsClient.armorShowDurability = !LagonModsClient.armorShowDurability; break;
             case "inventoryShowEmpty": LagonModsClient.inventoryShowEmpty = !LagonModsClient.inventoryShowEmpty; break;
+            case "armorShowNumbers": LagonModsClient.armorShowNumbers = !LagonModsClient.armorShowNumbers; break;
+            case "armorShowProtection": LagonModsClient.armorShowProtection = !LagonModsClient.armorShowProtection; break;
+            case "heartsShowHunger": LagonModsClient.heartsShowHunger = !LagonModsClient.heartsShowHunger; break;
             case "crosshairTargets": LagonModsClient.crosshairTargets = !LagonModsClient.crosshairTargets; break;
             default: break;
         }
@@ -965,6 +1061,8 @@ public class LagonClickGui extends Screen {
                 break;
             case "crosshairPreset": LagonModsClient.crosshairPreset = Math.max(0, Math.min(5, idx)); break;
             case "attackIndicatorStyle": LagonModsClient.attackIndicatorStyle = idx == 1 ? 1 : 0; break;
+            case "heartsMax": LagonModsClient.heartsMaxHearts = idx == 1 ? 20 : 10; break;
+            case "heartsMaxHunger": LagonModsClient.heartsMaxHunger = idx == 1 ? 20 : 10; break;
             default: break;
         }
         LagonModsClient.saveConfig();
@@ -1188,8 +1286,8 @@ public class LagonClickGui extends Screen {
             case "desc.held": return de ? "Haltbarkeit der Hand-Items in %" : zh ? "手持物品耐久百分比" : "Durability of held items in %";
             case "mod.itemName": return de ? "Item-Name" : zh ? "物品名称" : "Item Name";
             case "desc.itemName": return de ? "Name des Items in der Hand" : zh ? "手持物品的名称" : "Name of the held item";
-            case "mod.blockName": return de ? "Block-Name" : zh ? "方块名称" : "Block Name";
-            case "desc.blockName": return de ? "Name des angeschauten Blocks" : zh ? "所看方块的名称" : "Name of the targeted block";
+            case "mod.blockName": return "Lade";
+            case "desc.blockName": return de ? "Block-Infos: Name, Koordinaten, Licht, Tool & Abbauzeit" : zh ? "方块信息：名称、坐标、光照、工具与破坏时间" : "Block info: name, coords, light, tool & break time";
             case "mod.watermark": return de ? "Wasserzeichen" : zh ? "水印" : "Watermark";
             case "desc.watermark": return de ? "Lagon-Wasserzeichen oben" : zh ? "顶部 Lagon 水印" : "Lagon watermark at top";
             case "mod.stopwatch": return de ? "Stoppuhr" : zh ? "秒表" : "Stopwatch";
@@ -1287,6 +1385,20 @@ public class LagonClickGui extends Screen {
             case "desc.autoWalk": return de ? "Automatisch vorwärts laufen (F7)" : zh ? "自动向前走 (F7)" : "Walk forward automatically (F7)";
             case "mod.hideHotbar": return de ? "Hotbar ausblenden" : zh ? "隐藏快捷栏" : "Hide Hotbar";
             case "desc.hideHotbar": return de ? "Vanilla-Hotbar ausblenden" : zh ? "隐藏原版快捷栏" : "Hide the vanilla hotbar";
+            case "showNumbers": return de ? "Haltbarkeit als Zahl (24/32)" : zh ? "数字耐久 (24/32)" : "Durability as number (24/32)";
+            case "showProtection": return de ? "Schutz in % anzeigen" : zh ? "显示防护百分比" : "Show protection in %";
+            case "mod.itemCounter": return "Item Counter";
+            case "desc.itemCounter": return de ? "Beliebige Items zählen (Hand-Item im Menü hinzufügen)" : zh ? "统计任意物品（在菜单中添加手持物品）" : "Count any items (add held item in menu)";
+            case "addHeldItem": return de ? "Hand-Item hinzufügen" : zh ? "添加手持物品" : "Add held item";
+            case "removeItem": return de ? "Entfernen" : zh ? "移除" : "Remove";
+            case "mod.hearts": return de ? "Herzen & Hunger" : zh ? "生命与饥饿" : "Hearts & Hunger";
+            case "desc.hearts": return de ? "Eigene Herzen (10/20), Absorption & Hunger" : zh ? "自定义生命值（10/20）、伤害吸收与饥饿" : "Custom hearts (10/20), absorption & hunger";
+            case "heartsMaxLabel": return de ? "Volle Herzen" : zh ? "最大生命" : "Full hearts";
+            case "hearts10": return "10"; case "hearts20": return "20";
+            case "heartsShowHunger": return de ? "Hunger anzeigen" : zh ? "显示饥饿值" : "Show hunger";
+            case "hungerMaxLabel": return de ? "Voller Hunger" : zh ? "最大饥饿" : "Full hunger";
+            case "hunger10": return "10"; case "hunger20": return "20";
+            case "strengthLabel": return de ? "Stärke (100 % = aus)" : zh ? "强度（100% = 关闭）" : "Strength (100% = off)";
             default: return key;
         }
     }

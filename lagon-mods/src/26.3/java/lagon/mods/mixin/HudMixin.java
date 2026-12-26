@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -63,26 +64,17 @@ public abstract class HudMixin {
         return instance.get();
     }
 
-    @Inject(method = "extractTextureOverlay", at = @At("HEAD"), cancellable = true)
-    private void lagon$noOverlayTexture(GuiGraphicsExtractor g, Identifier id, float alpha, CallbackInfo ci) {
-        if (id == null) return;
-        String path = id.getPath();
-        if (LagonModsClient.noFireEnabled && path.contains("fire")) {
-            ci.cancel();
-            return;
+    @ModifyVariable(method = "extractTextureOverlay", at = @At("HEAD"), argsOnly = true)
+    private float lagon$overlayTextureStrength(float alpha) {
+        if (LagonModsClient.noFireEnabled || LagonModsClient.noPowderEnabled || LagonModsClient.noPumpkinEnabled) {
+            return alpha * LagonModsClient.visualFactor();
         }
-        if (LagonModsClient.noPowderEnabled && path.contains("powder_snow")) {
-            ci.cancel();
-            return;
-        }
-        if (LagonModsClient.noPumpkinEnabled && path.contains("pumpkin")) {
-            ci.cancel();
-        }
+        return alpha;
     }
 
-    @Inject(method = "extractSpyglassOverlay", at = @At("HEAD"), cancellable = true)
-    private void lagon$noSpyglass(GuiGraphicsExtractor g, float alpha, CallbackInfo ci) {
-        if (LagonModsClient.noSpyglassEnabled) ci.cancel();
+    @ModifyVariable(method = "extractSpyglassOverlay", at = @At("HEAD"), argsOnly = true)
+    private float lagon$spyglassStrength(float alpha) {
+        return LagonModsClient.noSpyglassEnabled ? alpha * LagonModsClient.visualFactor() : alpha;
     }
 
     @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
@@ -100,13 +92,13 @@ public abstract class HudMixin {
         if (LagonModsClient.noVignetteEnabled) ci.cancel();
     }
 
-    @Inject(method = "extractPortalOverlay", at = @At("HEAD"), cancellable = true)
-    private void lagon$noPortal(GuiGraphicsExtractor g, float alpha, CallbackInfo ci) {
-        if (LagonModsClient.noPortalEnabled) ci.cancel();
+    @ModifyVariable(method = "extractPortalOverlay", at = @At("HEAD"), argsOnly = true)
+    private float lagon$portalStrength(float alpha) {
+        return LagonModsClient.noPortalEnabled ? alpha * LagonModsClient.visualFactor() : alpha;
     }
 
-    @Inject(method = "extractConfusionOverlay", at = @At("HEAD"), cancellable = true)
-    private void lagon$noNausea(GuiGraphicsExtractor g, float alpha, CallbackInfo ci) {
-        if (LagonModsClient.noNauseaEnabled) ci.cancel();
+    @ModifyVariable(method = "extractConfusionOverlay", at = @At("HEAD"), argsOnly = true)
+    private float lagon$nauseaStrength(float alpha) {
+        return LagonModsClient.noNauseaEnabled ? alpha * LagonModsClient.visualFactor() : alpha;
     }
 }

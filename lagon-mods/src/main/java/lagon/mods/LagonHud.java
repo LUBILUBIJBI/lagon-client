@@ -33,6 +33,7 @@ public final class LagonHud {
     private static final int GOLD = 0xFFFFC83D;
     private static final int RED = 0xFFFF3B30;
     private static final int GREEN = 0xFF7CFC8A;
+    private static final int MUTED = 0xFFB8A7A0;
     private static final int DARK = 0xFF1A0B0B;
 
     public static final class ModuleBox {
@@ -49,6 +50,7 @@ public final class LagonHud {
     }
 
     private static final List<ModuleBox> boxes = new ArrayList<>();
+    private static java.lang.reflect.Field destroyProgressField = null;
 
     private LagonHud() {
     }
@@ -222,29 +224,56 @@ public final class LagonHud {
             pop(g);
         }
 
-        // ---- Rüstung (Standard unten links)
+        // ---- Rüstung + Hand/Nebenhand + Schutz (Standard unten links)
         if (LagonModsClient.armorEnabled && mc.player != null) {
-            EquipmentSlot[] slots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
-            int count = 0;
-            int maxText = 0;
-            for (EquipmentSlot slot : slots) {
-                ItemStack stack = mc.player.getItemBySlot(slot);
-                if (stack.isEmpty()) continue;
-                count++;
-                if (LagonModsClient.armorShowDurability && stack.isDamageableItem() && stack.getMaxDamage() > 0) {
-                    int pct = Math.round(Math.max(0, stack.getMaxDamage() - stack.getDamageValue()) * 100.0f / stack.getMaxDamage());
-                    maxText = Math.max(maxText, font.width(pct + "%"));
-                }
+            java.util.List<ItemStack> stacks = new java.util.ArrayList<>();
+            EquipmentSlot[] armorSlots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
+            for (EquipmentSlot slot : armorSlots) {
+                ItemStack st = mc.player.getItemBySlot(slot);
+                if (!st.isEmpty()) stacks.add(st);
             }
-            if (count > 0) {
-                int w = 18;
-                if (maxText > 0) w = 26 + maxText;
-                int h = count * 19 - 1;
+            ItemStack off = mc.player.getOffhandItem();
+            if (!off.isEmpty()) stacks.add(off);
+            ItemStack main = mc.player.getMainHandItem();
+            if (!main.isEmpty()) stacks.add(main);
+            int prot = LagonModsClient.armorShowProtection ? Math.min(80, mc.player.getArmorValue() * 4) : -1;
+            int maxText = 0;
+            if (prot >= 0) maxText = Math.max(maxText, font.width("Schutz " + prot + "%"));
+            for (ItemStack st : stacks) maxText = Math.max(maxText, font.width(armorText(st)));
+            int rows = stacks.size() + (prot >= 0 ? 1 : 0);
+            if (rows > 0) {
+                int w = maxText > 0 ? 26 + maxText : 18;
+                int h = rows * 19 - 1;
                 int defY = Math.round(sh - 6 - h * scale);
                 int[] pos = resolvePos("armor", 6, defY);
                 if (editor) editorBox(g, font, "armor", "Armor", pos[0], pos[1], w, h, scale, hoverId, dragId);
                 push(g, pos[0], pos[1], scale);
-                drawArmor(g, mc, font, slots);
+                int row = 0;
+                if (prot >= 0) {
+                    String ptxt = "Schutz " + prot + "%";
+                    int tw = font.width(ptxt);
+                    fillRound(g, 0, 0, 18, 18, 2, boxColor());
+                    fillRound(g, 20, 2, tw + 6, 14, 3, boxColor());
+                    txt(g, ptxt, 23, 5, prot >= 60 ? GREEN : (prot >= 30 ? GOLD : TEXT));
+                    row = 1;
+                }
+                for (ItemStack st : stacks) {
+                    int y = row * 19;
+                    fillRound(g, 0, y, 18, 18, 2, boxColor());
+                    g.item(st, 1, y + 1);
+                    String text = armorText(st);
+                    if (!text.isEmpty()) {
+                        int tw = font.width(text);
+                        int color = TEXT;
+                        if (st.isDamageableItem() && st.getMaxDamage() > 0) {
+                            float pct = Math.max(0, st.getMaxDamage() - st.getDamageValue()) * 100f / st.getMaxDamage();
+                            color = pct >= 60f ? GREEN : (pct >= 30f ? GOLD : RED);
+                        }
+                        fillRound(g, 20, y + 2, tw + 6, 14, 3, boxColor());
+                        txt(g, text, 23, y + 5, color);
+                    }
+                    row++;
+                }
                 pop(g);
             }
         }
@@ -351,9 +380,19 @@ public final class LagonHud {
         }
         // ---- Nether-Koordinaten
         if (LagonModsClient.netherEnabled && player != null) {
-            long nx = (long) Math.floor(player.getX() / 8.0);
-            long nz = (long) Math.floor(player.getZ() / 8.0);
-            lineModule(g, mc, font, "nether", "Nether " + nx + ", " + nz, TEXT, 104, false, scale, editor, hoverId, dragId);
+            boolean inNether = false;
+            try { inNether = mc.level != null && mc.level.dimension() == net.minecraft.world.level.Level.NETHER; } catch (Throwable ignored) { /* egal */ }
+            String s;
+            if (inNether) {
+                long ox = (long) Math.floor(player.getX() * 8.0);
+                long oz = (long) Math.floor(player.getZ() * 8.0);
+                s = "Overworld " + ox + ", " + oz;
+            } else {
+                long nx = (long) Math.floor(player.getX() / 8.0);
+                long nz = (long) Math.floor(player.getZ() / 8.0);
+                s = "Nether " + nx + ", " + nz;
+            }
+            lineModule(g, mc, font, "nether", s, TEXT, 104, false, scale, editor, hoverId, dragId);
         }
         // ---- Totem-Zähler
         if (LagonModsClient.totemsEnabled && player != null) {
@@ -415,16 +454,66 @@ public final class LagonHud {
             if (name.length() > 28) name = name.substring(0, 27) + "…";
             lineModule(g, mc, font, "itemName", "Hand: " + name, TEXT, 206, false, scale, editor, hoverId, dragId);
         }
-        // ---- Angeschauter Block
+        // ---- Lade: Block-Infos (Name, Koordinaten, Licht, Tool, Abbauzeit, Time to go)
         if (LagonModsClient.blockNameEnabled && player != null && mc.level != null) {
-            String name = "-";
+            java.util.List<String> bl = new java.util.ArrayList<>();
+            java.util.List<Integer> bc = new java.util.ArrayList<>();
             try {
                 if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
                     net.minecraft.core.BlockPos bp = ((BlockHitResult) mc.hitResult).getBlockPos();
-                    name = mc.level.getBlockState(bp).getBlock().getName().getString();
+                    net.minecraft.world.level.block.state.BlockState state = mc.level.getBlockState(bp);
+                    bl.add(state.getBlock().getName().getString());
+                    bc.add(GOLD);
+                    bl.add("X " + bp.getX() + "  Y " + bp.getY() + "  Z " + bp.getZ());
+                    bc.add(TEXT);
+                    int light = 0;
+                    try { light = mc.level.getMaxLocalRawBrightness(bp); } catch (Throwable ignored) { /* egal */ }
+                    bl.add("Light " + light + "/15");
+                    bc.add(GOLD);
+                    boolean correct = false;
+                    try { correct = player.hasCorrectToolForDrops(state); } catch (Throwable ignored) { /* egal */ }
+                    bl.add("Tool: " + (correct ? "OK" : "Falsch"));
+                    bc.add(correct ? GREEN : RED);
+                    float progress = 0f;
+                    try { progress = state.getDestroyProgress(player, mc.level, bp); } catch (Throwable ignored) { /* egal */ }
+                    float seconds = progress <= 0.00001f ? -1f : 1.0f / (progress * 20.0f);
+                    float mined = 0f;
+                    try {
+                        if (mc.gameMode != null && mc.gameMode.isDestroying()) {
+                            if (destroyProgressField == null) {
+                                destroyProgressField = mc.gameMode.getClass().getDeclaredField("destroyProgress");
+                                destroyProgressField.setAccessible(true);
+                            }
+                            mined = destroyProgressField.getFloat(mc.gameMode);
+                        }
+                    } catch (Throwable ignored) { /* egal */ }
+                    mined = Math.max(0f, Math.min(1f, mined));
+                    if (seconds < 0f) {
+                        bl.add("Break: unendlich");
+                        bc.add(TEXT);
+                        bl.add("To go: unendlich");
+                        bc.add(GOLD);
+                    } else {
+                        bl.add(String.format(Locale.ROOT, "Break: %.2fs", seconds));
+                        bc.add(TEXT);
+                        bl.add(String.format(Locale.ROOT, "To go: %.2fs", Math.max(0f, seconds * (1f - mined))));
+                        bc.add(GOLD);
+                    }
+                } else {
+                    bl.add("Block: -");
+                    bc.add(TEXT);
                 }
-            } catch (Throwable ignored) { /* egal */ }
-            lineModule(g, mc, font, "blockName", "Block: " + name, TEXT, 223, false, scale, editor, hoverId, dragId);
+            } catch (Throwable ignored) {
+                bl.clear();
+                bc.clear();
+                bl.add("Block: -");
+                bc.add(TEXT);
+            }
+            if (!bl.isEmpty()) {
+                int[] cols = new int[bc.size()];
+                for (int i = 0; i < cols.length; i++) cols[i] = bc.get(i);
+                simpleModule(g, mc, font, "blockName", bl.toArray(new String[0]), cols, 190, false, scale, editor, hoverId, dragId);
+            }
         }
         // ---- Stoppuhr
         if (LagonModsClient.stopwatchEnabled) {
@@ -583,6 +672,115 @@ public final class LagonHud {
             int pct = Math.round(player.getAttackStrengthScale(0f) * 100f);
             lineModule(g, mc, font, "cooldown", "Cooldown " + pct + "%", pct >= 100 ? GREEN : GOLD, 227, true, scale, editor, hoverId, dragId);
         }
+        // ---- Item Counter (beliebige Items, im Menue hinzufuegbar)
+        if (LagonModsClient.itemCounterEnabled && player != null) {
+            java.util.List<String> items = LagonModsClient.counterItems();
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            java.util.List<Integer> cols = new java.util.ArrayList<>();
+            for (String idStr : items) {
+                try {
+                    net.minecraft.resources.Identifier rl = net.minecraft.resources.Identifier.parse(idStr);
+                    net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(rl);
+                    if (item == null) continue;
+                    String name = new ItemStack(item).getHoverName().getString();
+                    int count = countItem(player, item);
+                    lines.add(name + ": " + count);
+                    cols.add(count > 0 ? GOLD : MUTED);
+                } catch (Throwable ignored) { /* ungueltige ID */ }
+            }
+            if (!lines.isEmpty()) {
+                int[] colorArr = new int[cols.size()];
+                for (int i = 0; i < colorArr.length; i++) colorArr[i] = cols.get(i);
+                simpleModule(g, mc, font, "itemCounter", lines.toArray(new String[0]), colorArr, 121, false, scale, editor, hoverId, dragId);
+            }
+        }
+        // ---- Herzen + Absorption + Hunger (custom Groesse)
+        if (LagonModsClient.heartsEnabled && player != null) {
+            renderHearts(g, mc, font, player, scale, editor, hoverId, dragId);
+        }
+    }
+
+    private static final String[] HEART_MASK = { "0110110", "1111111", "1111111", "0111110", "0011100", "0001000" };
+    private static final String[] FOOD_MASK = { "0011100", "0111110", "0111110", "0011100", "0001100", "0000100" };
+
+    private static void drawPixelIcon(GuiGraphicsExtractor g, int x, int y, String[] mask, int full, int empty, int state) {
+        for (int r = 0; r < mask.length; r++) {
+            String row = mask[r];
+            for (int c = 0; c < row.length(); c++) {
+                if (row.charAt(c) != '1') continue;
+                boolean filled = state == 2 || (state == 1 && c <= 3);
+                g.fill(x + c, y + r, x + c + 1, y + r + 1, filled ? full : empty);
+            }
+        }
+    }
+
+    private static void renderHearts(GuiGraphicsExtractor g, Minecraft mc, Font font, LocalPlayer player, float scale,
+                                     boolean editor, String hoverId, String dragId) {
+        int totalH = LagonModsClient.heartsMaxHearts == 20 ? 20 : 10;
+        boolean hunger = LagonModsClient.heartsShowHunger;
+        int totalF = LagonModsClient.heartsMaxHunger == 20 ? 20 : 10;
+        int perRow = 10, stepX = 8, stepY = 7;
+        double maxHp = Math.max(1.0, player.getMaxHealth());
+        double hp = Math.max(0.0, player.getHealth());
+        double unit = maxHp / totalH;
+        double heartFill = (hp / maxHp) * totalH;
+        double absorption = Math.max(0.0, player.getAbsorptionAmount());
+        int absHearts = (int) Math.ceil(absorption / unit);
+        int heartRows = (totalH + absHearts + perRow - 1) / perRow;
+        double foodFill = (player.getFoodData().getFoodLevel() / 20.0) * totalF;
+        int foodRows = hunger ? (totalF + perRow - 1) / perRow : 0;
+        int w = (perRow - 1) * stepX + 7 + 8;
+        int h = 3 + heartRows * stepY + (hunger ? 2 + foodRows * stepY : 0) + 2;
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        int defX = Math.round(sw / 2.0f - (w * scale) / 2.0f);
+        int defY = Math.max(4, Math.round(sh - 42 - h * scale));
+        int[] pos = resolvePos("hearts", defX, defY);
+        if (editor) editorBox(g, font, "hearts", "Hearts", pos[0], pos[1], w, h, scale, hoverId, dragId);
+        push(g, pos[0], pos[1], scale);
+        fillRound(g, 0, 0, w, h, 3, boxColor());
+        int totalDraw = totalH + absHearts;
+        int idx = 0;
+        for (int i = 0; i < totalDraw; i++, idx++) {
+            int row = idx / perRow, col = idx % perRow;
+            int x = 4 + col * stepX, y = 3 + row * stepY;
+            if (i < totalH) {
+                double f = heartFill - i;
+                int st = f >= 0.999 ? 2 : (f >= 0.5 ? 1 : 0);
+                drawPixelIcon(g, x, y, HEART_MASK, 0xFFFF3B30, 0x553A1818, st);
+            } else {
+                double f = (absorption / unit) - (i - totalH);
+                int st = f >= 0.999 ? 2 : (f >= 0.5 ? 1 : 0);
+                drawPixelIcon(g, x, y, HEART_MASK, 0xFFFFC83D, 0x55403010, st);
+            }
+        }
+        if (hunger) {
+            int baseY = 3 + heartRows * stepY + 2;
+            idx = 0;
+            for (int i = 0; i < totalF; i++, idx++) {
+                int row = idx / perRow, col = idx % perRow;
+                int x = 4 + col * stepX, y = baseY + row * stepY;
+                double f = foodFill - i;
+                int st = f >= 0.999 ? 2 : (f >= 0.5 ? 1 : 0);
+                drawPixelIcon(g, x, y, FOOD_MASK, 0xFFD98A3D, 0x55302018, st);
+            }
+        }
+        pop(g);
+    }
+
+    private static String armorText(ItemStack st) {
+        if (st == null || st.isEmpty()) return "";
+        if (st.isDamageableItem() && st.getMaxDamage() > 0) {
+            int rem = Math.max(0, st.getMaxDamage() - st.getDamageValue());
+            boolean pct = LagonModsClient.armorShowDurability;
+            boolean num = LagonModsClient.armorShowNumbers;
+            if (!pct && !num) return "";
+            String p = Math.round(rem * 100f / st.getMaxDamage()) + "%";
+            if (pct && num) return rem + "/" + st.getMaxDamage() + " (" + p + ")";
+            if (num) return rem + "/" + st.getMaxDamage();
+            return p;
+        }
+        String name = st.getHoverName().getString();
+        return name.length() > 18 ? name.substring(0, 17) + "…" : name;
     }
 
     private static int countItem(LocalPlayer p, net.minecraft.world.item.Item... items) {

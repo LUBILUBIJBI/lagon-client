@@ -23,7 +23,8 @@ New-Item -ItemType Directory -Force -Path $classes | Out-Null
 $patterns = @(
   'sponge-mixin-*.jar', 'fabric-loader-*.jar',
   'asm-*.jar', 'asm-tree-*.jar', 'asm-analysis-*.jar', 'asm-commons-*.jar', 'asm-util-*.jar',
-  'lwjgl-3.4.3-mojang.jar', 'joml-*.jar', 'brigadier-*.jar', 'jspecify-*.jar', 'fastutil-*.jar'
+  'lwjgl-3.4.3-mojang.jar', 'joml-*.jar', 'brigadier-*.jar', 'jspecify-*.jar', 'fastutil-*.jar',
+  'datafixerupper-*.jar', 'guava-*.jar'
 )
 $jars = [System.Collections.Generic.List[string]]::new()
 foreach ($pattern in $patterns) {
