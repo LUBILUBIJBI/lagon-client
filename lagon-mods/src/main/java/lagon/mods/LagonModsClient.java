@@ -5,6 +5,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Map;
@@ -555,13 +558,10 @@ public final class LagonModsClient implements ClientModInitializer {
             }
             if (isEnabled == null || toggle == null) return;
             boolean on = (Boolean) isEnabled.invoke(debugEntries, key);
-            if (hitboxesEnabled && !hitboxesApplied) {
-                if (!on) toggle.invoke(debugEntries, key);
-                hitboxesApplied = true;
-            } else if (!hitboxesEnabled && hitboxesApplied) {
-                if (on) toggle.invoke(debugEntries, key);
-                hitboxesApplied = false;
+            if (hitboxesEnabled != on) {
+                toggle.invoke(debugEntries, key);
             }
+            hitboxesApplied = hitboxesEnabled;
         } catch (Throwable ignored) {
             // Debug-Eintrag in dieser Version nicht verfuegbar
         }
@@ -576,11 +576,192 @@ public final class LagonModsClient implements ClientModInitializer {
     private static volatile float currentTps = 20.0f;
 
     private static final String FILE_NAME = "lagon-mods.properties";
+    private static final String PROFILES_META = "lagon-profiles.properties";
     private static Path configFile;
+    private static Path configDirPath;
+    private static String activeProfile = "Default";
+    private static final List<String> PROFILES = new ArrayList<>();
+
+    // ------------------------------------------------------------ Profile (Presets)
+    private static String profileSlug(String name) {
+        String s = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (s.isEmpty()) s = "profile";
+        return s.length() > 32 ? s.substring(0, 32) : s;
+    }
+
+    private static Path profileFile(String name) {
+        if ("Default".equals(name)) return configDirPath.resolve(FILE_NAME);
+        return configDirPath.resolve("lagon-mods-" + profileSlug(name) + ".properties");
+    }
+
+    private static void saveProfilesMeta() {
+        if (configDirPath == null) return;
+        Properties p = new Properties();
+        p.setProperty("profiles", String.join(",", PROFILES));
+        p.setProperty("active", activeProfile);
+        try {
+            Files.createDirectories(configDirPath);
+            try (OutputStream out = Files.newOutputStream(configDirPath.resolve(PROFILES_META))) {
+                p.store(out, "Lagon Mods profiles");
+            }
+        } catch (IOException err) {
+            System.err.println("[LagonMods] Profile konnten nicht gespeichert werden: " + err);
+        }
+    }
+
+    private static void initProfiles(Path dir) {
+        configDirPath = dir;
+        PROFILES.clear();
+        activeProfile = "Default";
+        Path meta = dir.resolve(PROFILES_META);
+        if (Files.isRegularFile(meta)) {
+            Properties p = new Properties();
+            try (InputStream in = Files.newInputStream(meta)) {
+                p.load(in);
+            } catch (IOException ignored) { /* egal */ }
+            String list = p.getProperty("profiles", "Default");
+            for (String n : list.split(",")) {
+                n = n.trim();
+                if (!n.isEmpty() && !PROFILES.contains(n)) PROFILES.add(n);
+            }
+            String act = p.getProperty("active", "Default").trim();
+            if (PROFILES.contains(act)) activeProfile = act;
+        }
+        if (PROFILES.isEmpty()) PROFILES.add("Default");
+        if (!PROFILES.contains(activeProfile)) activeProfile = PROFILES.get(0);
+        configFile = profileFile(activeProfile);
+        if (!Files.isRegularFile(meta)) saveProfilesMeta();
+        try {
+            Files.createDirectories(dir);
+            if (!Files.isRegularFile(configFile)) saveConfig();
+        } catch (Throwable ignored) { /* egal */ }
+    }
+
+    public static List<String> profiles() {
+        return new ArrayList<>(PROFILES);
+    }
+
+    public static String activeProfile() {
+        return activeProfile;
+    }
+
+    public static boolean switchProfile(String name) {
+        if (name == null || name.equals(activeProfile) || !PROFILES.contains(name)) return false;
+        saveConfig();
+        activeProfile = name;
+        configFile = profileFile(name);
+        if (!Files.isRegularFile(configFile)) {
+            // Datei fehlt (z.B. geloescht) -> mit aktuellen Einstellungen neu anlegen
+            saveConfig();
+        } else {
+            loadConfig();
+        }
+        saveProfilesMeta();
+        return true;
+    }
+
+    /** Erstellt ein neues Profil als Kopie des aktuellen und aktiviert es. */
+    public static String createProfile() {
+        String base = "Profile";
+        int n = 2;
+        String name;
+        do {
+            name = base + " " + n;
+            n++;
+        } while (profileNameExists(name));
+        try {
+            saveConfig();
+            Files.createDirectories(configDirPath);
+            Path nf = profileFile(name);
+            if (Files.isRegularFile(configFile)) Files.copy(configFile, nf, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException err) {
+            System.err.println("[LagonMods] Profil konnte nicht erstellt werden: " + err);
+        }
+        PROFILES.add(name);
+        activeProfile = name;
+        configFile = profileFile(name);
+        saveProfilesMeta();
+        loadConfig();
+        return name;
+    }
+
+    private static boolean profileNameExists(String name) {
+        for (String p : PROFILES) if (p.equalsIgnoreCase(name)) return true;
+        return false;
+    }
+
+    public static boolean renameProfile(String rawNewName) {
+        String newName = rawNewName == null ? "" : rawNewName.trim().replace(",", " ");
+        if (newName.isEmpty() || newName.length() > 20) return false;
+        if (!newName.matches("[A-Za-z0-9 _\\-]+")) return false;
+        if (newName.equals(activeProfile)) return true;
+        if (profileNameExists(newName)) return false;
+        String oldName = activeProfile;
+        if (PROFILES.size() > 1) {
+            // Default-Name nur behalten, wenn wir wirklich Default sind
+        }
+        saveConfig();
+        Path oldFile = profileFile(oldName);
+        Path newFile = profileFile(newName);
+        try {
+            if (Files.isRegularFile(oldFile) && !oldFile.equals(newFile)) {
+                Files.move(oldFile, newFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException err) {
+            System.err.println("[LagonMods] Profil konnte nicht umbenannt werden: " + err);
+            return false;
+        }
+        int idx = PROFILES.indexOf(oldName);
+        if (idx >= 0) PROFILES.set(idx, newName);
+        activeProfile = newName;
+        configFile = newFile;
+        saveProfilesMeta();
+        return true;
+    }
+
+    public static boolean deleteActiveProfile() {
+        if (PROFILES.size() <= 1) return false;
+        String oldName = activeProfile;
+        Path oldFile = profileFile(oldName);
+        PROFILES.remove(oldName);
+        try { Files.deleteIfExists(oldFile); } catch (IOException ignored) { /* egal */ }
+        activeProfile = PROFILES.get(0);
+        configFile = profileFile(activeProfile);
+        if (!Files.isRegularFile(configFile)) saveConfig(); else loadConfig();
+        saveProfilesMeta();
+        return true;
+    }
+
+    /** Uebernimmt die geladenen Profil-Einstellungen sofort im Spiel. */
+    public static void applyProfileRuntime(Minecraft mc) {
+        setFreeLookActive(mc, false);
+        zoomKeyDown = false;
+        keysDown.clear();
+        mouseDown.clear();
+        try {
+            boolean wantFps = fpsBoost;
+            if (fpsBoostApplied) setFpsBoost(mc, false);
+            fpsBoost = wantFps;
+            if (wantFps && !fpsBoostApplied) setFpsBoost(mc, true);
+        } catch (Throwable ignored) { /* egal */ }
+        autoJumpApplied = -1;
+        ensureAutoJump(mc);
+        try {
+            if (noGlintApplied == 1 && oldGlintStrength != null && mc != null && mc.options != null) {
+                mc.options.glintStrength().set(oldGlintStrength);
+            }
+        } catch (Throwable ignored) { /* egal */ }
+        noGlintApplied = -1;
+        oldGlintStrength = null;
+        ensureNoGlint(mc);
+        hitboxesApplied = false;
+        ensureHitboxes(mc);
+        ensureFpsBoost(mc);
+    }
 
     @Override
     public void onInitializeClient() {
-        configFile = FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+        initProfiles(FabricLoader.getInstance().getConfigDir());
         sessionStart = System.currentTimeMillis();
         loadConfig();
         Mixins selfTest = checkMixins();
