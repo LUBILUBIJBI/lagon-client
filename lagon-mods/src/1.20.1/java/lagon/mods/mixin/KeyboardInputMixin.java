@@ -29,12 +29,18 @@ public class KeyboardInputMixin {
             }
         }
         if (key == LagonModsClient.freeLookKey) {
-            if (action == 0) {
-                LagonModsClient.freeLookKeyDown = false;
-                LagonModsClient.freeLookYaw = 0f;
-                LagonModsClient.freeLookPitch = 0f;
-            } else if (noScreen && LagonModsClient.freeLookEnabled) {
-                LagonModsClient.freeLookKeyDown = true;
+            if (LagonModsClient.freeLookMode == 0) {
+                // Toggle: Taste schaltet Free Look ein/aus
+                if (action == 1 && !wasDown && noScreen && LagonModsClient.freeLookEnabled) {
+                    LagonModsClient.setFreeLookActive(mc, !LagonModsClient.freeLookKeyDown);
+                }
+            } else {
+                // Halten
+                if (action == 0) {
+                    LagonModsClient.setFreeLookActive(mc, false);
+                } else if (noScreen && LagonModsClient.freeLookEnabled) {
+                    LagonModsClient.setFreeLookActive(mc, true);
+                }
             }
         }
 

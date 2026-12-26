@@ -117,9 +117,7 @@ public class LagonClickGuiCore extends Screen {
         editMode = false;
         draggingId = null;
         LagonModsClient.zoomKeyDown = false;
-        LagonModsClient.freeLookKeyDown = false;
-        LagonModsClient.freeLookYaw = 0f;
-        LagonModsClient.freeLookPitch = 0f;
+        LagonModsClient.setFreeLookActive(Minecraft.getInstance(), false);
         LagonModsClient.saveConfig();
         super.onClose();
     }
@@ -468,16 +466,16 @@ public class LagonClickGuiCore extends Screen {
             case "inventory": return ROW_SUB;
             case "itemCounter": return ROW_CHOICE + LagonModsClient.counterItems().size() * ROW_SUB;
             case "hearts": return ROW_SUB;
-            case "hitboxes": return ROW_SLIDER + ROW_SWATCH * 5;
+            case "hitboxes": return ROW_SLIDER * 5 + ROW_SWATCH * 5;
             case "noPortal": case "noNausea": case "noSpyglass": case "noFire": case "noPowder": case "noPumpkin":
                 return ROW_SLIDER;
             case "sprint": return ROW_CHOICE + ROW_KEY;
             case "togglesneak": return ROW_KEY;
-            case "freelook": return ROW_KEY;
+            case "freelook": return ROW_CHOICE + ROW_SUB + ROW_KEY;
             case "fov": return ROW_SLIDER;
             case "zoom": case "fullbright": return ROW_KEY + ROW_SLIDER;
-            case "crosshair": return ROW_CHOICE + ROW_SLIDER + ROW_SWATCH * 4 + ROW_SUB
-                + (LagonModsClient.crosshairPreset == 5 ? ROW_GRID : 0);
+            case "crosshair": return ROW_CHOICE + ROW_SLIDER + ROW_SWATCH * 4 + ROW_CHOICE * 3 + ROW_SUB
+                + (crosshairNeedsGrid() ? ROW_GRID : 0);
             case "attackindicator": return ROW_CHOICE + ROW_SLIDER + ROW_SWATCH;
             default: return 0;
         }
@@ -512,9 +510,21 @@ public class LagonClickGuiCore extends Screen {
                     "heartsShowHunger", mx, my);
                 break;
             case "hitboxes":
-                cy += drawSlider(g, x, cy, w, tr("thickness"),
-                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxThickness),
-                    (LagonModsClient.hitboxThickness - 1.0f) / 5.0f, "hitboxThickness", mx, my);
+                cy += drawSlider(g, x, cy, w, tr("hbPlayer") + " · " + tr("thickness"),
+                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxPlayerThickness),
+                    (LagonModsClient.hitboxPlayerThickness - 1.0f) / 5.0f, "hitboxPlayerThickness", mx, my);
+                cy += drawSlider(g, x, cy, w, tr("hbEnemy") + " · " + tr("thickness"),
+                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxEnemyThickness),
+                    (LagonModsClient.hitboxEnemyThickness - 1.0f) / 5.0f, "hitboxEnemyThickness", mx, my);
+                cy += drawSlider(g, x, cy, w, tr("hbFriendly") + " · " + tr("thickness"),
+                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxFriendlyThickness),
+                    (LagonModsClient.hitboxFriendlyThickness - 1.0f) / 5.0f, "hitboxFriendlyThickness", mx, my);
+                cy += drawSlider(g, x, cy, w, tr("hbProjectile") + " · " + tr("thickness"),
+                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxProjectileThickness),
+                    (LagonModsClient.hitboxProjectileThickness - 1.0f) / 5.0f, "hitboxProjectileThickness", mx, my);
+                cy += drawSlider(g, x, cy, w, tr("hbItem") + " · " + tr("thickness"),
+                    String.format(Locale.ROOT, "%.1fx", LagonModsClient.hitboxItemThickness),
+                    (LagonModsClient.hitboxItemThickness - 1.0f) / 5.0f, "hitboxItemThickness", mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("hbPlayer"), "hitboxPlayerColor", LagonModsClient.hitboxPlayerColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("hbEnemy"), "hitboxEnemyColor", LagonModsClient.hitboxEnemyColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("hbFriendly"), "hitboxFriendlyColor", LagonModsClient.hitboxFriendlyColor, mx, my);
@@ -544,6 +554,10 @@ public class LagonClickGuiCore extends Screen {
                 cy += drawKeyRow(g, x, cy, w, tr("sneakKey"), "toggleSneakKey", LagonModsClient.toggleSneakKey, mx, my);
                 break;
             case "freelook":
+                cy += drawChoice(g, x, cy, w, tr("mode"), "freeLookMode",
+                    new String[] { tr("modeToggle"), tr("modeHold") }, LagonModsClient.freeLookMode, mx, my);
+                cy += drawSub(g, x, cy, w, tr("autoThirdPerson"), LagonModsClient.freeLookThirdPerson,
+                    "freeLookThirdPerson", mx, my);
                 cy += drawKeyRow(g, x, cy, w, tr("key"), "freeLookKey", LagonModsClient.freeLookKey, mx, my);
                 break;
             case "zoom":
@@ -570,8 +584,13 @@ public class LagonClickGuiCore extends Screen {
                 cy += drawSwatchRow(g, x, cy, w, tr("chEnemy"), "crosshairEnemyColor", LagonModsClient.crosshairEnemyColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("chFriendly"), "crosshairFriendlyColor", LagonModsClient.crosshairFriendlyColor, mx, my);
                 cy += drawSwatchRow(g, x, cy, w, tr("chBlock"), "crosshairBlockColor", LagonModsClient.crosshairBlockColor, mx, my);
+                String[] shapes = new String[] { tr("presetPlus"), tr("presetDot"), tr("presetCircle"), tr("presetX"),
+                    tr("presetSquare"), tr("presetCustom") };
+                cy += drawChoice(g, x, cy, w, tr("chEnemyShape"), "crosshairEnemyPreset", shapes, LagonModsClient.crosshairEnemyPreset, mx, my);
+                cy += drawChoice(g, x, cy, w, tr("chFriendlyShape"), "crosshairFriendlyPreset", shapes, LagonModsClient.crosshairFriendlyPreset, mx, my);
+                cy += drawChoice(g, x, cy, w, tr("chBlockShape"), "crosshairBlockPreset", shapes, LagonModsClient.crosshairBlockPreset, mx, my);
                 cy += drawSub(g, x, cy, w, tr("targetColors"), LagonModsClient.crosshairTargets, "crosshairTargets", mx, my);
-                if (LagonModsClient.crosshairPreset == 5) {
+                if (crosshairNeedsGrid()) {
                     drawCustomGrid(g, x, cy, w, mx, my);
                     cy += ROW_GRID;
                 }
@@ -797,6 +816,12 @@ public class LagonClickGuiCore extends Screen {
             if (it != null) return new net.minecraft.world.item.ItemStack(it).getHoverName().getString();
         } catch (Throwable ignored) { /* ungueltige ID */ }
         return idStr;
+    }
+
+    private static boolean crosshairNeedsGrid() {
+        return LagonModsClient.crosshairPreset == 5
+            || (LagonModsClient.crosshairTargets && (LagonModsClient.crosshairEnemyPreset == 5
+            || LagonModsClient.crosshairFriendlyPreset == 5 || LagonModsClient.crosshairBlockPreset == 5));
     }
 
     private void drawCustomGrid(LagonGraphics g, int x, int y, int w, int mx, int my) {
@@ -1120,7 +1145,11 @@ public class LagonClickGuiCore extends Screen {
             case "crosshairSize": LagonModsClient.crosshairSize = 0.5f + 2.5f * f; break;
             case "attackIndicatorSize": LagonModsClient.attackIndicatorSize = 0.5f + 2.0f * f; break;
             case "fovScale": LagonModsClient.fovScale = 0.5f + 1.1f * f; break;
-            case "hitboxThickness": LagonModsClient.hitboxThickness = 1.0f + 5.0f * f; break;
+            case "hitboxPlayerThickness": LagonModsClient.hitboxPlayerThickness = 1.0f + 5.0f * f; break;
+            case "hitboxEnemyThickness": LagonModsClient.hitboxEnemyThickness = 1.0f + 5.0f * f; break;
+            case "hitboxFriendlyThickness": LagonModsClient.hitboxFriendlyThickness = 1.0f + 5.0f * f; break;
+            case "hitboxProjectileThickness": LagonModsClient.hitboxProjectileThickness = 1.0f + 5.0f * f; break;
+            case "hitboxItemThickness": LagonModsClient.hitboxItemThickness = 1.0f + 5.0f * f; break;
             case "visualStrength": LagonModsClient.visualStrength = f; break;
             default: break;
         }
@@ -1177,6 +1206,13 @@ public class LagonClickGuiCore extends Screen {
             case "armorShowProtection": LagonModsClient.armorShowProtection = !LagonModsClient.armorShowProtection; break;
             case "heartsShowHunger": LagonModsClient.heartsShowHunger = !LagonModsClient.heartsShowHunger; break;
             case "crosshairTargets": LagonModsClient.crosshairTargets = !LagonModsClient.crosshairTargets; break;
+            case "freeLookThirdPerson": {
+                boolean was = LagonModsClient.freeLookKeyDown;
+                if (was) LagonModsClient.setFreeLookActive(Minecraft.getInstance(), false);
+                LagonModsClient.freeLookThirdPerson = !LagonModsClient.freeLookThirdPerson;
+                if (was && LagonModsClient.freeLookEnabled) LagonModsClient.setFreeLookActive(Minecraft.getInstance(), true);
+                break;
+            }
             default: break;
         }
         LagonModsClient.saveConfig();
@@ -1190,6 +1226,15 @@ public class LagonClickGuiCore extends Screen {
                 LagonModsClient.sprintToggled = false;
                 break;
             case "crosshairPreset": LagonModsClient.crosshairPreset = Math.max(0, Math.min(5, idx)); break;
+            case "crosshairEnemyPreset": LagonModsClient.crosshairEnemyPreset = Math.max(0, Math.min(5, idx)); break;
+            case "crosshairFriendlyPreset": LagonModsClient.crosshairFriendlyPreset = Math.max(0, Math.min(5, idx)); break;
+            case "crosshairBlockPreset": LagonModsClient.crosshairBlockPreset = Math.max(0, Math.min(5, idx)); break;
+            case "freeLookMode":
+                if (LagonModsClient.freeLookMode != (idx == 1 ? 1 : 0)) {
+                    LagonModsClient.setFreeLookActive(Minecraft.getInstance(), false);
+                    LagonModsClient.freeLookMode = idx == 1 ? 1 : 0;
+                }
+                break;
             case "attackIndicatorStyle": LagonModsClient.attackIndicatorStyle = idx == 1 ? 1 : 0; break;
             case "heartsMax": LagonModsClient.heartsMaxHearts = idx == 1 ? 20 : 10; break;
             case "heartsMaxHunger": LagonModsClient.heartsMaxHunger = idx == 1 ? 20 : 10; break;
@@ -1386,13 +1431,13 @@ public class LagonClickGuiCore extends Screen {
             case "mod.fpsboost": return "FPS Boost";
             case "desc.fpsboost": return de ? "Partikel, Schatten, Wolken & Biome-Blend reduzieren" : zh ? "减少粒子、阴影、云和生物群系过渡" : "Reduce particles, shadows, clouds & biome blend";
             case "mod.freelook": return "Free Look";
-            case "desc.freelook": return de ? "Kamera mit der Maus frei umsehen (Taste halten)" : zh ? "按住按键自由转动视角" : "Look around freely with the mouse (hold key)";
+            case "desc.freelook": return de ? "Kamera frei umsehen (Toggle/Halten, optional 3rd Person)" : zh ? "自由转动视角（切换/按住，可选第三人称）" : "Look around freely (toggle/hold, optional third person)";
             case "mod.zoom": return "Zoom";
             case "desc.zoom": return de ? "Halten zoomt heran" : zh ? "按住以缩放视野" : "Hold to zoom in";
             case "mod.fullbright": return "Fullbright";
             case "desc.fullbright": return de ? "Macht die Welt hell" : zh ? "照亮世界" : "Lights up the world";
             case "mod.crosshair": return "Custom Crosshair";
-            case "desc.crosshair": return de ? "Presets oder eigenes Crosshair malen" : zh ? "预设或自定义准星" : "Presets or paint your own crosshair";
+            case "desc.crosshair": return de ? "Form & Farbe pro Ziel (Normal/Gegner/Freund/Block) + eigenes malen" : zh ? "每个目标自定义形状与颜色 + 手绘" : "Shape & color per target (normal/enemy/friendly/block) + custom paint";
             case "mod.attackindicator": return "Attack Indicator";
             case "desc.attackindicator": return de ? "Eigener Angriffs-Indikator (Ring oder Balken)" : zh ? "自定义攻击指示器（圆环或条）" : "Custom attack indicator (ring or bar)";
             case "mod.background": return de ? "Hintergrund" : zh ? "背景" : "Background";
@@ -1460,7 +1505,7 @@ public class LagonClickGuiCore extends Screen {
             case "mod.compass": return de ? "Kompass" : zh ? "指南针" : "Compass";
             case "desc.compass": return de ? "Blickrichtung + Gradzahl" : zh ? "朝向与角度" : "Facing direction + degrees";
             case "mod.nether": return de ? "Nether-Koordinaten" : zh ? "下界坐标" : "Nether Coords";
-            case "desc.nether": return de ? "X/Z geteilt durch 8 für den Nether" : zh ? "X/Z 除以 8 换算下界" : "X/Z divided by 8 for the Nether";
+            case "desc.nether": return de ? "XYZ: im Nether Oberwelt-Koordinaten, sonst Nether-Koordinaten" : zh ? "XYZ：下界显示主世界坐标，否则显示下界坐标" : "XYZ: overworld coords in the Nether, otherwise Nether coords";
             case "mod.totems": return "Totems";
             case "desc.totems": return de ? "Anzahl Totems im Inventar" : zh ? "物品栏中的图腾数量" : "Totem count in inventory";
             case "mod.reach": return "Reach";
@@ -1591,6 +1636,13 @@ public class LagonClickGuiCore extends Screen {
             case "back": return de ? "Zurück" : zh ? "返回" : "Back";
             case "keybind": return "Keybind";
             case "settings": return de ? "Einstellungen" : zh ? "设置" : "Settings";
+            case "mode": return de ? "Modus" : zh ? "模式" : "Mode";
+            case "modeToggle": return "Toggle";
+            case "modeHold": return de ? "Halten" : zh ? "按住" : "Hold";
+            case "autoThirdPerson": return de ? "Automatisch 3rd Person" : zh ? "自动第三人称" : "Auto third person";
+            case "chEnemyShape": return de ? "Gegner-Form" : zh ? "敌人形状" : "Enemy shape";
+            case "chFriendlyShape": return de ? "Freund-Form" : zh ? "友好形状" : "Friendly shape";
+            case "chBlockShape": return de ? "Block-Form" : zh ? "方块形状" : "Block shape";
             case "keyNone": return de ? "Keine" : zh ? "无" : "None";
             case "thickness": return de ? "Dicke" : zh ? "粗细" : "Thickness";
             case "hbPlayer": return de ? "Spieler" : zh ? "玩家" : "Players";

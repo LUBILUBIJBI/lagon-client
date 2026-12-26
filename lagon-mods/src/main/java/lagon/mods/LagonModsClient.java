@@ -16,6 +16,7 @@ import java.lang.reflect.Field;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -108,9 +109,40 @@ public final class LagonModsClient implements ClientModInitializer {
     // ------------------------------------------------------------ Free Look
     public static volatile boolean freeLookEnabled = false;
     public static volatile int freeLookKey = 25; // V
+    /** 0 = Toggle (Standard), 1 = Halten. */
+    public static volatile int freeLookMode = 0;
+    /** Automatisch in die 3rd-Person-Ansicht wechseln, solange Free Look aktiv ist. */
+    public static volatile boolean freeLookThirdPerson = true;
     public static volatile boolean freeLookKeyDown = false;
     public static volatile float freeLookYaw = 0f;
     public static volatile float freeLookPitch = 0f;
+    private static CameraType freeLookOldCamera = null;
+
+    /** Aktiviert/deaktiviert Free Look (inkl. automatischem 3rd-Person-Wechsel). */
+    public static void setFreeLookActive(Minecraft mc, boolean active) {
+        if (freeLookKeyDown == active) return;
+        freeLookKeyDown = active;
+        if (!active) {
+            freeLookYaw = 0f;
+            freeLookPitch = 0f;
+        }
+        try {
+            if (mc != null && mc.options != null) {
+                if (active && freeLookThirdPerson) {
+                    CameraType cur = mc.options.getCameraType();
+                    if (cur == CameraType.FIRST_PERSON) {
+                        freeLookOldCamera = cur;
+                        mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    } else {
+                        freeLookOldCamera = null;
+                    }
+                } else if (!active && freeLookOldCamera != null) {
+                    if (mc.options.getCameraType() != freeLookOldCamera) mc.options.setCameraType(freeLookOldCamera);
+                    freeLookOldCamera = null;
+                }
+            }
+        } catch (Throwable ignored) { /* Kamera-API abweichend */ }
+    }
 
     // ------------------------------------------------------------ HUD allgemein
     /** Globale HUD-Größe (0.5–2.0). */
@@ -151,6 +183,10 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile int crosshairEnemyColor = 0xFF3B30;
     public static volatile int crosshairFriendlyColor = 0x7CFC8A;
     public static volatile int crosshairBlockColor = 0xFFC83D;
+    /** Eigene Form (Preset 0-5) pro Ziel-Kategorie. */
+    public static volatile int crosshairEnemyPreset = 3;
+    public static volatile int crosshairFriendlyPreset = 0;
+    public static volatile int crosshairBlockPreset = 4;
     /** 11x11-Pixelraster für das eigene Crosshair (121 Zeichen '0'/'1'). */
     public static volatile String crosshairCustom = defaultCustomCrosshair();
 
@@ -194,6 +230,11 @@ public final class LagonModsClient implements ClientModInitializer {
     public static volatile boolean autoRespawnEnabled = false;
     public static volatile boolean hitboxesEnabled = false;
     public static volatile float hitboxThickness = 2.0f;
+    public static volatile float hitboxPlayerThickness = 2.0f;
+    public static volatile float hitboxEnemyThickness = 2.0f;
+    public static volatile float hitboxFriendlyThickness = 2.0f;
+    public static volatile float hitboxProjectileThickness = 2.0f;
+    public static volatile float hitboxItemThickness = 2.0f;
     public static volatile int hitboxPlayerColor = 0xFF3B30;
     public static volatile int hitboxEnemyColor = 0xFFC83D;
     public static volatile int hitboxFriendlyColor = 0x7CFC8A;
@@ -323,6 +364,14 @@ public final class LagonModsClient implements ClientModInitializer {
         else MODULE_SCALES.put(id, v);
     }
 
+    public static float hitboxThicknessFor(Entity e) {
+        if (e instanceof Player) return hitboxPlayerThickness;
+        if (e instanceof Enemy) return hitboxEnemyThickness;
+        if (e instanceof Projectile) return hitboxProjectileThickness;
+        if (e instanceof LivingEntity) return hitboxFriendlyThickness;
+        return hitboxItemThickness;
+    }
+
     public static int hitboxColorArgb(Entity e) {
         int rgb;
         if (e instanceof Player) rgb = hitboxPlayerColor;
@@ -358,11 +407,7 @@ public final class LagonModsClient implements ClientModInitializer {
                 break;
             case "freelook":
                 freeLookEnabled = !freeLookEnabled;
-                if (!freeLookEnabled) {
-                    freeLookKeyDown = false;
-                    freeLookYaw = 0f;
-                    freeLookPitch = 0f;
-                }
+                if (!freeLookEnabled) setFreeLookActive(Minecraft.getInstance(), false);
                 break;
             case "fpsboost":
                 setFpsBoost(Minecraft.getInstance(), !fpsBoost);
@@ -756,6 +801,8 @@ public final class LagonModsClient implements ClientModInitializer {
 
         freeLookEnabled = bool(p, "freeLookEnabled", freeLookEnabled);
         freeLookKey = key(p, "freeLookKey", freeLookKey);
+        freeLookMode = Math.max(0, Math.min(1, parseInt(p.getProperty("freeLookMode"), freeLookMode)));
+        freeLookThirdPerson = bool(p, "freeLookThirdPerson", freeLookThirdPerson);
         fpsBoost = bool(p, "fpsBoost", fpsBoost);
         fovScale = clampFloat(parseFloat(p.getProperty("fovScale"), fovScale), 0.5f, 1.6f);
         armorShowNumbers = bool(p, "armorShowNumbers", armorShowNumbers);
@@ -808,8 +855,16 @@ public final class LagonModsClient implements ClientModInitializer {
         crosshairEnemyColor = color(p, "crosshairEnemyColor", crosshairEnemyColor);
         crosshairFriendlyColor = color(p, "crosshairFriendlyColor", crosshairFriendlyColor);
         crosshairBlockColor = color(p, "crosshairBlockColor", crosshairBlockColor);
+        crosshairEnemyPreset = Math.max(0, Math.min(5, parseInt(p.getProperty("crosshairEnemyPreset"), crosshairEnemyPreset)));
+        crosshairFriendlyPreset = Math.max(0, Math.min(5, parseInt(p.getProperty("crosshairFriendlyPreset"), crosshairFriendlyPreset)));
+        crosshairBlockPreset = Math.max(0, Math.min(5, parseInt(p.getProperty("crosshairBlockPreset"), crosshairBlockPreset)));
         crosshairTargets = bool(p, "crosshairTargets", crosshairTargets);
         hitboxThickness = clampFloat(parseFloat(p.getProperty("hitboxThickness"), hitboxThickness), 1.0f, 6.0f);
+        hitboxPlayerThickness = clampFloat(parseFloat(p.getProperty("hitboxPlayerThickness"), hitboxThickness), 1.0f, 6.0f);
+        hitboxEnemyThickness = clampFloat(parseFloat(p.getProperty("hitboxEnemyThickness"), hitboxThickness), 1.0f, 6.0f);
+        hitboxFriendlyThickness = clampFloat(parseFloat(p.getProperty("hitboxFriendlyThickness"), hitboxThickness), 1.0f, 6.0f);
+        hitboxProjectileThickness = clampFloat(parseFloat(p.getProperty("hitboxProjectileThickness"), hitboxThickness), 1.0f, 6.0f);
+        hitboxItemThickness = clampFloat(parseFloat(p.getProperty("hitboxItemThickness"), hitboxThickness), 1.0f, 6.0f);
         hitboxPlayerColor = color(p, "hitboxPlayerColor", hitboxPlayerColor);
         hitboxEnemyColor = color(p, "hitboxEnemyColor", hitboxEnemyColor);
         hitboxFriendlyColor = color(p, "hitboxFriendlyColor", hitboxFriendlyColor);
@@ -855,6 +910,8 @@ public final class LagonModsClient implements ClientModInitializer {
 
         p.setProperty("freeLookEnabled", String.valueOf(freeLookEnabled));
         p.setProperty("freeLookKey", String.valueOf(freeLookKey));
+        p.setProperty("freeLookMode", String.valueOf(freeLookMode));
+        p.setProperty("freeLookThirdPerson", String.valueOf(freeLookThirdPerson));
         p.setProperty("fpsBoost", String.valueOf(fpsBoost));
         p.setProperty("fovScale", String.valueOf(fovScale));
         p.setProperty("armorShowNumbers", String.valueOf(armorShowNumbers));
@@ -904,8 +961,16 @@ public final class LagonModsClient implements ClientModInitializer {
         p.setProperty("crosshairEnemyColor", String.valueOf(crosshairEnemyColor));
         p.setProperty("crosshairFriendlyColor", String.valueOf(crosshairFriendlyColor));
         p.setProperty("crosshairBlockColor", String.valueOf(crosshairBlockColor));
+        p.setProperty("crosshairEnemyPreset", String.valueOf(crosshairEnemyPreset));
+        p.setProperty("crosshairFriendlyPreset", String.valueOf(crosshairFriendlyPreset));
+        p.setProperty("crosshairBlockPreset", String.valueOf(crosshairBlockPreset));
         p.setProperty("crosshairTargets", String.valueOf(crosshairTargets));
         p.setProperty("hitboxThickness", String.valueOf(hitboxThickness));
+        p.setProperty("hitboxPlayerThickness", String.valueOf(hitboxPlayerThickness));
+        p.setProperty("hitboxEnemyThickness", String.valueOf(hitboxEnemyThickness));
+        p.setProperty("hitboxFriendlyThickness", String.valueOf(hitboxFriendlyThickness));
+        p.setProperty("hitboxProjectileThickness", String.valueOf(hitboxProjectileThickness));
+        p.setProperty("hitboxItemThickness", String.valueOf(hitboxItemThickness));
         p.setProperty("hitboxPlayerColor", String.valueOf(hitboxPlayerColor));
         p.setProperty("hitboxEnemyColor", String.valueOf(hitboxEnemyColor));
         p.setProperty("hitboxFriendlyColor", String.valueOf(hitboxFriendlyColor));

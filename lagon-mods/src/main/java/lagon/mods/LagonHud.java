@@ -395,14 +395,15 @@ public final class LagonHud {
             boolean inNether = false;
             try { inNether = mc.level != null && mc.level.dimension() == net.minecraft.world.level.Level.NETHER; } catch (Throwable ignored) { /* egal */ }
             String s;
+            long py = (long) Math.floor(player.getY());
             if (inNether) {
                 long ox = (long) Math.floor(player.getX() * 8.0);
                 long oz = (long) Math.floor(player.getZ() * 8.0);
-                s = "Overworld " + ox + ", " + oz;
+                s = "Overworld " + ox + ", " + py + ", " + oz;
             } else {
                 long nx = (long) Math.floor(player.getX() / 8.0);
                 long nz = (long) Math.floor(player.getZ() / 8.0);
-                s = "Nether " + nx + ", " + nz;
+                s = "Nether " + nx + ", " + py + ", " + nz;
             }
             lineModule(g, mc, font, "nether", s, TEXT, 104, false, scale, editor, hoverId, dragId);
         }
@@ -609,7 +610,7 @@ public final class LagonHud {
         if (LagonModsClient.overworldEnabled && player != null) {
             long ox = (long) Math.floor(player.getX() * 8.0);
             long oz = (long) Math.floor(player.getZ() * 8.0);
-            lineModule(g, mc, font, "overworld", "Overworld " + ox + ", " + oz, TEXT, 125, true, scale, editor, hoverId, dragId);
+            lineModule(g, mc, font, "overworld", "Overworld " + ox + ", " + (long) Math.floor(player.getY()) + ", " + oz, TEXT, 125, true, scale, editor, hoverId, dragId);
         }
         if (LagonModsClient.arrowsEnabled && player != null) {
             lineModule(g, mc, font, "arrows", "Arrows " + countItem(player, Items.ARROW, Items.SPECTRAL_ARROW), TEXT, 142, true, scale, editor, hoverId, dragId);
@@ -1023,14 +1024,22 @@ public final class LagonHud {
 
     private static void drawCrosshairPreset(LagonGraphics g, int cx, int cy) {
         int col = color(LagonModsClient.crosshairColor);
+        int preset = Math.max(0, Math.min(5, LagonModsClient.crosshairPreset));
         if (LagonModsClient.crosshairTargets) {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null) {
                 if (mc.crosshairPickEntity instanceof LivingEntity) {
-                    col = mc.crosshairPickEntity instanceof net.minecraft.world.entity.monster.Enemy
-                        ? color(LagonModsClient.crosshairEnemyColor) : color(LagonModsClient.crosshairFriendlyColor);
+                    boolean enemy = mc.crosshairPickEntity instanceof net.minecraft.world.entity.monster.Enemy;
+                    if (enemy) {
+                        col = color(LagonModsClient.crosshairEnemyColor);
+                        preset = Math.max(0, Math.min(5, LagonModsClient.crosshairEnemyPreset));
+                    } else {
+                        col = color(LagonModsClient.crosshairFriendlyColor);
+                        preset = Math.max(0, Math.min(5, LagonModsClient.crosshairFriendlyPreset));
+                    }
                 } else if (mc.hitResult != null && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
                     col = color(LagonModsClient.crosshairBlockColor);
+                    preset = Math.max(0, Math.min(5, LagonModsClient.crosshairBlockPreset));
                 }
             }
         }
@@ -1038,7 +1047,6 @@ public final class LagonHud {
         int t = Math.max(1, Math.round(size));
         int gap = Math.max(1, Math.round(3.0f * size));
         int len = Math.max(2, Math.round(5.0f * size));
-        int preset = Math.max(0, Math.min(5, LagonModsClient.crosshairPreset));
 
         switch (preset) {
             case 0: {
