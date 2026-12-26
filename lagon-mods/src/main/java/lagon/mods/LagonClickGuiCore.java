@@ -279,7 +279,7 @@ public class LagonClickGuiCore extends Screen {
             int gap = 8;
             int cols = cardW >= 620 ? 3 : (cardW >= 340 ? 2 : 1);
             int cwCard = (cardW - gap * (cols - 1)) / cols;
-            int chCard = 50;
+            int chCard = Math.max(104, Math.min(150, Math.round(cwCard * 0.62f)));
             int index = 0;
             for (String id : filtered) {
                 int col = index % cols;
@@ -331,29 +331,45 @@ public class LagonClickGuiCore extends Screen {
     private int drawGridCard(LagonGraphics g, String id, int x, int y, int w, int h, int mx, int my) {
         boolean enabled = isEnabled(id);
         boolean hover = inside(mx, my, x, y, w, h);
-        fillRound(g, x - 1, y - 1, w + 2, h + 2, 7, enabled ? 0xAAFFC83D : (hover ? 0x88FFC83D : CARD_BORDER));
-        fillRound(g, x, y, w, h, 6, hover ? 0xFF241012 : CARD_BG);
-        fillRound(g, x + 1, y + 8, 2, h - 16, 1, enabled ? GOLD : 0xFF4A3334);
+        fillRound(g, x - 1, y - 1, w + 2, h + 2, 9, enabled ? 0xAAFFC83D : (hover ? 0x88FFC83D : CARD_BORDER));
+        fillRound(g, x, y, w, h, 8, hover ? 0xFF241012 : CARD_BG);
+        fillRound(g, x + 1, y + 10, 2, h - 20, 1, enabled ? GOLD : 0xFF4A3334);
+        // Mod-Name oben
         String title = tr("mod." + id);
-        int maxTitleW = Math.max(20, w - 58);
+        int maxTitleW = Math.max(20, w - 24);
         if (font.width(title) > maxTitleW) title = font.plainSubstrByWidth(title, maxTitleW - 6) + "…";
-        shadowText(g, title, x + 10, y + 8, enabled ? TEXT : MUTED);
+        shadowText(g, title, x + 12, y + 13, enabled ? TEXT : MUTED);
         String desc = tr("desc." + id);
-        int maxDescW = Math.max(20, w - 20);
+        int maxDescW = Math.max(20, w - 24);
         if (font.width(desc) > maxDescW) desc = font.plainSubstrByWidth(desc, maxDescW - 6) + "…";
-        g.text(font, desc, x + 10, y + 24, MUTED);
+        g.text(font, desc, x + 12, y + 30, MUTED);
         int mk = LagonModsClient.moduleKey(id);
         if (mk > 0) {
-            String ks = keyName(mk);
-            g.text(font, ks, x + 10, y + 37, GOLD_SOFT);
+            String ks = tr("keybind") + ": " + keyName(mk);
+            g.text(font, ks, x + 12, y + 45, GOLD_SOFT);
         }
-        int tx = x + w - 38;
-        int ty = y + 9;
-        fillRound(g, tx, ty, 28, 13, 6, enabled ? GOLD : 0xFF3A2A2B);
-        int knob = enabled ? tx + 28 - 11 : tx + 2;
-        fillRound(g, knob, ty + 2, 9, 9, 4, enabled ? DARK : 0xFFD6C4BC);
+        // Unten: An/Aus + Einstellungen
+        int btnH = 24;
+        int btnY = y + h - btnH - 10;
+        int margin = 10, gap = 6;
+        int toggleW = Math.max(46, Math.round((w - margin * 2 - gap) * 0.34f));
+        int setW = w - margin * 2 - gap - toggleW;
+        int tx = x + margin;
+        boolean thov = inside(mx, my, tx, btnY, toggleW, btnH);
+        fillRound(g, tx - 1, btnY - 1, toggleW + 2, btnH + 2, 7, enabled ? 0xFFFFF0C4 : (thov ? GOLD_SOFT : BOX_BORDER));
+        fillRound(g, tx, btnY, toggleW, btnH, 6, enabled ? GOLD : (thov ? 0xFF3A2416 : BOX_BG));
+        String stateLabel = tr(enabled ? "on" : "off");
+        g.text(font, stateLabel, tx + (toggleW - font.width(stateLabel)) / 2, btnY + 8, enabled ? DARK : TEXT);
+        int sx = tx + toggleW + gap;
+        boolean shov = inside(mx, my, sx, btnY, setW, btnH);
+        fillRound(g, sx - 1, btnY - 1, setW + 2, btnH + 2, 7, shov ? GOLD : BOX_BORDER);
+        fillRound(g, sx, btnY, setW, btnH, 6, shov ? 0xFF3A2416 : BOX_BG);
+        String setLabel = tr("settings");
+        if (font.width(setLabel) > setW - 8) setLabel = font.plainSubstrByWidth(setLabel, setW - 14) + "…";
+        g.text(font, setLabel, sx + (setW - font.width(setLabel)) / 2, btnY + 8, TEXT);
         hit("open:" + id, x, y, w, h, true);
-        hit("toggle:" + id, tx - 6, ty - 5, 40, 23, true);
+        hit("toggle:" + id, tx - 1, btnY - 1, toggleW + 2, btnH + 2, true);
+        hit("open:" + id, sx - 1, btnY - 1, setW + 2, btnH + 2, true);
         return h;
     }
 
@@ -1574,6 +1590,7 @@ public class LagonClickGuiCore extends Screen {
             case "noResults": return de ? "Keine Mods gefunden" : zh ? "未找到模组" : "No mods found";
             case "back": return de ? "Zurück" : zh ? "返回" : "Back";
             case "keybind": return "Keybind";
+            case "settings": return de ? "Einstellungen" : zh ? "设置" : "Settings";
             case "keyNone": return de ? "Keine" : zh ? "无" : "None";
             case "thickness": return de ? "Dicke" : zh ? "粗细" : "Thickness";
             case "hbPlayer": return de ? "Spieler" : zh ? "玩家" : "Players";

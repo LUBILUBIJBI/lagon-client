@@ -119,7 +119,7 @@ public final class LagonModsClient implements ClientModInitializer {
     /** Hintergrundfarbe als RGB (0xRRGGBB). */
     public static volatile int hudBgColor = 0x000000;
     /** Deckkraft des HUD-Hintergrunds (0.0–1.0). */
-    public static volatile float hudBgOpacity = 0.55f;
+    public static volatile float hudBgOpacity = 0.72f;
 
     // ------------------------------------------------------------ HUD-Module
     public static volatile boolean keystrokesEnabled = true;
@@ -770,6 +770,7 @@ public final class LagonModsClient implements ClientModInitializer {
         hudBgEnabled = bool(p, "hudBgEnabled", hudBgEnabled);
         hudBgColor = color(p, "hudBgColor", hudBgColor);
         hudBgOpacity = clampFloat(parseFloat(p.getProperty("hudBgOpacity"), hudBgOpacity), 0.0f, 1.0f);
+        if (Math.abs(hudBgOpacity - 0.55f) < 0.001f) hudBgOpacity = 0.72f; // alter Standard -> leicht durchsichtig
 
         keystrokesEnabled = bool(p, "keystrokesEnabled", keystrokesEnabled);
         keystrokesFull = bool(p, "keystrokesFull", keystrokesFull);

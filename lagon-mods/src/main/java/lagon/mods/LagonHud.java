@@ -157,7 +157,7 @@ public final class LagonHud {
     private static void render(LagonGraphics g, Minecraft mc, boolean editor, String hoverId, String dragId) {
         Font font = mc.font;
         LagonModsClient.ensureFpsBoost(mc);
-        float scale = clamp(LagonModsClient.hudScale, 0.5f, 2.0f);
+        float scale = clamp(LagonModsClient.hudScale * 0.78f, 0.35f, 2.0f);
         int sw = g.guiWidth();
         int sh = g.guiHeight();
         if (editor) boxes.clear();
@@ -945,28 +945,26 @@ public final class LagonHud {
             for (int col = 0; col < 9; col++) {
                 int x = col * 18;
                 int y = row * 18;
-                if (row < 3) {
-                    // Nur Hauptinventar (Slots 9-35), Hotbar wird NICHT angezeigt
-                    int slot = 9 + row * 9 + col;
-                    ItemStack stack = inv.getItem(slot);
-                    if (!stack.isEmpty() || LagonModsClient.inventoryShowEmpty) {
-                        fillRound(g, x, y, 18, 18, 2, box);
+                boolean hotbar = row == 3;
+                int slot = hotbar ? col : 9 + row * 9 + col;
+                ItemStack stack = inv.getItem(slot);
+                boolean sel = hotbar && col == selected;
+                if (!stack.isEmpty() || LagonModsClient.inventoryShowEmpty) {
+                    fillRound(g, x, y, 18, 18, 2, sel ? 0xCCFFC83D : box);
+                }
+                if (sel) {
+                    // Ausgewaehlter Hotbar-Slot: goldener Rahmen
+                    g.fill(x, y, x + 18, y + 1, GOLD);
+                    g.fill(x, y + 17, x + 18, y + 18, GOLD);
+                    g.fill(x, y, x + 1, y + 18, GOLD);
+                    g.fill(x + 17, y, x + 18, y + 18, GOLD);
+                }
+                if (!stack.isEmpty()) {
+                    g.item(stack, x + 1, y + 1);
+                    int count = stack.getCount();
+                    if (count > 1) {
+                        g.text(font, String.valueOf(count), x + 2, y + 2, 0xFFFFFFFF, true);
                     }
-                    if (!stack.isEmpty()) {
-                        g.item(stack, x + 1, y + 1);
-                        int count = stack.getCount();
-                        if (count > 1) {
-                            g.text(font, String.valueOf(count), x + 2, y + 2, 0xFFFFFFFF, true);
-                        }
-                    }
-                } else {
-                    // Hotbar-Tasten 1-9 als Keycaps
-                    String label = String.valueOf(col + 1);
-                    boolean sel = col == selected;
-                    int bx = x + 1, by = y + 2, bw = 16, bh = 14;
-                    fillRound(g, bx, by, bw, bh, 2, sel ? GOLD : box);
-                    int tx = bx + (bw - font.width(label)) / 2;
-                    g.text(font, label, tx, by + 3, sel ? DARK : TEXT, true);
                 }
             }
         }
