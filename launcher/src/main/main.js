@@ -13,6 +13,7 @@ const mods = require('./mods');
 const content = require('./content');
 const modpackLib = require('./modpacks');
 const updater = require('./updater');
+const { createSocialManager } = require('./social');
 const { installInstance } = require('./installer');
 const { spawn } = require('child_process');
 const { launchGame, resolveMemoryMb } = require('./launch');
@@ -46,6 +47,8 @@ let launchCancelToken = { cancelled: false };
 let gameLogCount = 0;
 let gameLogWindowStart = 0;
 let msLoginSession = null;
+let social = null;
+const SOCIAL_PORT = Number(argValue('--social-port')) || (SMOKE ? 47831 : 47821);
 const tasks = new Map();
 const updateState = { checked: false, available: false, info: null, downloading: false, progress: 0, downloaded: null, error: null, applied: false };
 /** Wird in registerIpc gesetzt; createWindow liegt außerhalb und darf die Funktion nicht direkt aufrufen. */
@@ -181,6 +184,9 @@ function publicConfig() {
     delete data.profile.refreshToken;
     delete data.profile.msAccessExpiresAt;
   }
+  if (data.lagonAccount) {
+    data.lagonAccount = { username: data.lagonAccount.username || null };
+  }
   return data;
 }
 
@@ -262,6 +268,7 @@ function createWindow() {
       }, 2500);
     }
   });
+  win.on('focus', () => { try { win.flashFrame(false); } catch { /* ignore */ } });
   win.on('maximize', () => win && win.webContents.send('win:maximized', true));
   win.on('unmaximize', () => win && win.webContents.send('win:maximized', false));
   win.on('closed', () => {
@@ -313,6 +320,19 @@ function registerIpc() {
     if (typeof patch.visualQuality === 'string' && ['off', 'low', 'medium', 'high', 'max'].includes(patch.visualQuality)) {
       clean.visualQuality = patch.visualQuality;
     }
+    if ('socialServerUrl' in patch) {
+      const raw = typeof patch.socialServerUrl === 'string' ? patch.socialServerUrl.trim().replace(/\/+$/, '') : '';
+      if (!raw) clean.socialServerUrl = '';
+      else {
+        let valid = false;
+        try {
+          const u = new URL(raw);
+          valid = (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname && raw.length <= 200;
+        } catch { valid = false; }
+        if (!valid) throw new Error('Invalid social server URL (use http:// or https://).');
+        clean.socialServerUrl = raw;
+      }
+    }
     if ('selectedVersion' in patch) {
       const key = patch.selectedVersion;
       if (key === null || (store.data.installed && store.data.installed[key])) clean.selectedVersion = key;
@@ -326,6 +346,12 @@ function registerIpc() {
       return publicConfig();
     }
     return publicConfig();
+  });
+
+  ipcMain.on('app:attention', () => {
+    if (win && !win.isDestroyed()) {
+      try { win.flashFrame(true); } catch { /* ignore */ }
+    }
   });
 
   ipcMain.handle('app:copy-text', (_event, text) => {
@@ -1266,6 +1292,7 @@ function registerIpc() {
           `[Lagon] Game exited (code ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? ', stopped' : ''})`,
           `[Lagon] 游戏已退出 (代码 ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? '，已停止' : ''})`
         ), 'launcher');
+        if (social) social.setGameActivity(null);
         broadcastConsoleState({ running: false, launching: false, pid: null, phase: stopped ? 'stopped' : 'ended', label: stopped ? consoleTr('Spiel gestoppt', 'Game stopped', '游戏已停止') : consoleTr('Spiel beendet', 'Game exited', '游戏已退出') });
         send('game:state', { running: false, ...exitInfo, stopped });
       }
@@ -1274,6 +1301,7 @@ function registerIpc() {
     if (cancelToken.cancelled && result.child) {
       try { result.child.kill(); } catch { /* ignore */ }
       launchingGame = null;
+      if (social) social.setGameActivity(null);
       pushConsoleLog(consoleTr('[Lagon] Start abgebrochen.', '[Lagon] Launch cancelled.', '[Lagon] 启动已取消。'), 'launcher');
       broadcastConsoleState({ running: false, launching: false, pid: null, phase: 'cancelled', label: consoleTr('Start abgebrochen', 'Launch cancelled', '启动已取消') });
       return { running: false, cancelled: true, pid: result.pid };
@@ -1286,6 +1314,7 @@ function registerIpc() {
         `[Lagon] 游戏立即退出 (代码 ${earlyExit.code != null ? earlyExit.code : '?'})。`
       ), 'launcher');
       broadcastConsoleState({ running: false, launching: false, pid: null, phase: 'early', label: consoleTr('Spiel sofort beendet', 'Game exited immediately', '游戏立即退出') });
+      if (social) social.setGameActivity(null);
       const state = { running: false, pid: result.pid, code: earlyExit.code, signal: earlyExit.signal, early: true, tail: earlyExit.tail || [] };
       send('game:state', state);
       return state;
@@ -1303,6 +1332,10 @@ function registerIpc() {
       `[Lagon] 游戏已启动 · PID ${result.pid} · 内存 ${result.plan.memMb} MB`
     ), 'launcher');
     broadcastConsoleState({ running: true, launching: false, pid: result.pid, version: info.mcVersion, phase: 'running', label: consoleTr('Spiel läuft', 'Game running', '游戏运行中') });
+    if (social) {
+      const packName = info.modpack && info.modpack.name ? info.modpack.name : (info.modpack && info.modpack.title ? info.modpack.title : '');
+      social.setGameActivity({ type: 'playing', version: info.mcVersion || '', label: packName || key || '' });
+    }
     send('game:state', state);
     return state;
     } catch (err) {
@@ -1356,6 +1389,18 @@ async function runSmoke() {
   };
   try {
     await wc.insertCSS('*,*::before,*::after{animation:none!important;transition:none!important}');
+    if (hasFlag('--smoke-social-auto')) {
+      await waitFor(`!!document.querySelector('#shell:not(.hidden)')`, 8000);
+      await sleep(1200);
+      const accName = await run(`(() => { const el = document.querySelector('#side-account-name'); return el ? el.textContent : ''; })()`);
+      console.log('[smoke] auto account name=' + accName);
+      await run(`document.querySelector('[data-nav="social"]').click()`);
+      const autoOk = await waitFor(`!!document.querySelector('#social-app')`, 6000);
+      console.log('[smoke] social auto relogin ok=' + autoOk);
+      await sleep(450);
+      await shot('auto-social-relogin');
+      return;
+    }
     await waitFor(`!!document.querySelector('#onboarding:not(.hidden), #shell:not(.hidden)')`);
     await sleep(350);
     await shot('01-onboarding-de');
@@ -1490,6 +1535,117 @@ async function runSmoke() {
     await run(`document.querySelector('[data-nav="play"]').click()`);
     await sleep(600);
     await shot('13-play-en');
+
+    // Lagon Social: Account, Freunde & Chat testen
+    try {
+      const socialBase = 'http://127.0.0.1:' + SOCIAL_PORT;
+      const socialApi = async (method, pathname, body, token) => {
+        const res = await fetch(socialBase + pathname, {
+          method,
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+          body: body === undefined ? undefined : JSON.stringify(body)
+        });
+        let data = null;
+        try { data = await res.json(); } catch { data = null; }
+        return { status: res.status, data };
+      };
+      let serverReady = false;
+      for (let i = 0; i < 80; i++) {
+        try { const r = await fetch(socialBase + '/api/health'); if (r.ok) { serverReady = true; break; } } catch { /* warte */ }
+        await sleep(100);
+      }
+      console.log('[smoke] social server ready=' + serverReady + ' port=' + SOCIAL_PORT);
+      await run(`document.querySelector('[data-nav="social"]').click()`);
+      await waitFor(`!!document.querySelector('#social-auth-form')`, 6000);
+      await sleep(350);
+      await shot('14-social-auth');
+      await run(`document.querySelector('[data-social-tab="register"]').click()`);
+      await waitFor(`!!document.querySelector('#social-password2')`, 3000);
+      await sleep(250);
+      await run(`(() => { document.querySelector('#social-username').value = 'lagon_smoke'; document.querySelector('#social-password').value = 'smoke12345'; document.querySelector('#social-password2').value = 'smoke12345'; document.querySelector('#social-auth-form').requestSubmit(); })()`);
+      await waitFor(`!!document.querySelector('#social-app')`, 8000);
+      await sleep(500);
+      await shot('14b-social-empty');
+
+      let bobReg = await socialApi('POST', '/api/auth/register', { username: 'bob_smoke', password: 'bob12345' });
+      if (bobReg.status === 409) bobReg = await socialApi('POST', '/api/auth/login', { username: 'bob_smoke', password: 'bob12345' });
+      const bobToken = bobReg.data && bobReg.data.token;
+      await socialApi('POST', '/api/friends/request', { username: 'lagon_smoke' }, bobToken);
+      await run(`document.querySelector('#social-refresh').click()`);
+      await waitFor(`!!document.querySelector('[data-friend-action="accept"]')`, 6000);
+      await sleep(350);
+      await shot('14c-social-request');
+      await run(`document.querySelector('[data-friend-action="accept"]').click()`);
+      await waitFor(`!!document.querySelector('.friend-row')`, 6000);
+      await sleep(400);
+      await shot('14d-social-friend');
+      await socialApi('POST', '/api/sync', { activity: { type: 'playing', label: 'Leit26.3', version: '26.3' } }, bobToken);
+      await socialApi('POST', '/api/messages', { text: 'Hello from Bob!' }, bobToken);
+      await socialApi('POST', '/api/messages', { with: 'lagon_smoke', text: 'Hey lagon_smoke, DM test!' }, bobToken);
+      await run(`document.querySelector('#social-refresh').click()`);
+      await waitFor(`document.querySelectorAll('.chat-msg').length > 0`, 6000);
+      await sleep(450);
+      await shot('14e-social-global');
+      await run(`document.querySelector('.friend-row [data-open-dm]').click()`);
+      await waitFor(`document.querySelector('#social-messages') && document.querySelector('#social-messages').textContent.includes('DM test')`, 6000);
+      await sleep(350);
+      await shot('14f-social-dm');
+      await run(`(() => { const i = document.querySelector('#social-message-input'); i.value = 'Hi Bob, works!'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#social-composer').requestSubmit(); })()`);
+      await waitFor(`!!document.querySelector('.chat-msg.own')`, 6000);
+      await sleep(400);
+      await shot('14g-social-dm-sent');
+      await run(`document.querySelector('#social-logout').click()`);
+      await waitFor(`!!document.querySelector('#social-auth-form')`, 5000);
+      await sleep(300);
+      await shot('14h-social-logout');
+      await run(`(() => { document.querySelector('#social-username').value = 'lagon_smoke'; document.querySelector('#social-password').value = 'smoke12345'; document.querySelector('#social-auth-form').requestSubmit(); })()`);
+      const reloginOk = await waitFor(`!!document.querySelector('#social-app')`, 8000);
+      console.log('[smoke] social relogin ok=' + reloginOk);
+      await sleep(450);
+      await shot('14i-social-relogin');
+      // UI: DM loeschen, Global senden, Freundesanfrage senden/zurueckziehen
+      await run(`document.querySelector('.friend-row [data-open-dm]').click()`);
+      await waitFor(`document.querySelector('#social-messages') && document.querySelector('#social-messages').textContent.includes('DM test')`, 6000);
+      await run(`(() => { const b = document.querySelector('.chat-msg.own .msg-delete'); if (b) b.click(); })()`);
+      const deletedOk = await waitFor(`!!document.querySelector('.chat-msg.deleted')`, 5000);
+      console.log('[smoke] social delete message ok=' + deletedOk);
+      await run(`document.querySelector('#social-chat-global').click()`);
+      await sleep(400);
+      await run(`(() => { const i = document.querySelector('#social-message-input'); i.value = 'Global from UI'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#social-composer').requestSubmit(); })()`);
+      const globalSent = await waitFor(`document.querySelector('#social-messages') && document.querySelector('#social-messages').textContent.includes('Global from UI')`, 6000);
+      console.log('[smoke] social global send ok=' + globalSent);
+      await sleep(350);
+      await shot('14k-social-global-sent');
+      let carolReg = await socialApi('POST', '/api/auth/register', { username: 'carol_smoke', password: 'carol12345' });
+      if (carolReg.status === 409) carolReg = await socialApi('POST', '/api/auth/login', { username: 'carol_smoke', password: 'carol12345' });
+      await run(`(() => { const i = document.querySelector('#friend-add-input'); i.value = 'carol_smoke'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#friend-add-form').requestSubmit(); })()`);
+      const reqSent = await waitFor(`!!document.querySelector('[data-friend-action="cancel"]')`, 6000);
+      console.log('[smoke] social friend request UI ok=' + reqSent);
+      await run(`(() => { const b = document.querySelector('[data-friend-action="cancel"]'); if (b) b.click(); })()`);
+      const reqGone = await waitFor(`!document.querySelector('[data-friend-action="cancel"]')`, 6000);
+      console.log('[smoke] social friend cancel UI ok=' + reqGone);
+      await run(`document.querySelector('#social-chat-global').click()`);
+      await sleep(250);
+      // Presence: Hauptprozess meldet Spielstatus an den Social-Server
+      if (social) social.setGameActivity({ type: 'playing', label: 'SmokeWorld', version: '26.4.1' });
+      await sleep(650);
+      const pres = await socialApi('POST', '/api/sync', {}, bobToken);
+      const selfFriend = pres.data && Array.isArray(pres.data.friends) ? pres.data.friends.find((f) => f.username === 'lagon_smoke') : null;
+      console.log('[smoke] presence activity=' + JSON.stringify(selfFriend && selfFriend.activity ? selfFriend.activity : null));
+      if (social) social.setGameActivity(null);
+      await run(`document.querySelector('[data-nav="settings"]').click()`);
+      await sleep(450);
+      await run(`(() => { const card = document.querySelector('#set-social'); if (card) card.scrollIntoView({ block: 'center' }); })()`);
+      await sleep(250);
+      await run(`document.querySelector('#social-url-test').click()`);
+      const tested = await waitFor(`document.querySelector('#social-url-status') && /reachable \\(|erreichbar \\(/.test(document.querySelector('#social-url-status').textContent)`, 6000);
+      console.log('[smoke] social settings test ok=' + tested);
+      await sleep(300);
+      await shot('14j-settings-social');
+    } catch (socialErr) {
+      console.error('[smoke] social step failed:', socialErr && socialErr.message ? socialErr.message : socialErr);
+    }
+
     if (hasFlag('--smoke-launch')) {
       await run(`document.querySelector('#play-btn').click()`);
       const started = await waitFor(`window.lagon.getGameState().then(s => !!(s && s.running))`, 25000);
@@ -1541,15 +1697,31 @@ if (!gotLock && !SMOKE) {
     store = new Store(path.join(app.getPath('userData'), 'config.json'));
     refreshInstalled();
     registerIpc();
-    createWindow();
     if (SMOKE) {
-      win.webContents.once('did-finish-load', () => { runSmoke(); });
+      try { store.data.socialServerUrl = store.data.socialServerUrl || ''; } catch { /* ignore */ }
     }
+    social = createSocialManager({
+      store,
+      ipcMain,
+      dataDir: app.getPath('userData'),
+      localPort: SOCIAL_PORT,
+      quiet: SMOKE
+    });
+    social.registerIpc();
+    social.startEmbedded().catch(() => {}).finally(() => {
+      createWindow();
+      if (SMOKE) {
+        win.webContents.once('did-finish-load', () => { runSmoke(); });
+      }
+    });
   });
 
   app.on('before-quit', () => {
     if (runningGame && runningGame.child) {
       try { spawn('taskkill', ['/PID', String(runningGame.child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { /* ignore */ }
+    }
+    if (social) {
+      try { social.stopEmbedded(); } catch { /* ignore */ }
     }
   });
 

@@ -95,6 +95,10 @@
           <button class="nav-item" type="button" data-nav="play">
             <span class="nav-ico" data-ico="play"></span><span class="nav-label" data-i18n="nav.play"></span>
           </button>
+          <button class="nav-item" type="button" data-nav="social">
+            <span class="nav-ico" data-ico="social"></span><span class="nav-label" data-i18n="nav.social"></span>
+            <span class="nav-badge hidden" id="nav-social-badge"></span>
+          </button>
           <button class="nav-item" type="button" data-nav="skin">
             <span class="nav-ico" data-ico="skin"></span><span class="nav-label" data-i18n="nav.skin"></span>
           </button>
@@ -112,6 +116,14 @@
           </button>
         </nav>
         <div class="side-foot">
+          <button class="side-account" id="side-account" type="button">
+            <span class="side-account-avatar" id="side-account-avatar">L</span>
+            <span class="side-account-info">
+              <span class="side-account-name" id="side-account-name">Lagon Account</span>
+              <span class="side-account-sub" id="side-account-sub"></span>
+            </span>
+            <span class="side-account-dot" id="side-account-dot"></span>
+          </button>
           <button class="side-lang side-cmd-btn" id="side-cmd" type="button">
             <span class="nav-ico" data-ico="search"></span>
             <span data-i18n="palette.button"></span>
@@ -134,6 +146,7 @@
 
       <main id="main">
         <section class="page" data-page="play"></section>
+        <section class="page hidden" data-page="social"></section>
         <section class="page hidden" data-page="skin"></section>
         <section class="page hidden" data-page="modpacks"></section>
         <section class="page hidden" data-page="versions"></section>

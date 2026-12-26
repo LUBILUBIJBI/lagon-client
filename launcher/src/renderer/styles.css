@@ -2136,3 +2136,251 @@ textarea:focus-visible,
 }
 .palette-input:focus-visible { outline: none; }
 .palette-item:focus-visible { outline: 2px solid rgba(255, 200, 61, 0.78); outline-offset: -2px; }
+
+/* ==========================================================================
+   Lagon Social: Account, Freunde, Chat & Sidebar-Account
+   ========================================================================== */
+.side-account {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 8px 10px; border-radius: 13px; text-align: left;
+  border: 1px solid rgba(255, 200, 61, 0.22);
+  background: linear-gradient(135deg, rgba(255, 200, 61, 0.09), rgba(255, 70, 40, 0.055));
+  color: #f3dfce; transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+.side-account:hover { border-color: rgba(255, 200, 61, 0.46); background: linear-gradient(135deg, rgba(255, 200, 61, 0.15), rgba(255, 70, 40, 0.09)); transform: translateY(-1px); }
+.side-account-avatar {
+  flex: none; width: 32px; height: 32px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 14px; color: #1a0b0b;
+  background: linear-gradient(135deg, #ffe27a, #ff9d1c 60%, #ff3b30);
+  box-shadow: 0 8px 18px -10px rgba(255, 130, 50, 0.85);
+}
+.side-account.online .side-account-avatar { background: linear-gradient(135deg, #ffe27a, #ffb324 50%, #ff5a36); box-shadow: 0 8px 18px -10px rgba(255, 130, 50, 0.95), 0 0 0 1px rgba(255, 220, 130, 0.35); }
+.side-account-info { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.side-account-name { font-size: 12.5px; font-weight: 700; color: #fff1df; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-account-sub { font-size: 10.5px; color: #b8998f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-account-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6f5955; box-shadow: none; }
+.side-account-dot.on { background: #6fe3a8; box-shadow: 0 0 10px rgba(111, 227, 168, 0.85); }
+.side-account-dot.warn { background: #ff8a5c; box-shadow: 0 0 9px rgba(255, 110, 60, 0.8); }
+.side-account.offline-sync .side-account-name { color: #ffcfa9; }
+
+.nav-badge {
+  margin-left: auto; min-width: 19px; height: 19px; padding: 0 5px;
+  border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #ff5a36, #ff3b30); color: #fff7ec;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.2px;
+  box-shadow: 0 0 14px -3px rgba(255, 70, 40, 0.85);
+}
+.nav-item.active .nav-badge { box-shadow: 0 0 14px -2px rgba(255, 210, 90, 0.9); }
+
+/* Play-Seite: Lagon-Account-Schnellzugriff */
+.lagon-account-link {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  margin-top: 12px; padding: 9px 11px; border-radius: 12px;
+  border: 1px solid rgba(255, 200, 61, 0.2);
+  background: rgba(255, 235, 210, 0.035); color: #ecd5c5;
+  font-size: 12px; font-weight: 600; text-align: left;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.lagon-account-link:hover { background: rgba(255, 200, 61, 0.09); border-color: rgba(255, 200, 61, 0.4); transform: translateY(-1px); }
+.lagon-account-ico { flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; color: var(--gold); }
+.lagon-account-ico svg { width: 18px; height: 18px; display: block; }
+.lagon-account-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lagon-account-open { flex: none; font-size: 10.5px; font-weight: 700; color: #ffd77a; padding: 3px 7px; border-radius: 6px; background: rgba(255, 200, 61, 0.12); }
+
+/* Auth- & Offline-Ansicht */
+.social-auth-wrap { display: flex; justify-content: center; padding: 4px 0 8px; }
+.social-auth-card {
+  width: min(470px, 100%); padding: 22px 28px 20px;
+  display: flex; flex-direction: column; align-items: stretch; text-align: left;
+  background: linear-gradient(165deg, rgba(56, 22, 20, 0.94), rgba(24, 10, 12, 0.97) 58%, rgba(15, 7, 9, 0.98));
+}
+.social-auth-logo {
+  width: 48px; height: 48px; border-radius: 15px; align-self: center;
+  display: flex; align-items: center; justify-content: center; color: #1a0b0b;
+  background: linear-gradient(135deg, #ffe27a, #ffb324 52%, #ff3b30);
+  box-shadow: 0 16px 34px -18px rgba(255, 130, 50, 0.9);
+  margin-bottom: 10px;
+}
+.social-auth-logo.warn { background: linear-gradient(135deg, #ffb48a, #ff6a3d 55%, #d81e2c); }
+.social-auth-logo svg { width: 28px; height: 28px; }
+.social-auth-title { margin: 0 0 6px; text-align: center; font-family: var(--font-display); font-size: 22px; font-weight: 700; color: #fff5e8; }
+.social-auth-sub { margin: 0 0 13px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.social-auth-tabs { align-self: center; margin-bottom: 13px; }
+.social-auth-form { display: flex; flex-direction: column; gap: 10px; }
+.social-field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 700; color: #d7b9ab; }
+.social-field .text-input { height: 40px; }
+.social-auth-error {
+  padding: 9px 11px; border-radius: 10px; font-size: 12px; line-height: 1.4;
+  background: rgba(216, 30, 44, 0.13); border: 1px solid rgba(255, 80, 60, 0.32); color: #ffc0b0;
+}
+.social-auth-submit { height: 42px; justify-content: center; margin-top: 2px; }
+.social-auth-submit.busy, .btn.busy { opacity: 0.65; pointer-events: none; }
+.social-auth-note { margin: 12px 0 8px; font-size: 11.5px; line-height: 1.5; color: #b99b8f; text-align: center; }
+.social-auth-meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.social-auth-hint { margin: 12px 0 0; font-size: 11px; line-height: 1.45; color: #93766d; text-align: center; }
+.social-offline-actions { display: flex; gap: 10px; justify-content: center; margin: 16px 0 12px; }
+
+/* Profilkarte */
+.social-profile-card {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px 18px;
+  padding: 14px 16px; margin-bottom: 14px;
+}
+.social-profile-main { display: flex; align-items: center; gap: 12px; min-width: 190px; }
+.avatar.social-avatar {
+  flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-weight: 800; color: #1a0b0b; width: 34px; height: 34px; font-size: 14px;
+  background: linear-gradient(135deg, hsl(var(--av-hue, 35) 85% 72%), hsl(calc(var(--av-hue, 35) + 35) 86% 56%));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -12px rgba(0, 0, 0, 0.9);
+}
+.avatar.social-avatar.small { width: 30px; height: 30px; font-size: 12.5px; border-radius: 10px; }
+.avatar.social-avatar.big { width: 50px; height: 50px; font-size: 21px; border-radius: 15px; }
+.avatar.social-avatar.chat-head-avatar { width: 36px; height: 36px; font-size: 15px; border-radius: 11px; }
+.social-profile-name { font-size: 18px; font-weight: 800; color: #fff4e5; line-height: 1.15; }
+.social-profile-handle { font-size: 11.5px; color: #b99a8f; margin-top: 2px; }
+.social-status-form { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 200px; }
+.social-status-form .text-input { height: 34px; flex: 1; min-width: 120px; font-size: 12.5px; }
+.social-status-form .btn { height: 34px; flex: none; }
+.social-profile-chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.social-server-chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-profile-actions { display: flex; align-items: center; gap: 7px; }
+.social-profile-actions .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; }
+.social-profile-actions svg { width: 15px; height: 15px; display: block; }
+.social-logout:hover { border-color: rgba(255, 90, 60, 0.45); color: #ffc2b2; background: rgba(216, 30, 44, 0.12); }
+.social-sync-error {
+  margin: -4px 0 12px; padding: 9px 12px; border-radius: 11px;
+  background: rgba(216, 30, 44, 0.12); border: 1px solid rgba(255, 80, 60, 0.3); color: #ffc1b1; font-size: 12px;
+}
+
+/* Layout: Freunde + Chat */
+.social-layout {
+  display: grid; grid-template-columns: minmax(250px, 0.44fr) minmax(0, 1fr);
+  gap: 14px; height: clamp(430px, 61vh, 610px); min-height: 0;
+}
+.friends-pane {
+  display: flex; flex-direction: column; min-height: 0; padding: 14px 13px 10px;
+  background: linear-gradient(170deg, rgba(52, 21, 21, 0.94), rgba(24, 10, 12, 0.96) 62%, rgba(16, 8, 10, 0.97));
+}
+.friends-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 10px; }
+.friends-head h3 { margin: 0; font-family: var(--font-display); font-size: 16px; font-weight: 700; color: #fff1df; letter-spacing: -0.1px; }
+.friend-add { display: flex; gap: 6px; margin-bottom: 7px; }
+.friend-add .text-input { height: 34px; flex: 1; min-width: 0; font-size: 12px; }
+.friend-add .btn { flex: none; width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; }
+.friend-add .btn svg { width: 16px; height: 16px; }
+.friend-search .text-input { height: 32px; width: 100%; font-size: 12px; margin-bottom: 6px; background: rgba(10, 4, 6, 0.42); }
+.social-requests { max-height: 190px; overflow-y: auto; margin-bottom: 2px; }
+.social-requests::-webkit-scrollbar, .friends-list::-webkit-scrollbar, .chat-messages::-webkit-scrollbar { width: 7px; }
+.social-requests::-webkit-scrollbar-thumb, .friends-list::-webkit-scrollbar-thumb, .chat-messages::-webkit-scrollbar-thumb { background: rgba(255, 190, 90, 0.18); border-radius: 8px; }
+.requests-group { margin-bottom: 8px; }
+.requests-title { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #d49a62; padding: 2px 3px 5px; }
+.request-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 7px; padding: 6px 7px; border-radius: 10px;
+  background: rgba(255, 235, 210, 0.035); border: 1px solid rgba(255, 220, 195, 0.07); margin-bottom: 5px;
+}
+.request-name { flex: 1; min-width: 62px; font-size: 12px; font-weight: 600; color: #f4dfd0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-actions { display: flex; gap: 4px; flex: none; margin-left: auto; }
+.mini-btn {
+  height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line-2);
+  background: rgba(255, 235, 210, 0.045); color: #ecd7ca; font-size: 10.5px; font-weight: 700;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.mini-btn:hover { background: rgba(255, 200, 61, 0.13); border-color: rgba(255, 200, 61, 0.35); color: #fff0cf; }
+.mini-btn.accept { background: linear-gradient(135deg, #ffd35a, #ff9d1c); border-color: rgba(255, 220, 130, 0.6); color: #1a0b0b; }
+.mini-btn.accept:hover { filter: brightness(1.06); }
+.pending-tag { font-size: 9.5px; font-weight: 700; color: #c6a58f; background: rgba(255, 235, 210, 0.06); padding: 2px 5px; border-radius: 5px; margin-left: 3px; }
+.friends-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; display: flex; flex-direction: column; gap: 4px; }
+.friend-row {
+  display: flex; align-items: center; gap: 9px; padding: 7px 7px; border-radius: 11px;
+  border: 1px solid transparent; background: rgba(255, 235, 210, 0.025); cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.friend-row:hover { background: rgba(255, 235, 210, 0.06); border-color: rgba(255, 220, 195, 0.12); }
+.friend-row.active { background: linear-gradient(90deg, rgba(255, 86, 45, 0.24), rgba(255, 180, 60, 0.08)); border-color: rgba(255, 200, 61, 0.3); }
+.friend-row.is-offline .social-avatar { filter: saturate(0.45) brightness(0.82); }
+.friend-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.friend-name { font-size: 12.5px; font-weight: 700; color: #f8e8da; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-sub { font-size: 10.5px; color: #ac8f84; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-row.is-offline .friend-name { color: #c4ada2; }
+.friend-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #5f4c48; }
+.friend-dot.online { background: #6fe3a8; box-shadow: 0 0 9px rgba(111, 227, 168, 0.8); }
+.friend-dot.playing { background: #ffc83d; box-shadow: 0 0 9px rgba(255, 200, 61, 0.85); }
+.friend-actions { display: flex; gap: 3px; flex: none; opacity: 0.55; transition: opacity 0.14s ease; }
+.friend-row:hover .friend-actions, .friend-row.active .friend-actions { opacity: 1; }
+.icon-btn {
+  width: 25px; height: 25px; padding: 0; border-radius: 7px; border: 1px solid transparent;
+  display: flex; align-items: center; justify-content: center; background: transparent; color: #c9a99d;
+}
+.icon-btn:hover { background: rgba(255, 200, 61, 0.13); border-color: rgba(255, 200, 61, 0.25); color: #ffe4a6; }
+.icon-btn.danger:hover { background: rgba(216, 30, 44, 0.16); border-color: rgba(255, 90, 60, 0.35); color: #ffb3a4; }
+.icon-btn svg { width: 14px; height: 14px; display: block; }
+.friends-empty { padding: 22px 10px; text-align: center; font-size: 12px; line-height: 1.5; color: #9c8076; }
+
+/* Chat */
+.chat-pane { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; background: linear-gradient(170deg, rgba(50, 21, 21, 0.93), rgba(22, 10, 12, 0.97) 55%, rgba(14, 7, 9, 0.98)); }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid rgba(255, 200, 61, 0.14); background: rgba(255, 235, 210, 0.025); }
+.chat-head-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chat-head-txt { min-width: 0; }
+.chat-head-name { font-size: 14.5px; font-weight: 800; color: #fff3e4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head-sub { font-size: 11px; color: #b39488; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-global-btn { height: 30px; flex: none; padding: 0 10px; border-radius: 9px; font-size: 11.5px; }
+.chat-global-btn.active { background: rgba(255, 200, 61, 0.14); border-color: rgba(255, 200, 61, 0.35); color: #ffe08a; }
+.chat-messages { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 15px 8px; display: flex; flex-direction: column; gap: 9px; }
+.chat-empty { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 28px 16px; text-align: center; color: #a98b80; font-size: 12.5px; line-height: 1.5; }
+.chat-empty-error { color: #ffb6a5; }
+.chat-msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 86%; }
+.chat-msg.own { align-self: flex-end; align-items: flex-end; }
+.chat-msg .msg-meta { display: flex; align-items: center; gap: 6px; margin: 0 3px 3px; font-size: 10px; color: #a5887d; }
+.chat-msg.own .msg-meta { flex-direction: row-reverse; }
+.msg-author { font-weight: 700; color: #d9b7a3; }
+.chat-msg.own .msg-author { color: #ffcf7a; }
+.msg-delete { width: 19px; height: 19px; padding: 0; border: 0; background: transparent; color: #a98a7f; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; opacity: 0; transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease; }
+.msg-delete svg { width: 11px; height: 11px; display: block; }
+.chat-msg:hover .msg-delete, .msg-delete:focus-visible { opacity: 1; }
+.msg-delete:hover { background: rgba(216, 30, 44, 0.16); color: #ffb2a3; }
+.msg-bubble {
+  padding: 8px 11px; border-radius: 4px 13px 13px 13px;
+  background: rgba(255, 235, 210, 0.06); border: 1px solid rgba(255, 220, 195, 0.09);
+  color: #f5ecdf; font-size: 13px; line-height: 1.42; word-break: break-word; user-select: text;
+}
+.chat-msg.own .msg-bubble {
+  border-radius: 13px 4px 13px 13px;
+  background: linear-gradient(135deg, rgba(255, 208, 80, 0.93), rgba(255, 142, 46, 0.9));
+  border-color: rgba(255, 230, 170, 0.65); color: #1c0b04; box-shadow: 0 10px 24px -18px rgba(255, 120, 40, 0.95);
+}
+.chat-msg.mention .msg-bubble { border-color: rgba(255, 200, 61, 0.58); box-shadow: 0 0 0 1px rgba(255, 200, 61, 0.16), 0 10px 24px -18px rgba(255, 130, 50, 0.85); background: rgba(255, 200, 61, 0.075); }
+.chat-msg.mention .msg-author { color: #ffe08a; }
+.chat-msg.deleted .msg-bubble { background: rgba(255, 235, 210, 0.025); border-style: dashed; color: #9f8379; font-style: italic; box-shadow: none; }
+.chat-msg.own.deleted .msg-bubble { background: rgba(255, 200, 61, 0.06); color: #c1a274; }
+.chat-error { margin: 0 14px 6px; padding: 8px 10px; border-radius: 9px; font-size: 11.5px; background: rgba(216, 30, 44, 0.13); border: 1px solid rgba(255, 80, 60, 0.32); color: #ffc0b0; }
+.chat-composer { display: flex; gap: 8px; padding: 11px 12px 12px; border-top: 1px solid rgba(255, 200, 61, 0.14); background: rgba(10, 4, 6, 0.28); }
+.chat-composer .text-input { flex: 1; min-width: 0; height: 40px; font-size: 13px; }
+.chat-composer .btn { flex: none; height: 40px; padding: 0 14px; gap: 6px; border-radius: 11px; font-size: 12.5px; }
+.chat-composer .btn svg { width: 15px; height: 15px; display: block; }
+
+/* Settings: Social-Server Karte */
+#set-social .gamedir-row { margin-top: 10px; }
+#set-social .gamedir-actions { margin-top: 9px; }
+
+/* Kompaktere Fenster */
+@media (max-width: 1120px) {
+  .social-layout { grid-template-columns: minmax(230px, 0.42fr) minmax(0, 1fr); gap: 11px; }
+  .social-profile-card { gap: 10px 12px; padding: 12px 13px; }
+  .social-status-form { order: 4; flex-basis: 100%; }
+}
+html[data-fx="low"] .side-account:hover,
+html[data-fx="low"] .lagon-account-link:hover { transform: none; }
+
+.friend-row.has-unread .friend-name { color: #fff6e8; }
+.friend-unread {
+  flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #ff6a3d, #ff3b30); color: #fff7ec;
+  font-size: 9.5px; font-weight: 800; box-shadow: 0 0 12px -4px rgba(255, 80, 45, 0.9);
+}
+.msg-author.clickable { cursor: pointer; transition: color 0.12s ease; }
+.msg-author.clickable:hover { color: #ffe08a; text-decoration: underline; text-underline-offset: 2px; }
+
+.msg-add { width: 19px; height: 19px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #b99a8f; display: inline-flex; align-items: center; justify-content: center; opacity: 0.55; transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease; }
+.msg-add svg { width: 11px; height: 11px; display: block; }
+.chat-msg:hover .msg-add, .msg-add:focus-visible { opacity: 1; }
+.msg-add:hover { background: rgba(255, 200, 61, 0.14); color: #ffe08a; }

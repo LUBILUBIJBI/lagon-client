@@ -11,14 +11,13 @@ function on(channel, callback) {
 contextBridge.exposeInMainWorld('lagon', {
   // config & system
   getConfig: () => ipcRenderer.invoke('config:get'),
-  copyText: (text) => ipcRenderer.invoke('app:copy-text', text),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   getAssetUrls: () => ipcRenderer.invoke('assets:urls'),
   getSystemInfo: () => ipcRenderer.invoke('system:info'),
   getPathsInfo: () => ipcRenderer.invoke('paths:info'),
   openExternal: (url) => ipcRenderer.invoke('shell:open', url),
-  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  copyText: (text) => ipcRenderer.invoke('app:copy-text', text),
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
   openFolder: (which) => ipcRenderer.invoke('folder:open', which),
 
@@ -81,6 +80,20 @@ contextBridge.exposeInMainWorld('lagon', {
   msCancel: () => ipcRenderer.invoke('auth:ms-cancel'),
   logout: () => ipcRenderer.invoke('auth:logout'),
   onMsDone: (callback) => on('auth:ms-done', callback),
+
+  // Lagon Social (Account, Freunde, Chat)
+  socialInfo: (opts) => ipcRenderer.invoke('social:info', opts || {}),
+  socialAuth: (payload) => ipcRenderer.invoke('social:auth', payload || {}),
+  socialLogout: () => ipcRenderer.invoke('social:logout'),
+  socialSync: (payload) => ipcRenderer.invoke('social:sync', payload || {}),
+  socialMessages: (payload) => ipcRenderer.invoke('social:messages', payload || {}),
+  socialSend: (payload) => ipcRenderer.invoke('social:send', payload || {}),
+  socialDelete: (id) => ipcRenderer.invoke('social:delete', id),
+  socialRead: (payload) => ipcRenderer.invoke('social:read', payload || {}),
+  socialFriend: (payload) => ipcRenderer.invoke('social:friend', payload || {}),
+  socialStatus: (payload) => ipcRenderer.invoke('social:status', payload || {}),
+
+  requestAttention: () => ipcRenderer.send('app:attention'),
 
   // window controls
   minimize: () => ipcRenderer.send('win:minimize'),

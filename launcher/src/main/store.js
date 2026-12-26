@@ -13,6 +13,8 @@ const DEFAULTS = {
   memory: { auto: true, mb: null },
   showConsole: true,          // Konsolen-Fenster beim Spielstart automatisch anzeigen
   visualQuality: 'max',       // 'off' | 'low' | 'medium' | 'high' | 'max' -- Launcher-Effekte
+  socialServerUrl: '',        // '' = eingebetteter lokaler Lagon-Social-Server; sonst http(s)://...
+  lagonAccount: null,         // { token, username } -- Lagon Account fuer Chat & Freunde (nicht Minecraft)
   versions: [],
   installed: {},             // instanceKey -> { id, mcVersion, fabric, loaderVersion, installedAt }
   selectedVersion: null,     // instanceKey

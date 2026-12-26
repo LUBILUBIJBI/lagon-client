@@ -40,10 +40,21 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
 - **Microsoft-Login:** Device-Code-Flow, Client-ID in den Einstellungen
 - **Echte Windows-App:** Installer mit Startmenü-Eintrag „Lagon Client“, Desktop-Verknüpfung,
   Apps-&-Features-Eintrag und Deinstaller (pro Benutzer, ohne Admin); zusätzlich portable EXE
+- **Lagon Social:** Lagon Account, Freunde, Global Chat, DMs und Presence (Spielstatus) – Details in `docs/SOCIAL.md`
 - **Auto-Update:** Beim Start fragt die App das neueste GitHub-Release ab und lädt es auf Klick
   herunter: die installierte Version führt `Lagon-Setup.exe` still aus und startet neu, die
   portable Version tauscht `Lagon.exe` aus (auch manuell in den Einstellungen)
 - Offline-Modus läuft ohne Konto (Einzelspieler / lokale Welten / eigene Server)
+
+## Lagon Social (Account, Freunde & Chat)
+
+- **Lagon Account** getrennt vom Minecraft-Login (Registrieren / Anmelden / Abmelden direkt im Launcher unter **Social**)
+- **Freunde:** Anfragen senden/annehmen/ablehnen/zurückziehen/entfernen, Suche, Online-/Offline-/Spielstatus
+- **Chat:** Global Chat + Direktnachrichten nur zwischen Freunden, Ungelesen-Badges, Toasts, `@Username`-Hervorhebung, eigene Nachrichten löschen, Status-Text
+- **Presence:** Freunde sehen automatisch, welches Modpack / welche Version du gerade spielst
+- **Ökosystem:** Sidebar-Account-Widget, Lagon-Account-Schnellzugriff auf der Spielen-Seite, Social-Server-Karte in den Einstellungen, Ctrl+2 Schnellzugriff
+- **Standard:** eingebetteter lokaler Server (`127.0.0.1:47821`) – funktioniert sofort auf diesem PC
+- **Für Freunde im Internet:** `node server/lagon-social-server.js` starten (z. B. `HOST=0.0.0.0`) und die URL in den Einstellungen eintragen → Details in [docs/SOCIAL.md](docs/SOCIAL.md)
 
 ## Selbst bauen
 

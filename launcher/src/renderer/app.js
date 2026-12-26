@@ -31,6 +31,35 @@
     pageScroll: {},
     palette: { open: false, query: '', active: 0, actions: [], current: [], previousFocus: null },
     visualQuality: 'max',
+    social: {
+      initStarted: false,
+      syncBusy: false,
+      lastSync: null,
+      ready: false,
+      loggedIn: false,
+      pendingAccount: false,
+      user: null,
+      friends: [],
+      incoming: [],
+      outgoing: [],
+      unread: { global: 0, dms: {} },
+      latest: { global: 0, dms: {} },
+      reads: { global: 0, dms: {} },
+      onlineCount: 0,
+      info: null,
+      syncError: null,
+      authTab: 'login',
+      authBusy: false,
+      authError: null,
+      authUsername: '',
+      active: { type: 'global', name: null },
+      chats: {},
+      friendsFilter: '',
+      sendBusy: false,
+      sendError: null,
+      renderedState: null,
+      initialSyncDone: false
+    },
     ms: { open: false, phase: 'idle', data: null, error: null },
     skin: {
       msg: null,            // { text, cls: '' | 'error' | 'info' }
@@ -113,6 +142,12 @@
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>',
     check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 10.4l3.8 3.8 7.8-8.4"/></svg>',
     help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M9.4 9.2a2.7 2.7 0 1 1 4.1 2.3c-.9.5-1.5 1.1-1.5 2.2"/><circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none"/></svg>',
+    social: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19c.6-3.1 2.9-4.8 6.2-4.8s5.6 1.7 6.2 4.8"/><path d="M16.2 5.4a3 3 0 0 1 0 5.6"/><path d="M17.8 14.4c2 .5 3.3 2 3.7 4.6"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.2h16v10.2H9.2L4.8 19v-3.6H4z"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.3L20.5 3.8l-5.4 16.4-3.6-6.4-8-2.5z"/><path d="M11.5 13.8l4.8-5.2"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.2v4.4h-4.4"/></svg>',
+    logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5H5.5v15H10"/><path d="M9.5 12h10M15.8 8.2L19.6 12l-3.8 3.8"/></svg>',
+    plus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 4.2v11.6M4.2 10h11.6"/></svg>',
     download: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.2v9.4M6.2 9.2l3.8 3.8 3.8-3.8M3.6 16.4h12.8"/></svg>'
   };
 
@@ -172,10 +207,13 @@
       maxBtn.innerHTML = state.maximized ? RESTORE_ICON : MAX_ICON;
       maxBtn.title = t(state.maximized ? 'win.restore' : 'win.max');
     }
-    const navShortcuts = ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6'];
-    $$('.nav-item').forEach((b, i) => {
-      b.title = t('nav.' + b.dataset.nav) + (navShortcuts[i] ? ' (' + navShortcuts[i] + ')' : '');
+    const navShortcuts = ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7'];
+    $$('.nav-item').forEach((b) => {
+      const idx = ['play', 'social', 'skin', 'modpacks', 'versions', 'settings', 'extras'].indexOf(b.dataset.nav);
+      b.title = t('nav.' + b.dataset.nav) + (idx >= 0 && navShortcuts[idx] ? ' (' + navShortcuts[idx] + ')' : '');
     });
+    updateAccountWidget();
+    updateNavBadges();
     const helpBtn = $('#side-help');
     if (helpBtn) helpBtn.title = t('settings.helpButton') + ' (F1)';
     const cmdBtn = $('#side-cmd');
@@ -241,6 +279,7 @@
     renderNav();
     renderPage(state.page);
     loadLibrary();
+    initSocial();
   }
 
   // ------------------------------------------------------------------------
@@ -275,6 +314,7 @@
       mainEl.scrollTop = top;
     }
     if (page === 'play' || page === 'versions') loadLibrary();
+    if (page === 'social') syncSocial();
     if (page === 'mods') loadMods();
     if (page === 'modpacks') {
       if (opts && opts.packKey) {
@@ -393,6 +433,9 @@
       renderMods(section);
     } else if (page === 'modpacks') {
       renderModpacks(section);
+    } else if (page === 'social') {
+      stopSkinViewer();
+      renderSocial(section);
     } else {
       stopSkinViewer();
       section.innerHTML = soonHtml(page);
@@ -536,6 +579,12 @@
             </div>
           </div>
           ${accountHtml}
+          <button class="lagon-account-link" id="play-lagon-account" type="button" title="${escapeHtml(t('social.buttonTip'))}">
+            <span class="lagon-account-ico">${ICONS.social}</span>
+            <span class="lagon-account-txt">${escapeHtml(state.social.loggedIn && state.social.user ? t('social.playLink', { name: state.social.user.username }) : t('social.playLinkGuest'))}</span>
+            <span class="lagon-account-open">${escapeHtml(t('social.open'))}</span>
+          </button>
+
         </div>
       </div>
       ${menuHtml}`;
@@ -679,6 +728,8 @@
     }
     const msBtn = $('#ms-login-btn', section);
     if (msBtn) msBtn.addEventListener('click', startMicrosoftLogin);
+    const lagonAccLink = $('#play-lagon-account', section);
+    if (lagonAccLink) lagonAccLink.addEventListener('click', () => go('social'));
     const msSettings = $('#ms-goto-settings', section);
     if (msSettings) msSettings.addEventListener('click', () => go('settings'));
     const logout = $('#logout-btn', section);
@@ -982,7 +1033,7 @@
           <p>${escapeHtml(t('settings.sub'))}</p>
         </div>
         <div class="settings-quicknav" role="navigation">
-          ${[['set-language', 'jumpLanguage'], ['set-visual', 'jumpVisual'], ['set-memory', 'jumpMemory'], ['set-console', 'jumpConsole'], ['set-gamedir', 'jumpGameDir'], ['set-clientid', 'jumpClientId'], ['set-updates', 'jumpUpdates']].map(([id, key]) => `<button class="chip plain quicknav-chip" type="button" data-set-jump="${id}">${escapeHtml(t('settings.' + key))}</button>`).join('')}
+          ${[['set-language', 'jumpLanguage'], ['set-visual', 'jumpVisual'], ['set-memory', 'jumpMemory'], ['set-console', 'jumpConsole'], ['set-gamedir', 'jumpGameDir'], ['set-clientid', 'jumpClientId'], ['set-social', 'jumpSocial'], ['set-updates', 'jumpUpdates']].map(([id, key]) => `<button class="chip plain quicknav-chip" type="button" data-set-jump="${id}">${escapeHtml(t('settings.' + key))}</button>`).join('')}
         </div>
 
         <div class="card settings-card" id="set-language">
@@ -1086,6 +1137,22 @@
             </div>
           </details>
           <p class="set-sub active-path">${escapeHtml(t('settings.clientIdNote'))}</p>
+        </div>
+
+        <div class="card settings-card col" id="set-social">
+          <div class="set-title">${escapeHtml(t('settings.socialTitle'))}</div>
+          <p class="set-sub">${escapeHtml(t('settings.socialSub'))}</p>
+          <div class="gamedir-row">
+            <input class="text-input" id="social-url-input" type="text" spellcheck="false" autocomplete="off"
+                   value="${escapeHtml(cfg.socialServerUrl || '')}" placeholder="${escapeHtml(t('settings.socialPlaceholder'))}">
+            <button class="btn btn-cyan" id="social-url-save" type="button">${escapeHtml(t('settings.apply'))}</button>
+          </div>
+          <div class="gamedir-actions">
+            <button class="btn btn-ghost btn-sm" id="social-url-test" type="button">${escapeHtml(t('settings.socialTest'))}</button>
+            <button class="btn btn-ghost btn-sm" id="social-url-reset" type="button">${escapeHtml(t('settings.socialReset'))}</button>
+          </div>
+          <p class="set-sub active-path" id="social-url-status">${escapeHtml(t('settings.socialCurrent', { url: (state.social.info && state.social.info.serverUrl) || 'http://127.0.0.1:47821' }))}</p>
+          <p class="set-sub active-path">${escapeHtml(t('settings.socialNote'))}</p>
         </div>
 
         <div class="card settings-card col" id="set-updates">
@@ -1233,6 +1300,48 @@
     if (cidSave) cidSave.addEventListener('click', saveCid);
     if (cidInput) cidInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveCid(); } });
 
+    const socialInput = $('#social-url-input', page);
+    const socialStatus = $('#social-url-status', page);
+    const socialSave = async (value) => {
+      const val = String(value || '').trim().replace(/\/+$/, '');
+      if (val && !/^https?:\/\/[^\s/]+/i.test(val)) {
+        toast(t('settings.toastSocialUrlError'), 'error');
+        return;
+      }
+      try {
+        state.config = await window.lagon.setConfig({ socialServerUrl: val });
+        const infoRes = await window.lagon.socialInfo();
+        if (infoRes && infoRes.ok && infoRes.info) state.social.info = infoRes.info;
+        const res = await syncSocial(true);
+        if (res && res.loggedIn && state.page === 'social') refreshSocialView();
+        if (state.page === 'settings') renderPage('settings');
+        toast(t('settings.toastSocialSaved'));
+      } catch (err) {
+        toast(t('settings.toastSocialError', { error: cleanError(err) }), 'error');
+      }
+    };
+    const socialSaveBtn = $('#social-url-save', page);
+    if (socialSaveBtn && socialInput) socialSaveBtn.addEventListener('click', () => socialSave(socialInput.value));
+    if (socialInput) socialInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); socialSave(socialInput.value); } });
+    const socialResetBtn = $('#social-url-reset', page);
+    if (socialResetBtn && socialInput) socialResetBtn.addEventListener('click', () => { socialInput.value = ''; socialSave(''); });
+    const socialTestBtn = $('#social-url-test', page);
+    if (socialTestBtn) socialTestBtn.addEventListener('click', async () => {
+      const url = socialInput ? socialInput.value.trim() : '';
+      socialTestBtn.disabled = true;
+      if (socialStatus) socialStatus.textContent = t('settings.socialTesting');
+      const test = await socialTestServer(url);
+      socialTestBtn.disabled = false;
+      if (test && test.ok) {
+        if (socialStatus) socialStatus.textContent = t('settings.socialTestOk', { ms: test.latencyMs, version: (test.health && test.health.version) || '' });
+        toast(t('settings.socialTestOk', { ms: test.latencyMs, version: (test.health && test.health.version) || '' }));
+      } else {
+        const msg = socialErrText(test && test.error);
+        if (socialStatus) socialStatus.textContent = t('settings.socialTestError', { error: msg });
+        toast(t('settings.socialTestError', { error: msg }), 'error');
+      }
+    });
+
     const updCard = $('#update-status', page);
     if (updCard) {
       const u = state.update;
@@ -1345,11 +1454,12 @@
             <div class="help-group">${escapeHtml(t('settings.helpNav'))}</div>
             <div class="help-grid">
               ${row(k('Ctrl') + ' + ' + k('1'), t('settings.helpNavPlay'))}
-              ${row(k('Ctrl') + ' + ' + k('2'), t('settings.helpNavSkin'))}
-              ${row(k('Ctrl') + ' + ' + k('3'), t('settings.helpNavModpacks'))}
-              ${row(k('Ctrl') + ' + ' + k('4'), t('settings.helpNavVersions'))}
-              ${row(k('Ctrl') + ' + ' + k('5') + ' / ' + k(',') , t('settings.helpNavSettings'))}
-              ${row(k('Ctrl') + ' + ' + k('6'), t('settings.helpNavExtras'))}
+              ${row(k('Ctrl') + ' + ' + k('2'), t('settings.helpNavSocial'))}
+              ${row(k('Ctrl') + ' + ' + k('3'), t('settings.helpNavSkin'))}
+              ${row(k('Ctrl') + ' + ' + k('4'), t('settings.helpNavModpacks'))}
+              ${row(k('Ctrl') + ' + ' + k('5'), t('settings.helpNavVersions'))}
+              ${row(k('Ctrl') + ' + ' + k('6') + ' / ' + k(',') , t('settings.helpNavSettings'))}
+              ${row(k('Ctrl') + ' + ' + k('7'), t('settings.helpNavExtras'))}
             </div>
             <div class="help-group">${escapeHtml(t('settings.helpTools'))}</div>
             <div class="help-grid">
@@ -3395,6 +3505,7 @@
       if (s.stopped) g.cancelled = false;
     }
     if (state.page === 'play') renderPage('play');
+    updateAccountWidget();
   }
 
   function onGameLog(p) {
@@ -3620,11 +3731,12 @@
     const actions = [];
     const nav = [
       ['play', ICONS.play, 'Ctrl+1', 'start spielen play home hauptseite'],
-      ['skin', ICONS.skin, 'Ctrl+2', 'charakter character skin cape'],
-      ['modpacks', ICONS.package, 'Ctrl+3', 'modpacks packs sammlungen'],
-      ['versions', ICONS.versions, 'Ctrl+4', 'versionen versions installieren'],
-      ['settings', ICONS.settings, 'Ctrl+5', 'einstellungen settings optionen'],
-      ['extras', ICONS.extras, 'Ctrl+6', 'extras funktionen']
+      ['social', ICONS.social, 'Ctrl+2', 'social freunde friends chat lagon account community'],
+      ['skin', ICONS.skin, 'Ctrl+3', 'charakter character skin cape'],
+      ['modpacks', ICONS.package, 'Ctrl+4', 'modpacks packs sammlungen'],
+      ['versions', ICONS.versions, 'Ctrl+5', 'versionen versions installieren'],
+      ['settings', ICONS.settings, 'Ctrl+6', 'einstellungen settings optionen'],
+      ['extras', ICONS.extras, 'Ctrl+7', 'extras funktionen']
     ];
     for (const [page, icon, hint, keywords] of nav) {
       actions.push({ group: t('palette.groupNav'), label: t('nav.' + page), hint, icon, keywords, run: () => go(page) });
@@ -3649,6 +3761,7 @@
       ['set-console', 'jumpConsole', ICONS.terminal, 'konsole console logs'],
       ['set-gamedir', 'jumpGameDir', ICONS.folder, 'spielordner game folder ordner pfad'],
       ['set-clientid', 'jumpClientId', ICONS.user, 'microsoft client id login'],
+      ['set-social', 'jumpSocial', ICONS.social, 'social server freunde chat lagon account server url'],
       ['set-updates', 'jumpUpdates', ICONS.download, 'updates update version aktualisieren']
     ];
     for (const [id, key, icon, keywords] of jumps) {
@@ -3871,6 +3984,1119 @@
   }
 
   // ------------------------------------------------------------------------
+  // Lagon Social: Account, Freunde, Chat, Presence
+  // ------------------------------------------------------------------------
+  function socialErrText(err) {
+    const code = err && err.code ? String(err.code) : '';
+    if (code) {
+      const key = 'social.errors.' + code;
+      const tr = t(key);
+      if (tr && tr !== key) return tr;
+    }
+    return err && err.message ? String(err.message) : t('errors.unknown');
+  }
+
+  function avatarInitial(name) {
+    const s = String(name || '?').trim();
+    return s ? s.charAt(0).toUpperCase() : '?';
+  }
+
+  function avatarHue(name) {
+    let h = 0;
+    const s = String(name || '');
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return h;
+  }
+
+  function avatarHtml(name, extraClass = '') {
+    return `<span class="avatar social-avatar ${extraClass}" style="--av-hue:${avatarHue(name)}">${escapeHtml(avatarInitial(name))}</span>`;
+  }
+
+  function formatClock(ts) {
+    try {
+      return new Date(Number(ts) || Date.now()).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+    } catch { return ''; }
+  }
+
+  function formatLastSeen(ts) {
+    const n = Number(ts) || 0;
+    if (!n) return t('social.offline');
+    const diff = Math.max(0, Date.now() - n);
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return t('social.justNow');
+    if (mins < 60) return t('social.minutesAgo', { n: mins });
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return t('social.hoursAgo', { n: hours });
+    try {
+      return new Date(n).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+    } catch { return t('social.offline'); }
+  }
+
+  function friendActivityText(f) {
+    if (f && f.activity && f.activity.type === 'playing' && f.online) {
+      const label = f.activity.label || 'Minecraft';
+      const ver = f.activity.version ? ' · ' + f.activity.version : '';
+      return t('social.playing', { label: label + ver });
+    }
+    return '';
+  }
+
+  function friendSubText(f) {
+    if (!f) return '';
+    if (f.online) {
+      const act = friendActivityText(f) || t('social.online');
+      return f.status ? act + ' ? ' + f.status : act;
+    }
+    let s = formatLastSeen(f.lastSeen);
+    if (f.status) s = f.status + ' · ' + s;
+    return s;
+  }
+
+  function friendByName(name) {
+    return (state.social.friends || []).find((f) => f.username === name) || null;
+  }
+
+  function socialChatKey(type, name) {
+    return type === 'dm' && name ? 'dm:' + name : 'global';
+  }
+
+  function activeChatKey() {
+    const a = state.social.active;
+    return socialChatKey(a && a.type, a && a.name);
+  }
+
+  function ensureChat(key) {
+    const s = state.social;
+    if (!s.chats[key]) s.chats[key] = { messages: [], lastId: 0, loaded: false, loading: false, error: null, readSent: 0 };
+    return s.chats[key];
+  }
+
+  function updateAccountWidget() {
+    const btn = $('#side-account');
+    if (!btn) return;
+    const s = state.social;
+    const avatar = $('#side-account-avatar');
+    const nameEl = $('#side-account-name');
+    const subEl = $('#side-account-sub');
+    const dot = $('#side-account-dot');
+    if (s.loggedIn && s.user) {
+      btn.classList.add('online');
+      btn.classList.toggle('offline-sync', !!s.syncError);
+      if (avatar) avatar.textContent = avatarInitial(s.user.username);
+      if (nameEl) nameEl.textContent = s.user.username;
+      let sub = t('social.widget.online');
+      if (state.game && (state.game.running || state.game.launching)) sub = t('social.widget.playing');
+      else if (s.syncError) sub = t('social.widget.offline');
+      if (subEl) subEl.textContent = sub;
+      if (dot) dot.className = 'side-account-dot' + (s.syncError ? ' warn' : ' on');
+      btn.title = t('social.widget.titleSignedIn', { name: s.user.username });
+    } else if (s.pendingAccount) {
+      btn.classList.remove('online');
+      btn.classList.remove('offline-sync');
+      if (avatar) avatar.textContent = '…';
+      if (nameEl) nameEl.textContent = t('social.widget.connecting');
+      if (subEl) subEl.textContent = '';
+      if (dot) dot.className = 'side-account-dot';
+      btn.title = t('social.widget.title');
+    } else {
+      btn.classList.remove('online');
+      btn.classList.remove('offline-sync');
+      if (avatar) avatar.textContent = 'L';
+      if (nameEl) nameEl.textContent = t('social.widget.title');
+      if (subEl) subEl.textContent = t('social.widget.sub');
+      if (dot) dot.className = 'side-account-dot';
+      btn.title = t('social.widget.title');
+    }
+  }
+
+  function socialTotalUnread() {
+    const s = state.social;
+    let total = (s.incoming ? s.incoming.length : 0);
+    total += Number(s.unread && s.unread.global) || 0;
+    if (s.unread && s.unread.dms) {
+      for (const n of Object.values(s.unread.dms)) total += Number(n) || 0;
+    }
+    return total;
+  }
+
+  function updateNavBadges() {
+    const badge = $('#nav-social-badge');
+    if (!badge) return;
+    const total = state.social.loggedIn ? socialTotalUnread() : 0;
+    if (total > 0) {
+      badge.textContent = total > 99 ? '99+' : String(total);
+      badge.classList.remove('hidden');
+    } else {
+      badge.textContent = '';
+      badge.classList.add('hidden');
+    }
+    try {
+      const baseTitle = 'Lagon Client';
+      document.title = (state.social.loggedIn && total > 0) ? '(' + (total > 99 ? '99+' : total) + ') ' + baseTitle : baseTitle;
+    } catch { /* ignore */ }
+  }
+
+  function resetSocialLoggedOut() {
+    const s = state.social;
+    s.loggedIn = false;
+    s.pendingAccount = false;
+    s.user = null;
+    s.friends = [];
+    s.incoming = [];
+    s.outgoing = [];
+    s.unread = { global: 0, dms: {} };
+    s.latest = { global: 0, dms: {} };
+    s.reads = { global: 0, dms: {} };
+    s.onlineCount = 0;
+    s.active = { type: 'global', name: null };
+    s.chats = {};
+    s.friendsFilter = '';
+    s.sentRead = {};
+    s.authTab = 'login';
+    s.authUsername = '';
+    s.authError = null;
+    s.authBusy = false;
+    s.syncError = null;
+    updateAccountWidget();
+    updateNavBadges();
+  }
+
+  async function socialLogout() {
+    try { await window.lagon.socialLogout(); } catch { /* ignore */ }
+    resetSocialLoggedOut();
+    refreshSocialView();
+    toast(t('social.toast.loggedOut'), 'info');
+  }
+
+  async function syncSocial(fresh = false) {
+    const s = state.social;
+    if (s.syncBusy) return s.lastSync || null;
+    s.syncBusy = true;
+    let res = null;
+    try { res = await window.lagon.socialSync({}); } catch (err) { res = { ok: false, error: { code: 'ipc_error', message: cleanError(err) } }; }
+    s.syncBusy = false;
+    if (res) {
+      s.lastSync = res;
+      applySocialSync(res, fresh);
+    }
+    return res;
+  }
+
+  function applySocialSync(res, fresh = false) {
+    const s = state.social;
+    if (!res) return;
+    if (res.info) s.info = res.info;
+    if (res.ok === false) {
+      s.syncError = socialErrText(res.error);
+      const code = res.error && res.error.code;
+      if (!res.loggedIn || code === 'unauthorized') {
+        resetSocialLoggedOut();
+        s.authError = code === 'unauthorized' ? t('social.toast.sessionExpired') : null;
+        refreshSocialView();
+        return;
+      }
+      if (!s.user) {
+        // Gespeicherter Account vorhanden, aber Server nicht erreichbar
+        s.pendingAccount = true;
+        s.loggedIn = false;
+      }
+      updateAccountWidget();
+      updateNavBadges();
+      refreshSocialView();
+      return;
+    }
+    s.syncError = null;
+    if (res.loggedIn === false || !res.user) {
+      resetSocialLoggedOut();
+      refreshSocialView();
+      return;
+    }
+    const wasLoggedIn = s.loggedIn;
+    const prev = fresh ? null : {
+      loggedIn: s.loggedIn,
+      incoming: (s.incoming || []).slice(),
+      latest: JSON.parse(JSON.stringify(s.latest || { global: 0, dms: {} }))
+    };
+    s.pendingAccount = false;
+    s.loggedIn = true;
+    s.user = res.user;
+    s.friends = Array.isArray(res.friends) ? res.friends : [];
+    s.incoming = Array.isArray(res.incoming) ? res.incoming : [];
+    s.outgoing = Array.isArray(res.outgoing) ? res.outgoing : [];
+    s.unread = res.unread && typeof res.unread === 'object' ? { global: Number(res.unread.global) || 0, dms: res.unread.dms || {} } : { global: 0, dms: {} };
+    s.latest = res.latest && typeof res.latest === 'object' ? { global: Number(res.latest.global) || 0, dms: res.latest.dms || {} } : { global: 0, dms: {} };
+    s.reads = res.reads && typeof res.reads === 'object' ? { global: Number(res.reads.global) || 0, dms: res.reads.dms || {} } : { global: 0, dms: {} };
+    s.onlineCount = Number(res.onlineCount) || 0;
+    s.ready = true;
+    if (!s.chats) s.chats = {};
+    if (s.active && s.active.type === 'dm' && !friendByName(s.active.name)) {
+      s.active = { type: 'global', name: null };
+    }
+    if (wasLoggedIn && prev && !fresh) socialAnnounceChanges(prev);
+    s.initialSyncDone = true;
+    // Aktive Unterhaltung, die gerade sichtbar ist, direkt als gelesen markieren
+    if (state.page === 'social' && s.active && !fresh) {
+      const key = activeChatKey();
+      const chat = s.chats[key];
+      if (chat && chat.loaded) {
+        const u = key === 'global' ? s.unread.global : (s.unread.dms && Number(s.unread.dms[s.active.name])) || 0;
+        if (u > 0) markReadForActive(chat.lastId);
+      }
+    }
+    updateAccountWidget();
+    updateNavBadges();
+    refreshSocialView();
+  }
+
+  function socialAnnounceChanges(prev) {
+    const s = state.social;
+    const prevIncoming = new Set((prev.incoming || []).map((r) => r.username));
+    for (const r of s.incoming || []) {
+      if (!prevIncoming.has(r.username)) { socialAttention(); toast(t('social.toast.request', { name: r.username }), 'info', 3600); }
+    }
+    const activeVisible = state.page === 'social';
+    const prevGlobal = Number(prev.latest && prev.latest.global) || 0;
+    const nextGlobal = Number(s.latest && s.latest.global) || 0;
+    if (nextGlobal > prevGlobal && !(activeVisible && s.active && s.active.type === 'global')) {
+      announceNewMessages(null, prevGlobal, t('social.globalChat'));
+    }
+    const names = new Set([
+      ...Object.keys((prev.latest && prev.latest.dms) || {}),
+      ...Object.keys((s.latest && s.latest.dms) || {})
+    ]);
+    for (const name of names) {
+      if (!friendByName(name)) continue;
+      const oldId = Number(prev.latest && prev.latest.dms && prev.latest.dms[name]) || 0;
+      const newId = Number(s.latest && s.latest.dms && s.latest.dms[name]) || 0;
+      if (newId <= oldId) continue;
+      if (activeVisible && s.active && s.active.type === 'dm' && s.active.name === name) continue;
+      announceNewMessages(name, oldId, name);
+    }
+  }
+
+  async function announceNewMessages(withName, after, fallbackName) {
+    try {
+      const res = await window.lagon.socialMessages({ with: withName, after, limit: 5 });
+      if (!res || !res.ok || !Array.isArray(res.messages) || !res.messages.length) return;
+      const fresh = res.messages.filter((m) => !m.own && !m.deleted);
+      if (!fresh.length) return;
+      const last = fresh[fresh.length - 1];
+      const text = last.text.length > 90 ? last.text.slice(0, 89) + '…' : last.text;
+      const title = withName ? last.from : (last.from || fallbackName);
+      socialAttention();
+      toast(title + ': ' + text, 'info', 3800);
+    } catch { /* ignore */ }
+  }
+
+  // ------------------------------------------------------------ Auth
+  function socialInfoChipHtml() {
+    const info = state.social.info || {};
+    const remote = info.configuredUrl || '';
+    const label = remote ? remote : t('social.server.local');
+    return `<span class="chip plain social-server-chip" title="${escapeHtml(remote || info.localUrl || '')}">${escapeHtml(label)}</span>`;
+  }
+
+  function socialAuthHtml() {
+    const s = state.social;
+    const reg = s.authTab === 'register';
+    const busy = s.authBusy;
+    const info = s.info || {};
+    const remote = info.configuredUrl || '';
+    return `
+      <div class="social-auth-page">
+        <div class="page-head">
+          <h2>${escapeHtml(t('social.title'))}</h2>
+          <p>${escapeHtml(t('social.sub'))}</p>
+        </div>
+        <div class="social-auth-wrap">
+          <div class="card social-auth-card">
+            <div class="social-auth-logo">${ICONS.social}</div>
+            <h3 class="social-auth-title">${escapeHtml(t('social.auth.title'))}</h3>
+            <p class="social-auth-sub">${escapeHtml(t('social.auth.sub'))}</p>
+            <div class="seg social-auth-tabs" role="tablist">
+              <button class="seg-btn${!reg ? ' active' : ''}" type="button" role="tab" data-social-tab="login">${escapeHtml(t('social.auth.login'))}</button>
+              <button class="seg-btn${reg ? ' active' : ''}" type="button" role="tab" data-social-tab="register">${escapeHtml(t('social.auth.register'))}</button>
+            </div>
+            <form id="social-auth-form" class="social-auth-form" novalidate autocomplete="off">
+              <label class="social-field">
+                <span>${escapeHtml(t('social.auth.username'))}</span>
+                <input class="text-input" id="social-username" type="text" maxlength="16" spellcheck="false" autocomplete="username"
+                       placeholder="${escapeHtml(t('social.auth.usernamePlaceholder'))}" value="${escapeHtml(s.authUsername || '')}">
+              </label>
+              <label class="social-field">
+                <span>${escapeHtml(t('social.auth.password'))}</span>
+                <input class="text-input" id="social-password" type="password" maxlength="72" autocomplete="${reg ? 'new-password' : 'current-password'}"
+                       placeholder="${escapeHtml(t('social.auth.passwordPlaceholder'))}">
+              </label>
+              ${reg ? `<label class="social-field">
+                <span>${escapeHtml(t('social.auth.password2'))}</span>
+                <input class="text-input" id="social-password2" type="password" maxlength="72" autocomplete="new-password"
+                       placeholder="${escapeHtml(t('social.auth.passwordPlaceholder'))}">
+              </label>` : ''}
+              <div class="social-auth-error${s.authError ? '' : ' hidden'}" id="social-auth-error">${escapeHtml(s.authError || '')}</div>
+              <button class="btn btn-primary social-auth-submit" id="social-auth-submit" type="submit"${busy ? ' disabled' : ''}>
+                ${escapeHtml(reg ? t('social.auth.registerBtn') : t('social.auth.loginBtn'))}
+              </button>
+            </form>
+            <p class="social-auth-note">${escapeHtml(t('social.auth.note'))}</p>
+            <div class="social-auth-meta">
+              <span class="chip ${remote ? 'gold' : 'plain'}">${escapeHtml(remote ? t('social.server.remote', { url: remote }) : t('social.server.local'))}</span>
+              ${s.authError && s.authError.includes('Server') ? '' : ''}
+            </div>
+            <p class="social-auth-hint">${escapeHtml(t('social.auth.serverHint'))}</p>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function socialOfflineHtml() {
+    const s = state.social;
+    return `
+      <div class="social-auth-page">
+        <div class="page-head">
+          <h2>${escapeHtml(t('social.title'))}</h2>
+          <p>${escapeHtml(t('social.sub'))}</p>
+        </div>
+        <div class="social-auth-wrap">
+          <div class="card social-auth-card">
+            <div class="social-auth-logo warn">${ICONS.social}</div>
+            <h3 class="social-auth-title">${escapeHtml(t('social.offlineScreen.title'))}</h3>
+            <p class="social-auth-sub">${escapeHtml(t('social.offlineScreen.sub'))}</p>
+            <div class="social-auth-error" id="social-offline-error">${escapeHtml(s.syncError || t('social.errors.network_error'))}</div>
+            <div class="social-offline-actions">
+              <button class="btn btn-cyan" id="social-retry" type="button">${escapeHtml(t('social.offlineScreen.retry'))}</button>
+              <button class="btn btn-ghost" id="social-offline-logout" type="button">${escapeHtml(t('social.auth.logout'))}</button>
+            </div>
+            <div class="social-auth-meta">${socialInfoChipHtml()}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function bindSocialAuth(section) {
+    $$('[data-social-tab]', section).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.socialTab === 'register' ? 'register' : 'login';
+        if (tab === state.social.authTab) return;
+        state.social.authTab = tab;
+        state.social.authError = null;
+        const u = $('#social-username', section);
+        if (u) state.social.authUsername = u.value;
+        renderSocial(section);
+      });
+    });
+    const userInput = $('#social-username', section);
+    if (userInput) userInput.addEventListener('input', () => { state.social.authUsername = userInput.value; });
+    const form = $('#social-auth-form', section);
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); submitSocialAuth(section); });
+  }
+
+  async function submitSocialAuth(section) {
+    const s = state.social;
+    if (s.authBusy) return;
+    const reg = s.authTab === 'register';
+    const username = ($('#social-username', section) && $('#social-username', section).value || '').trim();
+    const password = ($('#social-password', section) && $('#social-password', section).value) || '';
+    const password2 = reg ? (($('#social-password2', section) && $('#social-password2', section).value) || '') : password;
+    const errEl = $('#social-auth-error', section);
+    const btn = $('#social-auth-submit', section);
+    const showErr = (text) => {
+      s.authError = text;
+      if (errEl) { errEl.textContent = text; errEl.classList.remove('hidden'); }
+    };
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) return showErr(t('social.errors.invalid_username'));
+    if (password.length < 6) return showErr(t('social.errors.weak_password'));
+    if (reg && password !== password2) return showErr(t('social.errors.password_mismatch'));
+    s.authError = null;
+    s.authBusy = true;
+    if (errEl) errEl.classList.add('hidden');
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+    let res = null;
+    try {
+      res = await window.lagon.socialAuth({ mode: reg ? 'register' : 'login', username, password });
+    } catch (err) {
+      res = { ok: false, error: { code: 'ipc_error', message: cleanError(err) } };
+    }
+    s.authBusy = false;
+    if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
+    if (res && res.ok && res.loggedIn) {
+      s.authError = null;
+      s.authUsername = '';
+      applySocialSync(res, true);
+      toast(t(reg ? 'social.toast.registered' : 'social.toast.loggedIn', { name: username }));
+    } else {
+      showErr(socialErrText(res && res.error));
+    }
+  }
+
+  // ------------------------------------------------------------ App shell
+  function socialAppHtml() {
+    const s = state.social;
+    const u = s.user || { username: '' };
+    const info = s.info || {};
+    const remote = info.configuredUrl || '';
+    return `
+      <div class="social-page" id="social-app">
+        <div class="page-head social-head">
+          <div>
+            <h2>${escapeHtml(t('social.title'))}</h2>
+            <p>${escapeHtml(t('social.sub'))}</p>
+          </div>
+        </div>
+
+        <div class="card social-profile-card">
+          <div class="social-profile-main">
+            ${avatarHtml(u.username, 'big')}
+            <div class="social-profile-txt">
+              <div class="social-profile-name" id="social-profile-name">${escapeHtml(u.username)}</div>
+              <div class="social-profile-handle" id="social-profile-handle">@${escapeHtml(u.username)}</div>
+            </div>
+          </div>
+          <form class="social-status-form" id="social-status-form" autocomplete="off">
+            <input class="text-input" id="social-status-input" type="text" maxlength="60" spellcheck="false"
+                   placeholder="${escapeHtml(t('social.statusPlaceholder'))}" value="${escapeHtml(u.status || '')}">
+            <button class="btn btn-ghost btn-sm" type="submit">${escapeHtml(t('social.statusSave'))}</button>
+          </form>
+          <div class="social-profile-chips">
+            <span class="chip plain" id="social-online-chip">${escapeHtml(t('social.onlineCount', { n: s.onlineCount || 0 }))}</span>
+            <span class="chip ${remote ? 'gold' : 'plain'} social-server-chip" id="social-server-chip" title="${escapeHtml(remote || info.localUrl || '')}">${escapeHtml(remote ? t('social.server.remoteShort') : t('social.server.local'))}</span>
+          </div>
+          <div class="social-profile-actions">
+            <button class="btn btn-ghost btn-sm" id="social-refresh" type="button" title="${escapeHtml(t('social.refresh'))}">${ICONS.refresh}<span>${escapeHtml(t('social.refresh'))}</span></button>
+            <button class="btn btn-ghost btn-sm social-logout" id="social-logout" type="button" title="${escapeHtml(t('social.auth.logout'))}">${ICONS.logout}<span>${escapeHtml(t('social.auth.logout'))}</span></button>
+          </div>
+        </div>
+        <div class="social-sync-error hidden" id="social-sync-error"></div>
+
+        <div class="social-layout">
+          <aside class="card friends-pane" id="social-friends-pane">
+            <div class="friends-head">
+              <h3>${escapeHtml(t('social.friendsTitle'))}</h3>
+              <span class="chip plain" id="friends-count">0</span>
+            </div>
+            <form class="friend-add" id="friend-add-form" autocomplete="off">
+              <input class="text-input" id="friend-add-input" type="text" maxlength="16" spellcheck="false"
+                     placeholder="${escapeHtml(t('social.addPlaceholder'))}">
+              <button class="btn btn-cyan btn-sm" type="submit" title="${escapeHtml(t('social.add'))}">${ICONS.plus}</button>
+            </form>
+            <div class="friend-search">
+              <input class="text-input" id="friends-filter" type="search" spellcheck="false"
+                     placeholder="${escapeHtml(t('social.filterPlaceholder'))}" value="${escapeHtml(s.friendsFilter || '')}">
+            </div>
+            <div id="social-requests" class="social-requests"></div>
+            <div id="social-friends-list" class="friends-list"></div>
+          </aside>
+
+          <section class="card chat-pane">
+            <div class="chat-head">
+              <div class="chat-head-info">
+                <span class="avatar social-avatar chat-head-avatar" id="chat-head-avatar">#</span>
+                <div class="chat-head-txt">
+                  <div class="chat-head-name" id="chat-head-name"></div>
+                  <div class="chat-head-sub" id="chat-head-sub"></div>
+                </div>
+              </div>
+              <button class="btn btn-ghost btn-sm chat-global-btn" id="social-chat-global" type="button">${escapeHtml(t('social.globalButton'))}</button>
+            </div>
+            <div class="chat-messages" id="social-messages"></div>
+            <div class="chat-error hidden" id="social-chat-error"></div>
+            <form class="chat-composer" id="social-composer" autocomplete="off">
+              <input class="text-input" id="social-message-input" type="text" maxlength="400" spellcheck="false"
+                     placeholder="${escapeHtml(t('social.messagePlaceholder'))}">
+              <button class="btn btn-cyan" id="social-send-btn" type="submit" title="${escapeHtml(t('social.send'))}">${ICONS.send}<span>${escapeHtml(t('social.send'))}</span></button>
+            </form>
+          </section>
+        </div>
+      </div>`;
+  }
+
+  function bindSocialApp(section) {
+    const logout = $('#social-logout', section);
+    if (logout) logout.addEventListener('click', socialLogout);
+    const refresh = $('#social-refresh', section);
+    if (refresh) refresh.addEventListener('click', async () => {
+      await syncSocial();
+      await loadActiveChat(true);
+      toast(t('social.toast.refreshed'), 'info', 1600);
+    });
+    const statusForm = $('#social-status-form', section);
+    if (statusForm) statusForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#social-status-input', section);
+      const val = input ? input.value.trim() : '';
+      const res = await window.lagon.socialStatus({ status: val });
+      if (res && res.ok) {
+        applySocialSync(res);
+        toast(t('social.toast.statusSaved'), 'info', 1600);
+      } else {
+        toast(socialErrText(res && res.error), 'error');
+      }
+    });
+    const addForm = $('#friend-add-form', section);
+    if (addForm) addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#friend-add-input', section);
+      const name = (input && input.value || '').trim();
+      if (!name) return;
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { toast(t('social.errors.invalid_username'), 'error'); return; }
+      if (input) input.disabled = true;
+      const res = await window.lagon.socialFriend({ action: 'request', username: name });
+      if (input) input.disabled = false;
+      if (res && res.ok) {
+        applySocialSync(res);
+        if (input) input.value = '';
+        const accepted = res.actionResult && res.actionResult.accepted;
+        toast(t(accepted ? 'social.toast.friendAccepted' : 'social.toast.requestSent', { name }));
+      } else {
+        toast(socialErrText(res && res.error), 'error');
+      }
+      if (input) input.focus();
+    });
+    const filter = $('#friends-filter', section);
+    if (filter) filter.addEventListener('input', () => {
+      state.social.friendsFilter = filter.value || '';
+      updateFriendsUI();
+    });
+    const friendsPane = $('#social-friends-pane', section);
+    if (friendsPane) {
+      friendsPane.addEventListener('click', async (e) => {
+        const actionBtn = e.target.closest('[data-friend-action]');
+        if (actionBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const action = actionBtn.dataset.friendAction;
+          const name = actionBtn.dataset.username;
+          if (!name || actionBtn.disabled) return;
+          actionBtn.disabled = true;
+          const res = await window.lagon.socialFriend({ action, username: name });
+          actionBtn.disabled = false;
+          if (res && res.ok) {
+            applySocialSync(res);
+            if (action === 'accept') toast(t('social.toast.friendAccepted', { name }));
+            else if (action === 'remove') toast(t('social.toast.friendRemoved', { name }), 'info');
+            else if (action === 'decline') toast(t('social.toast.requestDeclined', { name }), 'info');
+          } else {
+            toast(socialErrText(res && res.error), 'error');
+          }
+          return;
+        }
+        const open = e.target.closest('[data-open-dm]');
+        if (open) {
+          e.preventDefault();
+          openConversation('dm', open.dataset.openDm);
+        }
+      });
+      friendsPane.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const open = e.target.closest('[data-open-dm]');
+        if (open && e.target === open) {
+          e.preventDefault();
+          openConversation('dm', open.dataset.openDm);
+        }
+      });
+    }
+    const chatGlobal = $('#social-chat-global', section);
+    if (chatGlobal) chatGlobal.addEventListener('click', () => openConversation('global', null));
+    const composer = $('#social-composer', section);
+    if (composer) composer.addEventListener('submit', (e) => { e.preventDefault(); sendSocialMessage(); });
+    const messages = $('#social-messages', section);
+    if (messages) messages.addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-msg-delete]');
+      if (del) {
+        const id = Number(del.dataset.msgDelete);
+        if (id) await deleteSocialMessage(id);
+        return;
+      }
+      const addFriendBtn = e.target.closest('[data-chat-add]');
+      if (addFriendBtn) {
+        const name = addFriendBtn.dataset.chatAdd;
+        if (!name || addFriendBtn.disabled) return;
+        addFriendBtn.disabled = true;
+        const res = await window.lagon.socialFriend({ action: 'request', username: name });
+        if (res && res.ok) {
+          applySocialSync(res);
+          const accepted = res.actionResult && res.actionResult.accepted;
+          toast(t(accepted ? 'social.toast.friendAccepted' : 'social.toast.requestSent', { name }));
+        } else {
+          toast(socialErrText(res && res.error), 'error');
+        }
+        return;
+      }
+      const mention = e.target.closest('[data-mention]');
+      if (mention && state.social.active && state.social.active.type === 'global') {
+        const input = $('#social-message-input', section);
+        if (input) {
+          const name = mention.dataset.mention;
+          const cur = input.value || '';
+          if (!cur.toLowerCase().includes('@' + name.toLowerCase())) {
+            input.value = (cur && !/\s$/.test(cur) ? cur + ' ' : cur) + '@' + name + ' ';
+          }
+          input.focus();
+        }
+      }
+    });
+    const msgInput = $('#social-message-input', section);
+    if (msgInput) msgInput.addEventListener('input', () => {
+      const err = $('#social-chat-error', section);
+      if (err) err.classList.add('hidden');
+    });
+  }
+
+  function renderSocial(section) {
+    const s = state.social;
+    if (s.loggedIn && s.user) {
+      s.renderedState = 'app';
+      section.innerHTML = socialAppHtml();
+      bindSocialApp(section);
+      updateSocialUI();
+      loadActiveChat(true);
+    } else if (s.pendingAccount && s.syncError) {
+      s.renderedState = 'offline';
+      section.innerHTML = socialOfflineHtml();
+      const retry = $('#social-retry', section);
+      if (retry) retry.addEventListener('click', () => { syncSocial(); });
+      const logout = $('#social-offline-logout', section);
+      if (logout) logout.addEventListener('click', socialLogout);
+    } else {
+      s.renderedState = 'auth';
+      section.innerHTML = socialAuthHtml();
+      bindSocialAuth(section);
+    }
+  }
+
+  function refreshSocialView() {
+    updateAccountWidget();
+    updateNavBadges();
+    if (state.page !== 'social') return;
+    const section = $('.page[data-page="social"]');
+    if (!section) return;
+    const s = state.social;
+    const want = (s.loggedIn && s.user) ? 'app' : ((s.pendingAccount && s.syncError) ? 'offline' : 'auth');
+    if (s.renderedState !== want) renderSocial(section);
+    else if (want === 'app') updateSocialUI();
+    else if (want === 'offline') {
+      const errEl = $('#social-offline-error');
+      if (errEl) errEl.textContent = s.syncError || t('social.errors.network_error');
+    }
+  }
+
+  // ------------------------------------------------------------ App updates
+  function updateSocialUI() {
+    const s = state.social;
+    if (state.page !== 'social' || !s.loggedIn || !s.user) return;
+    const root = $('#social-app');
+    if (!root) return;
+    const u = s.user;
+    const nameEl = $('#social-profile-name', root);
+    if (nameEl) nameEl.textContent = u.username;
+    const handleEl = $('#social-profile-handle', root);
+    if (handleEl) handleEl.textContent = '@' + u.username;
+    const statusInput = $('#social-status-input', root);
+    if (statusInput && document.activeElement !== statusInput) statusInput.value = u.status || '';
+    const onlineChip = $('#social-online-chip', root);
+    if (onlineChip) onlineChip.textContent = t('social.onlineCount', { n: s.onlineCount || 0 });
+    const syncErr = $('#social-sync-error', root);
+    if (syncErr) {
+      if (s.syncError) { syncErr.textContent = t('social.syncError', { error: s.syncError }); syncErr.classList.remove('hidden'); }
+      else syncErr.classList.add('hidden');
+    }
+    updateFriendsUI();
+    updateChatHeader();
+    renderChatMessages(false);
+    updateComposerState();
+    updateAccountWidget();
+    updateNavBadges();
+  }
+
+  function updateFriendsUI() {
+    const s = state.social;
+    const root = $('#social-app');
+    if (!root) return;
+    const countEl = $('#friends-count', root);
+    if (countEl) countEl.textContent = String(s.friends.length) + ((s.incoming && s.incoming.length) ? ' + ' + s.incoming.length : '');
+    const listEl = $('#social-friends-list', root);
+    const reqBox = $('#social-requests', root);
+    const sig = JSON.stringify({
+      f: (s.friends || []).map((f) => [f.username, !!f.online, friendSubText(f), Number(s.unread && s.unread.dms && s.unread.dms[f.username]) || 0]),
+      i: (s.incoming || []).map((r) => r.username),
+      o: (s.outgoing || []).map((r) => r.username),
+      q: s.friendsFilter || '',
+      a: s.active && s.active.type === 'dm' ? s.active.name : ''
+    });
+    if (s.friendsSig === sig && listEl && listEl.childElementCount > 0) return;
+    s.friendsSig = sig;
+    if (reqBox) {
+      let html = '';
+      const incoming = s.incoming || [];
+      const outgoing = s.outgoing || [];
+      if (incoming.length) {
+        html += `<div class="requests-group"><div class="requests-title">${escapeHtml(t('social.requestsIncoming', { n: incoming.length }))}</div>`;
+        for (const r of incoming) {
+          html += `<div class="request-row">
+            ${avatarHtml(r.username, 'small')}
+            <span class="request-name">${escapeHtml(r.username)}</span>
+            <span class="request-actions">
+              <button class="mini-btn accept" type="button" data-friend-action="accept" data-username="${escapeHtml(r.username)}">${escapeHtml(t('social.accept'))}</button>
+              <button class="mini-btn" type="button" data-friend-action="decline" data-username="${escapeHtml(r.username)}">${escapeHtml(t('social.decline'))}</button>
+            </span>
+          </div>`;
+        }
+        html += '</div>';
+      }
+      if (outgoing.length) {
+        html += `<div class="requests-group"><div class="requests-title">${escapeHtml(t('social.requestsOutgoing', { n: outgoing.length }))}</div>`;
+        for (const r of outgoing) {
+          html += `<div class="request-row outgoing">
+            ${avatarHtml(r.username, 'small')}
+            <span class="request-name">${escapeHtml(r.username)} <span class="pending-tag">${escapeHtml(t('social.pending'))}</span></span>
+            <span class="request-actions">
+              <button class="mini-btn" type="button" data-friend-action="cancel" data-username="${escapeHtml(r.username)}">${escapeHtml(t('social.cancel'))}</button>
+            </span>
+          </div>`;
+        }
+        html += '</div>';
+      }
+      reqBox.innerHTML = html;
+    }
+    if (!listEl) return;
+    const filter = String(s.friendsFilter || '').trim().toLowerCase();
+    const friends = (s.friends || []).filter((f) => !filter || f.username.toLowerCase().includes(filter) || (f.status || '').toLowerCase().includes(filter));
+    if (!friends.length) {
+      listEl.innerHTML = `<div class="friends-empty">${escapeHtml(filter ? t('social.noFriendResults') : t('social.noFriends'))}</div>`;
+      return;
+    }
+    const activeName = s.active && s.active.type === 'dm' ? s.active.name : null;
+    let html = '';
+    for (const f of friends) {
+      const dotCls = !f.online ? 'offline' : (friendActivityText(f) ? 'playing' : 'online');
+      const sub = friendSubText(f);
+      const unread = Number(s.unread && s.unread.dms && s.unread.dms[f.username]) || 0;
+      html += `<div class="friend-row ${f.online ? 'is-online' : 'is-offline'}${activeName === f.username ? ' active' : ''}${unread > 0 ? ' has-unread' : ''}" data-open-dm="${escapeHtml(f.username)}" role="button" tabindex="0" aria-label="${escapeHtml(f.username)}">
+        ${avatarHtml(f.username, 'small')}
+        <span class="friend-info">
+          <span class="friend-name">${escapeHtml(f.username)}</span>
+          <span class="friend-sub">${escapeHtml(sub)}</span>
+        </span>
+        ${unread > 0 ? `<span class="friend-unread" title="${unread} ${escapeHtml(t('social.unread'))}">${unread > 99 ? '99+' : unread}</span>` : ''}
+        <span class="friend-dot ${dotCls}" title="${escapeHtml(sub)}"></span>
+        <span class="friend-actions">
+          <button class="icon-btn" type="button" data-open-dm="${escapeHtml(f.username)}" title="${escapeHtml(t('social.chat'))}">${ICONS.chat}</button>
+          <button class="icon-btn danger" type="button" data-friend-action="remove" data-username="${escapeHtml(f.username)}" title="${escapeHtml(t('social.remove'))}">${ICONS.trash}</button>
+        </span>
+      </div>`;
+    }
+    listEl.innerHTML = html;
+  }
+
+  function updateChatHeader() {
+    const s = state.social;
+    const root = $('#social-app');
+    if (!root) return;
+    const av = $('#chat-head-avatar', root);
+    const nameEl = $('#chat-head-name', root);
+    const subEl = $('#chat-head-sub', root);
+    const globalBtn = $('#social-chat-global', root);
+    const input = $('#social-message-input', root);
+    const isDm = s.active && s.active.type === 'dm' && s.active.name;
+    if (isDm) {
+      const f = friendByName(s.active.name);
+      if (av) { av.textContent = avatarInitial(s.active.name); av.style.setProperty('--av-hue', String(avatarHue(s.active.name))); }
+      if (nameEl) nameEl.textContent = s.active.name;
+      if (subEl) subEl.textContent = f ? friendSubText(f) : '';
+      if (globalBtn) globalBtn.classList.remove('active');
+      if (input) input.placeholder = t('social.dmPlaceholder', { name: s.active.name });
+    } else {
+      if (av) { av.textContent = '#'; av.style.setProperty('--av-hue', '40'); }
+      if (nameEl) nameEl.textContent = t('social.globalChat');
+      if (subEl) subEl.textContent = t('social.globalChatSub', { n: s.onlineCount || 0 });
+      if (globalBtn) globalBtn.classList.add('active');
+      if (input) input.placeholder = t('social.messagePlaceholder');
+    }
+  }
+
+  function socialAttention() {
+    try { if (!document.hasFocus()) window.lagon.requestAttention(); } catch { /* ignore */ }
+  }
+
+  function messageMentionsMe(text) {
+    const me = state.social.user && state.social.user.username;
+    if (!me || !text) return false;
+    try {
+      const re = new RegExp('(^|[^a-z0-9_])@?' + me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9_]|$)', 'i');
+      return re.test(String(text));
+    } catch {
+      return String(text).toLowerCase().includes(String(me).toLowerCase());
+    }
+  }
+
+  function renderChatMessages(scrollToBottom) {
+    const s = state.social;
+    const root = $('#social-app');
+    if (!root) return;
+    const box = $('#social-messages', root);
+    if (!box || !s.active) return;
+    const key = activeChatKey();
+    const chat = ensureChat(key);
+    let deletedCount = 0;
+    for (const m of chat.messages) if (m && m.deleted) deletedCount++;
+    const sig = key + ':' + chat.messages.length + ':' + chat.lastId + ':' + deletedCount + ':' + (chat.loaded ? 1 : 0) + ':' + (chat.error || '');
+    if (!scrollToBottom && box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
+    if (!chat.loaded && chat.loading) {
+      box.innerHTML = `<div class="chat-empty"><span class="spinner"></span><span>${escapeHtml(t('social.loadingChat'))}</span></div>`;
+      return;
+    }
+    if (chat.error && !chat.messages.length) {
+      box.innerHTML = `<div class="chat-empty chat-empty-error">${escapeHtml(chat.error)}</div>`;
+      return;
+    }
+    if (!chat.messages.length) {
+      box.innerHTML = `<div class="chat-empty">${escapeHtml(s.active.type === 'dm' ? t('social.emptyDm', { name: s.active.name }) : t('social.emptyGlobal'))}</div>`;
+      return;
+    }
+    let html = '';
+    for (const m of chat.messages) {
+      if (!m) continue;
+      const time = formatClock(m.ts);
+      if (m.deleted) {
+        html += `<div class="chat-msg${m.own ? ' own' : ''} deleted">
+          <div class="msg-meta"><span class="msg-author">${escapeHtml(m.own ? t('social.you') : m.from)}</span><span class="msg-time">${escapeHtml(time)}</span></div>
+          <div class="msg-bubble"><em>${escapeHtml(t('social.messageDeleted'))}</em></div>
+        </div>`;
+      } else {
+        const text = escapeHtml(m.text || '').replace(/\n/g, '<br>');
+        const delBtn = m.own && m.id ? `<button class="msg-delete" type="button" data-msg-delete="${m.id}" title="${escapeHtml(t('social.deleteMessage'))}">${ICONS.trash}</button>` : '';
+        const mention = !m.own && messageMentionsMe(m.text) ? ' mention' : '';
+        let addBtn = '';
+        if (!m.own && m.to == null && state.social.active && state.social.active.type === 'global') {
+          const isFriend = !!friendByName(m.from);
+          const isOutgoing = (state.social.outgoing || []).some((r) => r.username === m.from);
+          if (!isFriend && !isOutgoing) {
+            addBtn = `<button class="msg-add" type="button" data-chat-add="${escapeHtml(m.from)}" title="${escapeHtml(t('social.addFriendTooltip', { name: m.from }))}">${ICONS.plus}</button>`;
+          }
+        }
+        html += `<div class="chat-msg${m.own ? ' own' : ''}${mention}">
+          <div class="msg-meta"><span class="msg-author${m.own ? '' : ' clickable'}"${m.own ? '' : ` data-mention="${escapeHtml(m.from)}"`}>${escapeHtml(m.own ? t('social.you') : m.from)}</span><span class="msg-time">${escapeHtml(time)}</span>${addBtn}${delBtn}</div>
+          <div class="msg-bubble">${text}</div>
+        </div>`;
+      }
+    }
+    box.innerHTML = html;
+    if (scrollToBottom || wasNearBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  function updateComposerState() {
+    const s = state.social;
+    const root = $('#social-app');
+    if (!root) return;
+    const input = $('#social-message-input', root);
+    const btn = $('#social-send-btn', root);
+    const busy = !!s.sendBusy;
+    if (input) input.disabled = busy;
+    if (btn) btn.disabled = busy;
+    const errEl = $('#social-chat-error', root);
+    if (errEl) errEl.classList.add('hidden');
+  }
+
+  function openConversation(type, name) {
+    const s = state.social;
+    if (type === 'dm' && !friendByName(name)) {
+      toast(t('social.errors.not_friends'), 'error');
+      return;
+    }
+    s.active = { type: type === 'dm' ? 'dm' : 'global', name: type === 'dm' ? name : null };
+    const key = activeChatKey();
+    const chat = ensureChat(key);
+    chat.loaded = false;
+    chat.messages = [];
+    chat.lastId = 0;
+    chat.error = null;
+    chat.readSent = 0;
+    s.sendError = null;
+    updateSocialUI();
+    loadActiveChat(true);
+    const input = $('#social-message-input');
+    if (input) { try { input.focus(); } catch { /* ignore */ } }
+  }
+
+  async function loadActiveChat(reset) {
+    const s = state.social;
+    if (!s.loggedIn || !s.active) return;
+    const key = activeChatKey();
+    const chat = ensureChat(key);
+    if (chat.loading) return;
+    const activeType = s.active.type;
+    const activeName = s.active.name;
+    const withName = activeType === 'dm' ? activeName : null;
+    const after = reset ? 0 : chat.lastId;
+    chat.loading = true;
+    let res = null;
+    try { res = await window.lagon.socialMessages({ with: withName, after, limit: 100 }); } catch (err) { res = { ok: false, error: { code: 'ipc_error', message: cleanError(err) } }; }
+    chat.loading = false;
+    if (res && res.ok) {
+      const msgs = Array.isArray(res.messages) ? res.messages : [];
+      if (reset) {
+        chat.messages = msgs;
+        chat.lastId = msgs.length ? msgs[msgs.length - 1].id : 0;
+      } else {
+        const seen = new Set(chat.messages.map((m) => m.id));
+        for (const m of msgs) {
+          if (!seen.has(m.id)) chat.messages.push(m);
+          if (m.id > chat.lastId) chat.lastId = m.id;
+        }
+      }
+      chat.loaded = true;
+      chat.error = null;
+      if (key === activeChatKey()) {
+        updateChatHeader();
+        renderChatMessages(reset);
+        updateComposerState();
+        if (chat.lastId > 0) markReadForActive(chat.lastId);
+      }
+      updateNavBadges();
+    } else {
+      chat.error = socialErrText(res && res.error);
+      if (key === activeChatKey()) {
+        renderChatMessages(false);
+      }
+      const code = res && res.error && res.error.code;
+      if (code === 'unauthorized') syncSocial();
+      else if (code === 'not_friends') syncSocial();
+    }
+  }
+
+  function pollActiveChat() {
+    const s = state.social;
+    if (!s.loggedIn || state.page !== 'social' || !s.active) return;
+    const chat = ensureChat(activeChatKey());
+    if (chat.loading) return;
+    if (!chat.loaded) loadActiveChat(true);
+    else loadActiveChat(false);
+  }
+
+  function markReadForActive(id) {
+    const s = state.social;
+    if (!s.loggedIn || !s.active || !(id > 0)) return;
+    const key = activeChatKey();
+    const chat = ensureChat(key);
+    if (id <= (chat.readSent || 0)) return;
+    chat.readSent = id;
+    const withName = s.active.type === 'dm' ? s.active.name : null;
+    if (key === 'global') s.unread.global = 0;
+    else if (s.unread && s.unread.dms && withName) s.unread.dms[withName] = 0;
+    updateNavBadges();
+    if (state.page === 'social') updateFriendsUI();
+    window.lagon.socialRead({ with: withName, id }).catch(() => {});
+  }
+
+  async function sendSocialMessage() {
+    const s = state.social;
+    const root = $('#social-app');
+    if (!root || !s.active || s.sendBusy) return;
+    const input = $('#social-message-input', root);
+    const text = (input && input.value || '').trim();
+    if (!text) return;
+    if (s.active.type === 'dm' && !friendByName(s.active.name)) {
+      toast(t('social.errors.not_friends'), 'error');
+      return;
+    }
+    const key = activeChatKey();
+    const type = s.active.type;
+    const name = s.active.name;
+    s.sendBusy = true;
+    updateComposerState();
+    let res = null;
+    try {
+      res = await window.lagon.socialSend({ with: type === 'dm' ? name : null, text });
+    } catch (err) {
+      res = { ok: false, error: { code: 'ipc_error', message: cleanError(err) } };
+    }
+    s.sendBusy = false;
+    if (res && res.ok && res.message) {
+      const chat = ensureChat(key);
+      const msg = res.message;
+      if (!chat.messages.some((m) => m.id === msg.id)) chat.messages.push(msg);
+      chat.lastId = Math.max(chat.lastId, msg.id);
+      chat.loaded = true;
+      chat.error = null;
+      if (key === activeChatKey()) {
+        const curInput = $('#social-message-input', root);
+        if (curInput) curInput.value = '';
+        renderChatMessages(true);
+      }
+      updateComposerState();
+      updateNavBadges();
+      const curInput = $('#social-message-input', root);
+      if (curInput) curInput.focus();
+    } else {
+      const errMsg = socialErrText(res && res.error);
+      if (key === activeChatKey()) {
+        const errEl = $('#social-chat-error', root);
+        if (errEl) { errEl.textContent = errMsg; errEl.classList.remove('hidden'); }
+      } else {
+        toast(errMsg, 'error');
+      }
+      if (res && res.error && (res.error.code === 'not_friends' || res.error.code === 'unauthorized')) syncSocial();
+      updateComposerState();
+      if (key === activeChatKey()) {
+        const errEl = $('#social-chat-error', root);
+        if (errEl) { errEl.textContent = errMsg; errEl.classList.remove('hidden'); }
+      }
+    }
+  }
+
+  async function deleteSocialMessage(id) {
+    const s = state.social;
+    let res = null;
+    try { res = await window.lagon.socialDelete(id); } catch (err) { res = { ok: false, error: { code: 'ipc_error', message: cleanError(err) } }; }
+    if (!res || !res.ok) {
+      toast(socialErrText(res && res.error), 'error');
+      return;
+    }
+    for (const chat of Object.values(s.chats || {})) {
+      const msg = (chat.messages || []).find((m) => m.id === id);
+      if (msg) { msg.deleted = true; msg.text = ''; }
+    }
+    renderChatMessages(false);
+  }
+
+  // ------------------------------------------------------------ Settings test/info
+  async function socialTestServer(url) {
+    try {
+      const res = await window.lagon.socialInfo({ testUrl: url });
+      return res || { ok: false, error: { code: 'network_error', message: t('errors.unknown') } };
+    } catch (err) {
+      return { ok: false, error: { code: 'network_error', message: cleanError(err) } };
+    }
+  }
+
+  async function initSocial() {
+    const s = state.social;
+    if (s.initStarted) return;
+    s.initStarted = true;
+    try {
+      const info = await window.lagon.socialInfo();
+      if (info && info.ok && info.info) s.info = info.info;
+    } catch { /* ignore */ }
+    updateAccountWidget();
+    updateNavBadges();
+    await syncSocial();
+    setInterval(() => {
+      if (state.social.loggedIn || state.social.pendingAccount) syncSocial();
+    }, 3000);
+    setInterval(() => {
+      if (state.social.loggedIn && state.page === 'social') pollActiveChat();
+    }, 1500);
+    window.addEventListener('focus', () => {
+      if (state.social.loggedIn || state.social.pendingAccount) {
+        syncSocial();
+        if (state.page === 'social') pollActiveChat();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------------
   // Start
   // ------------------------------------------------------------------------
   async function init() {
@@ -3887,6 +5113,8 @@
     if (helpBtn) helpBtn.addEventListener('click', () => toggleHelp());
     const cmdBtn = $('#side-cmd');
     if (cmdBtn) cmdBtn.addEventListener('click', () => togglePalette());
+    const accBtn = $('#side-account');
+    if (accBtn) accBtn.addEventListener('click', () => go('social'));
     const mainScroll = $('#main');
     const scrollTopBtn = $('#scroll-top');
     if (mainScroll && scrollTopBtn) {
@@ -3950,7 +5178,7 @@
       if (!mod || e.altKey) return;
       if (e.key === '/' || e.key === '?') { e.preventDefault(); toggleHelp(); return; }
       if (e.key === ',') { e.preventDefault(); const sh = $('#shell'); if (sh && !sh.classList.contains('hidden')) go('settings'); return; }
-      const navMap = { '1': 'play', '2': 'skin', '3': 'modpacks', '4': 'versions', '5': 'settings', '6': 'extras' };
+      const navMap = { '1': 'play', '2': 'social', '3': 'skin', '4': 'modpacks', '5': 'versions', '6': 'settings', '7': 'extras' };
       if (navMap[e.key]) {
         e.preventDefault();
         const sh = $('#shell');
