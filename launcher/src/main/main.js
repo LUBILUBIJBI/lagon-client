@@ -328,6 +328,10 @@ function registerIpc() {
     return publicConfig();
   });
 
+  ipcMain.handle('app:copy-text', (_event, text) => {
+    try { clipboard.writeText(String(text == null ? '' : text)); return true; } catch { return false; }
+  });
+
   ipcMain.handle('assets:urls', () => ({
     icon: assetUrl('icon-32.png'),
     logo: assetUrl('lagon-icon-white.svg'),
@@ -1456,6 +1460,23 @@ async function runSmoke() {
       await sleep(300);
       await shot('10g-update-pill');
     }
+    // Hilfe-Modal + Schnellzugriff (Ctrl+K) testen
+    await run(`document.querySelector('#side-help').click()`);
+    await waitFor(`!!document.querySelector('.help-modal')`, 4000);
+    await sleep(250);
+    await shot('10p-help');
+    await run(`document.querySelector('#help-close').click()`);
+    await sleep(200);
+    await run(`document.querySelector('#side-cmd').click()`);
+    await waitFor(`!!document.querySelector('#palette-input')`, 4000);
+    await sleep(300);
+    await shot('10q-palette');
+    await run(`(() => { const i = document.querySelector('#palette-input'); i.value = 'sprache'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(250);
+    await shot('10r-palette-filter');
+    await run(`document.querySelector('.palette-item').click()`);
+    await sleep(600);
+    await shot('10s-palette-action');
     await run(`document.querySelector('[data-nav="settings"]').click()`);
     await sleep(450);
     await run(`document.querySelector('[data-set-lang="en"]').click()`);

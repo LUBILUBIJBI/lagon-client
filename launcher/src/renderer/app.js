@@ -27,6 +27,9 @@
     errors: {},
     game: { running: false, launching: false, stopping: false, pid: null, startedAt: null, error: null, lastExit: null, lastLog: '', cancelled: false },
     playMenuOpen: false,
+    helpOpen: false,
+    pageScroll: {},
+    palette: { open: false, query: '', active: 0, actions: [], current: [], previousFocus: null },
     visualQuality: 'max',
     ms: { open: false, phase: 'idle', data: null, error: null },
     skin: {
@@ -50,6 +53,7 @@
       results: [],
       searched: false,
       searchError: null,
+      filter: '',
       installing: {},
       installingNames: {},
       list: { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null },
@@ -108,6 +112,7 @@
     cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4.3 7.7L12 12l7.7-4.3"/><path d="M12 12v8.6"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>',
     check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 10.4l3.8 3.8 7.8-8.4"/></svg>',
+    help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M9.4 9.2a2.7 2.7 0 1 1 4.1 2.3c-.9.5-1.5 1.1-1.5 2.2"/><circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none"/></svg>',
     download: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.2v9.4M6.2 9.2l3.8 3.8 3.8-3.8M3.6 16.4h12.8"/></svg>'
   };
 
@@ -167,6 +172,14 @@
       maxBtn.innerHTML = state.maximized ? RESTORE_ICON : MAX_ICON;
       maxBtn.title = t(state.maximized ? 'win.restore' : 'win.max');
     }
+    const navShortcuts = ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6'];
+    $$('.nav-item').forEach((b, i) => {
+      b.title = t('nav.' + b.dataset.nav) + (navShortcuts[i] ? ' (' + navShortcuts[i] + ')' : '');
+    });
+    const helpBtn = $('#side-help');
+    if (helpBtn) helpBtn.title = t('settings.helpButton') + ' (F1)';
+    const cmdBtn = $('#side-cmd');
+    if (cmdBtn) cmdBtn.title = t('palette.buttonTip');
     if (state.ms.open) renderModal();
   }
 
@@ -237,8 +250,10 @@
     $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => go(btn.dataset.nav)));
   }
 
-  function go(page) {
+  function go(page, opts = {}) {
     if (page === state.page) return;
+    const mainEl = $('#main');
+    if (mainEl && state.page) state.pageScroll[state.page] = mainEl.scrollTop;
     if (state.page === 'skin') stopSkinViewer();
     state.page = page;
     if (page !== 'play') state.playMenuOpen = false;
@@ -255,13 +270,36 @@
     }
     renderNav();
     renderPage(page);
+    if (mainEl) {
+      const top = state.pageScroll[page] || 0;
+      mainEl.scrollTop = top;
+    }
     if (page === 'play' || page === 'versions') loadLibrary();
     if (page === 'mods') loadMods();
-    if (page === 'modpacks') loadModpacks();
+    if (page === 'modpacks') {
+      if (opts && opts.packKey) {
+        state.modpacks.tab = 'installed';
+        state.modpacks.selectedKey = opts.packKey;
+        state.modpacks.detailTab = 'mods';
+        state.mods.key = opts.packKey;
+        state.mods.tab = 'installed';
+        state.mods.msg = null;
+        state.mods.updates = null;
+        state.mods.results = [];
+        state.mods.searched = false;
+        state.mods.query = '';
+        state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
+      }
+      loadModpacks();
+    }
   }
 
   function renderNav() {
-    $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.nav === state.page));
+    $$('.nav-item').forEach((b) => {
+      const on = b.dataset.nav === state.page;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
     $$('.page').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== state.page));
   }
 
@@ -478,6 +516,7 @@
             <span class="v-chev">${ICONS.chevron}</span>
           </div>
           ${keys.length ? '' : `<button class="btn btn-ghost hero-cta" id="goto-versions" type="button">${ICONS.download}<span>${escapeHtml(t('play.gotoVersions'))}</span></button>`}
+          ${selectedIsPack ? `<button class="btn btn-ghost hero-cta play-manage-pack" id="play-manage-pack" type="button">${ICONS.settings}<span>${escapeHtml(t('play.managePack'))}</span></button>` : ''}
           <button class="btn-play${canStop ? ' stop' : ''}" id="play-btn" type="button"${canStop ? '' : (canPlay ? '' : ' disabled')}>
             ${canStop ? ICONS.stop : ICONS.play}<span>${escapeHtml(playLabel)}</span>
           </button>
@@ -609,6 +648,11 @@
     }
     const goto = $('#goto-versions', section);
     if (goto) goto.addEventListener('click', () => go('versions'));
+    const managePack = $('#play-manage-pack', section);
+    if (managePack) managePack.addEventListener('click', () => {
+      const key = state.selected;
+      if (key) go('modpacks', { packKey: key });
+    });
     const playBtn = $('#play-btn', section);
     if (playBtn) {
       playBtn.addEventListener('click', () => {
@@ -937,8 +981,11 @@
           <h2>${escapeHtml(t('settings.title'))}</h2>
           <p>${escapeHtml(t('settings.sub'))}</p>
         </div>
+        <div class="settings-quicknav" role="navigation">
+          ${[['set-language', 'jumpLanguage'], ['set-visual', 'jumpVisual'], ['set-memory', 'jumpMemory'], ['set-console', 'jumpConsole'], ['set-gamedir', 'jumpGameDir'], ['set-clientid', 'jumpClientId'], ['set-updates', 'jumpUpdates']].map(([id, key]) => `<button class="chip plain quicknav-chip" type="button" data-set-jump="${id}">${escapeHtml(t('settings.' + key))}</button>`).join('')}
+        </div>
 
-        <div class="card settings-card">
+        <div class="card settings-card" id="set-language">
           <div class="set-txt">
             <div class="set-title">${escapeHtml(t('settings.language'))}</div>
             <p class="set-sub">${escapeHtml(t('settings.languageSub'))}</p>
@@ -946,7 +993,7 @@
           <div class="seg" role="group">${seg}</div>
         </div>
 
-        <div class="card settings-card col">
+        <div class="card settings-card col" id="set-visual">
           <div class="set-row">
             <div class="set-txt">
               <div class="set-title">${escapeHtml(t('settings.visualTitle'))}</div>
@@ -966,7 +1013,7 @@
           </div>
         </div>
 
-        <div class="card settings-card col">
+        <div class="card settings-card col" id="set-memory">
           <div class="set-row">
             <div class="set-txt">
               <div class="set-title">${escapeHtml(t('settings.memoryTitle'))}</div>
@@ -989,7 +1036,7 @@
           </div>
         </div>
 
-        <div class="card settings-card">
+        <div class="card settings-card" id="set-console">
           <div class="set-txt">
             <div class="set-title">${escapeHtml(t('settings.consoleTitle'))}</div>
             <p class="set-sub">${escapeHtml(t('settings.consoleSub'))}</p>
@@ -1000,7 +1047,7 @@
           </div>
         </div>
 
-        <div class="card settings-card col">
+        <div class="card settings-card col" id="set-gamedir">
           <div class="set-title">${escapeHtml(t('settings.gameDirTitle'))}</div>
           <p class="set-sub">${escapeHtml(t('settings.gameDirSub'))}</p>
           <div class="gamedir-row">
@@ -1013,11 +1060,12 @@
             <button class="btn btn-ghost btn-sm" id="gamedir-default" type="button">${escapeHtml(t('settings.defaultDir'))}</button>
             <button class="btn btn-ghost btn-sm" id="gamedir-mc" type="button">${escapeHtml(t('settings.minecraftDir'))}</button>
             <button class="btn btn-ghost btn-sm" id="gamedir-open" type="button">${escapeHtml(t('settings.openFolder'))}</button>
+            <button class="btn btn-ghost btn-sm" id="gamedir-copy" type="button">${escapeHtml(t('settings.copyPath'))}</button>
           </div>
           <p class="set-sub active-path">${escapeHtml(t('settings.activePath', { path: activePath }))}</p>
         </div>
 
-        <div class="card settings-card col">
+        <div class="card settings-card col" id="set-clientid">
           <div class="set-title">${escapeHtml(t('settings.clientIdTitle'))}</div>
           <p class="set-sub">${escapeHtml(t('settings.clientIdSub'))}</p>
           <div class="gamedir-row">
@@ -1040,7 +1088,7 @@
           <p class="set-sub active-path">${escapeHtml(t('settings.clientIdNote'))}</p>
         </div>
 
-        <div class="card settings-card col">
+        <div class="card settings-card col" id="set-updates">
           <div class="set-row">
             <div class="set-txt">
               <div class="set-title">${escapeHtml(t('settings.updateTitle'))}</div>
@@ -1060,13 +1108,18 @@
     const page = $('.settings-page', section);
     if (!page) return;
 
+    $$('[data-set-jump]', page).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = $('#' + btn.dataset.setJump, page);
+        if (target) target.scrollIntoView({ behavior: state.visualQuality === 'off' ? 'auto' : 'smooth', block: 'center' });
+      });
+    });
+
     $$('[data-set-lang]', page).forEach((btn) => {
       btn.addEventListener('click', async () => {
         const next = btn.dataset.setLang;
         if (next === state.lang) return;
-        state.lang = next;
-        state.config = await window.lagon.setConfig({ language: next });
-        refreshAll();
+        await setLanguage(next);
       });
     });
 
@@ -1074,9 +1127,7 @@
       btn.addEventListener('click', async () => {
         const next = btn.dataset.visual;
         if ((state.config && state.config.visualQuality || 'max') === next) return;
-        applyVisualQuality(next);
-        state.config = await window.lagon.setConfig({ visualQuality: next });
-        if (state.page === 'settings') renderPage('settings');
+        await setVisualQuality(next);
       });
     });
 
@@ -1092,6 +1143,7 @@
           state.config = await window.lagon.setConfig({ memory: { auto: false, mb: mem.autoMb } });
         }
         if (state.page === 'settings') renderPage('settings');
+        toast(t('settings.toastMemorySaved'));
       });
     });
 
@@ -1101,6 +1153,7 @@
         if ((state.config.showConsole !== false) === on) return;
         state.config = await window.lagon.setConfig({ showConsole: on });
         if (state.page === 'settings') renderPage('settings');
+        toast(t('settings.toastConsoleSaved', { state: t(on ? 'settings.consoleOn' : 'settings.consoleOff') }));
       });
     });
 
@@ -1139,8 +1192,10 @@
         state.selected = cfg.selectedVersion || null;
         state.pathsInfo = await window.lagon.getPathsInfo();
         await loadLibrary();
+        toast(t('settings.toastGameDirSaved'));
       } catch (err) {
         state.catalogError = cleanError(err);
+        toast(t('settings.toastGameDirError', { error: cleanError(err) }), 'error');
       }
       if (state.page === 'settings') renderPage('settings');
     };
@@ -1157,6 +1212,8 @@
     if (mc) mc.addEventListener('click', () => applyDir('.minecraft'));
     const open = $('#gamedir-open', page);
     if (open) open.addEventListener('click', () => window.lagon.openFolder('game'));
+    const copyPath = $('#gamedir-copy', page);
+    if (copyPath) copyPath.addEventListener('click', () => copyToClipboard(activePath, t('settings.toastPathCopied')));
 
     const cidInput = $('#clientid-input', page);
     const saveCid = async () => {
@@ -1165,8 +1222,10 @@
       try {
         state.config = await window.lagon.setConfig({ clientId: val || null });
         state.msError = null;
+        toast(t('settings.toastClientIdSaved'));
       } catch (err) {
         state.msError = cleanError(err);
+        toast(t('settings.toastClientIdError', { error: cleanError(err) }), 'error');
       }
       if (state.page === 'settings') renderPage('settings');
     };
@@ -1198,6 +1257,7 @@
           state.update.error = cleanError(err);
         }
         if (state.page === 'settings') renderPage('settings');
+        toast(state.update.error ? t('settings.toastUpdateError', { error: state.update.error }) : t('settings.toastUpdateChecked'), state.update.error ? 'error' : 'ok');
       });
     }
     const updInstall = $('#update-install', page);
@@ -1273,6 +1333,43 @@
   function renderModal() {
     const root = $('#modal-root');
     if (!root) return;
+    if (state.helpOpen) {
+      const row = (keys, label) => `<div class="help-row"><span class="help-keys">${keys}</span><span class="help-label">${escapeHtml(label)}</span></div>`;
+      const k = (s) => `<kbd>${escapeHtml(s)}</kbd>`;
+      root.innerHTML = `
+        <div class="modal-backdrop" id="help-backdrop">
+          <div class="modal help-modal" role="dialog" aria-modal="true">
+            <div class="modal-ico">${ICONS.help}</div>
+            <h3 class="modal-title">${escapeHtml(t('settings.helpTitle'))}</h3>
+            <p class="modal-sub">${escapeHtml(t('settings.helpSub'))}</p>
+            <div class="help-group">${escapeHtml(t('settings.helpNav'))}</div>
+            <div class="help-grid">
+              ${row(k('Ctrl') + ' + ' + k('1'), t('settings.helpNavPlay'))}
+              ${row(k('Ctrl') + ' + ' + k('2'), t('settings.helpNavSkin'))}
+              ${row(k('Ctrl') + ' + ' + k('3'), t('settings.helpNavModpacks'))}
+              ${row(k('Ctrl') + ' + ' + k('4'), t('settings.helpNavVersions'))}
+              ${row(k('Ctrl') + ' + ' + k('5') + ' / ' + k(',') , t('settings.helpNavSettings'))}
+              ${row(k('Ctrl') + ' + ' + k('6'), t('settings.helpNavExtras'))}
+            </div>
+            <div class="help-group">${escapeHtml(t('settings.helpTools'))}</div>
+            <div class="help-grid">
+              ${row(k('Ctrl') + ' + ' + k('K'), t('settings.helpPalette'))}
+              ${row(k('Ctrl') + ' + ' + k('F'), t('settings.helpSearch'))}
+              ${row(k('F1') + ' / ' + k('Ctrl') + ' + ' + k('/'), t('settings.helpHelp'))}
+              ${row(k('Enter'), t('settings.helpConfirm'))}
+              ${row(k('Esc'), t('settings.helpClose'))}
+            </div>
+            <div class="confirm-actions">
+              <button class="btn btn-cyan" id="help-close" type="button">${escapeHtml(t('settings.helpModalClose'))}</button>
+            </div>
+          </div>
+        </div>`;
+      const hb = $('#help-backdrop', root);
+      if (hb) hb.addEventListener('mousedown', (e) => { if (e.target === hb) toggleHelp(false); });
+      const hc = $('#help-close', root);
+      if (hc) hc.addEventListener('click', () => toggleHelp(false));
+      return;
+    }
     if (state.confirm) {
       const c = state.confirm;
       root.innerHTML = `
@@ -1298,6 +1395,10 @@
     if (state.update.modal) {
       root.innerHTML = updateModalHtml();
       bindUpdateModal(root);
+      return;
+    }
+    if (state.palette.open) {
+      renderPaletteModal(root);
       return;
     }
     if (!state.ms.open) {
@@ -1567,6 +1668,7 @@
           <div class="mods-toolbar">
             <div class="mods-toolbar-title"><span class="set-title">${escapeHtml(t('mods.listTitle'))}</span><span class="chip plain">${escapeHtml(t('mods.listSub', { key }))}</span></div>
             <div class="mods-toolbar-actions">
+              <input class="text-input mods-filter-input" id="mods-filter" type="search" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('mods.filterPlaceholder'))}" value="${escapeHtml(m.filter || '')}" aria-label="${escapeHtml(t('mods.filterPlaceholder'))}">
               <button class="btn btn-ghost btn-sm" id="mods-open-folder" type="button">${ICONS.folder}<span>${escapeHtml(t('mods.openFolder'))}</span></button>
               <button class="btn btn-cyan btn-sm" id="mods-add-jar" type="button"${m.localBusy ? ' disabled' : ''}>${ICONS.upload}<span>${escapeHtml(t('mods.localBtn'))}</span></button>
             </div>
@@ -1707,6 +1809,19 @@
 
     const gotoVersions = $('#mods-goto-versions', page);
     if (gotoVersions) gotoVersions.addEventListener('click', () => go('versions'));
+
+    const modFilter = $('#mods-filter', page);
+    if (modFilter) {
+      const applyModFilter = () => {
+        state.mods.filter = modFilter.value;
+        const q = modFilter.value.trim().toLowerCase();
+        $$('[data-mod-file]', page).forEach((row) => {
+          row.style.display = !q || row.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+      };
+      modFilter.addEventListener('input', applyModFilter);
+      applyModFilter();
+    }
 
     const versionSelect = $('#mods-version', page);
     if (versionSelect) {
@@ -3433,6 +3548,287 @@
   // ------------------------------------------------------------------------
   // Visuelle Effekte: Parallax + Klick-Ripple
   // ------------------------------------------------------------------------
+  function toast(message, kind = 'ok', ms = 2600) {
+    const root = $('#toast-root');
+    if (!root || !message) return;
+    while (root.childElementCount >= 4) root.removeChild(root.firstElementChild);
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind;
+    const dot = document.createElement('span');
+    dot.className = 'toast-dot';
+    const txt = document.createElement('span');
+    txt.textContent = String(message);
+    el.appendChild(dot);
+    el.appendChild(txt);
+    root.appendChild(el);
+    let timer = 0;
+    const remove = () => {
+      clearTimeout(timer);
+      el.classList.add('out');
+      setTimeout(() => { try { el.remove(); } catch { /* ignore */ } }, 240);
+    };
+    timer = setTimeout(remove, ms);
+    el.addEventListener('click', remove);
+  }
+
+  async function copyToClipboard(text, okMsg) {
+    try {
+      await window.lagon.copyText(String(text == null ? '' : text));
+      toast(okMsg || t('settings.toastCopied'));
+    } catch (err) {
+      toast(t('settings.toastCopyError', { error: cleanError(err) }), 'error');
+    }
+  }
+
+  function toggleHelp(open) {
+    state.helpOpen = open !== undefined ? !!open : !state.helpOpen;
+    renderModal();
+  }
+
+  async function setVisualQuality(next) {
+    const valid = ['off', 'low', 'medium', 'high', 'max'];
+    if (!valid.includes(next)) return;
+    applyVisualQuality(next);
+    state.config = await window.lagon.setConfig({ visualQuality: next });
+    if (state.page === 'settings') renderPage('settings');
+    const lvlKey = next === 'off' ? 'visualOff' : next === 'low' ? 'visualLow' : next === 'medium' ? 'visualMedium' : next === 'high' ? 'visualHigh' : 'visualMax';
+    toast(t('settings.toastVisualSaved', { level: t('settings.' + lvlKey) }));
+  }
+
+  async function setLanguage(next) {
+    if (!LANGS.includes(next) || next === state.lang) return;
+    state.lang = next;
+    state.config = await window.lagon.setConfig({ language: next });
+    refreshAll();
+    toast(t('settings.toastLangSaved'));
+  }
+
+  function jumpSettings(id) {
+    const scroll = () => {
+      const target = $('#' + id);
+      if (target) target.scrollIntoView({ behavior: state.visualQuality === 'off' ? 'auto' : 'smooth', block: 'center' });
+    };
+    if (state.page !== 'settings') {
+      go('settings');
+      requestAnimationFrame(() => requestAnimationFrame(scroll));
+    } else {
+      scroll();
+    }
+  }
+
+  function paletteActions() {
+    const actions = [];
+    const nav = [
+      ['play', ICONS.play, 'Ctrl+1', 'start spielen play home hauptseite'],
+      ['skin', ICONS.skin, 'Ctrl+2', 'charakter character skin cape'],
+      ['modpacks', ICONS.package, 'Ctrl+3', 'modpacks packs sammlungen'],
+      ['versions', ICONS.versions, 'Ctrl+4', 'versionen versions installieren'],
+      ['settings', ICONS.settings, 'Ctrl+5', 'einstellungen settings optionen'],
+      ['extras', ICONS.extras, 'Ctrl+6', 'extras funktionen']
+    ];
+    for (const [page, icon, hint, keywords] of nav) {
+      actions.push({ group: t('palette.groupNav'), label: t('nav.' + page), hint, icon, keywords, run: () => go(page) });
+    }
+
+    const signed = !!(state.config && state.config.profile && state.config.profile.name && (state.config.profile.type === 'offline' || state.config.profile.type === 'microsoft'));
+    const hasSelection = !!(state.selected && state.installed && state.installed[state.selected]);
+    if (state.game.running || state.game.launching) {
+      actions.push({ group: t('palette.groupActions'), label: t('palette.actStop'), hint: '', icon: ICONS.stop, keywords: 'spiel stop stoppen beenden game stop', run: () => stopLaunch() });
+    } else if (signed && hasSelection) {
+      actions.push({ group: t('palette.groupActions'), label: t('palette.actLaunch'), hint: '', icon: ICONS.play, keywords: 'spiel start starten launch play', run: () => { if (state.page !== 'play') go('play'); startLaunch(); } });
+    }
+    actions.push({ group: t('palette.groupActions'), label: t('palette.actOpenGameDir'), hint: '', icon: ICONS.folder, keywords: 'ordner spielordner open folder directory', run: () => window.lagon.openFolder('game') });
+    actions.push({ group: t('palette.groupActions'), label: t('palette.actCopyGameDir'), hint: '', icon: ICONS.package, keywords: 'pfad path kopieren copy ordner', run: () => { const path = state.pathsInfo && state.pathsInfo.effectiveGameDir; if (!path) { toast(t('palette.notOnPage'), 'info'); return; } return copyToClipboard(path, t('palette.copied')); } });
+    actions.push({ group: t('palette.groupActions'), label: t('palette.actSearch'), hint: 'Ctrl+F', icon: ICONS.search, keywords: 'suche search finden filter', run: () => { setTimeout(() => { if (!focusSearchField()) toast(t('palette.notOnPage'), 'info'); }, 40); } });
+    actions.push({ group: t('palette.groupActions'), label: t('palette.actHelp'), hint: 'F1', icon: ICONS.help, keywords: 'hilfe help shortcuts tastenkürzel keys', run: () => toggleHelp(true) });
+
+    const jumps = [
+      ['set-language', 'jumpLanguage', ICONS.globe, 'sprache language deutsch english chinese'],
+      ['set-visual', 'jumpVisual', ICONS.fire, 'visuelle effekte visual effects animationen grafik'],
+      ['set-memory', 'jumpMemory', ICONS.cube, 'arbeitsspeicher ram memory speicher'],
+      ['set-console', 'jumpConsole', ICONS.terminal, 'konsole console logs'],
+      ['set-gamedir', 'jumpGameDir', ICONS.folder, 'spielordner game folder ordner pfad'],
+      ['set-clientid', 'jumpClientId', ICONS.user, 'microsoft client id login'],
+      ['set-updates', 'jumpUpdates', ICONS.download, 'updates update version aktualisieren']
+    ];
+    for (const [id, key, icon, keywords] of jumps) {
+      const name = t('settings.' + key);
+      actions.push({ group: t('palette.groupSettings'), label: t('palette.settingsJump', { name }), hint: '', icon, keywords: name + ' ' + keywords, run: () => jumpSettings(id) });
+    }
+
+    const levels = [['off', 'visualOff'], ['low', 'visualLow'], ['medium', 'visualMedium'], ['high', 'visualHigh'], ['max', 'visualMax']];
+    const currentVisual = state.visualQuality || 'max';
+    for (const [q, key] of levels) {
+      const level = t('settings.' + key);
+      actions.push({ group: t('palette.groupVisual'), label: t('palette.visualSet', { level }), hint: currentVisual === q ? '✓' : '', icon: ICONS.fire, keywords: 'visual effekte effects ' + level + ' ' + q + ' performance grafik', run: () => setVisualQuality(q) });
+    }
+
+    for (const l of LANGS) {
+      const name = t('langName.' + l);
+      actions.push({ group: t('palette.groupLang'), label: t('palette.langSet', { name }), hint: state.lang === l ? '✓' : LANG_CODE[l], icon: ICONS.globe, keywords: 'sprache language ' + name + ' ' + l, run: () => setLanguage(l) });
+    }
+
+    return actions;
+  }
+
+  function filterPaletteActions(actions, query) {
+    const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return actions.slice();
+    return actions.filter((a) => {
+      const hay = ((a.label || '') + ' ' + (a.group || '') + ' ' + (a.keywords || '')).toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    });
+  }
+
+  function paletteListHtml(items, active) {
+    if (!items.length) return `<div class="palette-empty">${escapeHtml(t('palette.empty'))}</div>`;
+    let html = '';
+    let lastGroup = null;
+    items.forEach((a, idx) => {
+      if (a.group !== lastGroup) {
+        html += `<div class="palette-group">${escapeHtml(a.group)}</div>`;
+        lastGroup = a.group;
+      }
+      html += `<button class="palette-item${idx === active ? ' active' : ''}" type="button" data-palette-idx="${idx}">
+        <span class="palette-ico">${a.icon || ''}</span>
+        <span class="palette-label">${escapeHtml(a.label)}</span>
+        ${a.hint ? `<span class="palette-hint">${escapeHtml(a.hint)}</span>` : ''}
+      </button>`;
+    });
+    return html;
+  }
+
+  function setPaletteActive(next, fromMouse) {
+    const items = state.palette.current || [];
+    if (!items.length) return;
+    const count = items.length;
+    state.palette.active = ((next % count) + count) % count;
+    $$('.palette-item').forEach((el) => {
+      const on = Number(el.dataset.paletteIdx) === state.palette.active;
+      el.classList.toggle('active', on);
+      if (on && !fromMouse) {
+        try { el.scrollIntoView({ block: 'nearest' }); } catch { /* ignore */ }
+      }
+    });
+  }
+
+  function bindPaletteList(root) {
+    const list = $('#palette-list', root);
+    if (!list) return;
+    $$('.palette-item', list).forEach((el) => {
+      const idx = Number(el.dataset.paletteIdx);
+      el.addEventListener('click', () => runPaletteAction(idx));
+      el.addEventListener('mousemove', () => {
+        if (state.palette.active !== idx) setPaletteActive(idx, true);
+      });
+    });
+  }
+
+  function refreshPaletteList() {
+    const root = $('#modal-root');
+    if (!root) return;
+    const list = $('#palette-list', root);
+    if (!list) return;
+    const items = filterPaletteActions(state.palette.actions || [], state.palette.query);
+    state.palette.current = items;
+    if (state.palette.active >= items.length) state.palette.active = items.length ? items.length - 1 : 0;
+    list.innerHTML = paletteListHtml(items, state.palette.active);
+    const count = $('#palette-count', root);
+    if (count) count.textContent = items.length + ' / ' + (state.palette.actions || []).length;
+    bindPaletteList(root);
+  }
+
+  function renderPaletteModal(root) {
+    const all = state.palette.actions && state.palette.actions.length ? state.palette.actions : paletteActions();
+    state.palette.actions = all;
+    const items = filterPaletteActions(all, state.palette.query);
+    if (state.palette.active >= items.length) state.palette.active = 0;
+    state.palette.current = items;
+    root.innerHTML = `
+      <div class="modal-backdrop" id="palette-backdrop">
+        <div class="modal palette-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(t('palette.title'))}">
+          <div class="palette-head">
+            <span class="palette-search-ico">${ICONS.search}</span>
+            <input class="palette-input" id="palette-input" type="text" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(t('palette.placeholder'))}" value="${escapeHtml(state.palette.query)}" aria-label="${escapeHtml(t('palette.placeholder'))}">
+            <kbd>Esc</kbd>
+          </div>
+          <div class="palette-list" id="palette-list" role="listbox">${paletteListHtml(items, state.palette.active)}</div>
+          <div class="palette-foot">
+            <span>${escapeHtml(t('palette.hint'))}</span>
+            <span class="palette-count" id="palette-count">${items.length} / ${all.length}</span>
+          </div>
+        </div>
+      </div>`;
+    const backdrop = $('#palette-backdrop', root);
+    if (backdrop) backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) closePalette(); });
+    const input = $('#palette-input', root);
+    if (input) {
+      input.focus();
+      input.addEventListener('input', () => {
+        state.palette.query = input.value;
+        state.palette.active = 0;
+        refreshPaletteList();
+      });
+    }
+    bindPaletteList(root);
+  }
+
+  function openPalette() {
+    if (state.confirm || state.update.modal || state.ms.open) return;
+    if (state.helpOpen) state.helpOpen = false;
+    state.palette.open = true;
+    state.palette.query = '';
+    state.palette.active = 0;
+    state.palette.actions = paletteActions();
+    state.palette.current = state.palette.actions;
+    state.palette.previousFocus = document.activeElement;
+    renderModal();
+  }
+
+  function closePalette() {
+    if (!state.palette.open) return;
+    const prev = state.palette.previousFocus;
+    state.palette.open = false;
+    state.palette.query = '';
+    state.palette.actions = [];
+    state.palette.current = [];
+    state.palette.active = 0;
+    state.palette.previousFocus = null;
+    renderModal();
+    if (prev && typeof prev.focus === 'function' && prev.isConnected) {
+      try { prev.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
+  }
+
+  function togglePalette(force) {
+    const want = force !== undefined ? !!force : !state.palette.open;
+    if (want) openPalette(); else closePalette();
+  }
+
+  async function runPaletteAction(idx) {
+    const action = (state.palette.current || [])[idx];
+    if (!action) return;
+    closePalette();
+    try {
+      await action.run();
+    } catch (err) {
+      toast(cleanError(err), 'error');
+    }
+  }
+
+  function focusSearchField() {
+    const ids = ['#mods-filter', '#mods-query', '#packs-query', '#wiz-query', '#wiz-cf-input'];
+    for (const id of ids) {
+      const el = $(id);
+      if (el && !el.disabled && el.offsetParent !== null) {
+        el.focus();
+        try { el.select(); } catch { /* ignore */ }
+        return true;
+      }
+    }
+    return false;
+  }
+
   function applyVisualQuality(q) {
     const valid = ['off', 'low', 'medium', 'high', 'max'];
     const val = valid.includes(q) ? q : 'max';
@@ -3487,9 +3883,84 @@
     window.lagon.onGameState(onGameState);
     window.lagon.onGameLog(onGameLog);
     window.lagon.onMsDone(onMsDone);
+    const helpBtn = $('#side-help');
+    if (helpBtn) helpBtn.addEventListener('click', () => toggleHelp());
+    const cmdBtn = $('#side-cmd');
+    if (cmdBtn) cmdBtn.addEventListener('click', () => togglePalette());
+    const mainScroll = $('#main');
+    const scrollTopBtn = $('#scroll-top');
+    if (mainScroll && scrollTopBtn) {
+      mainScroll.addEventListener('scroll', () => {
+        scrollTopBtn.classList.toggle('hidden', mainScroll.scrollTop < 260);
+      }, { passive: true });
+      scrollTopBtn.addEventListener('click', () => {
+        mainScroll.scrollTo({ top: 0, behavior: state.visualQuality === 'off' ? 'auto' : 'smooth' });
+      });
+    }
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.confirm) { e.preventDefault(); closeConfirm(false); return; }
-      if (e.key === 'Escape' && state.ms.open) { e.preventDefault(); cancelMsLogin(); }
+      const onb = $('#onboarding');
+      if (onb && !onb.classList.contains('hidden')) {
+        if (e.key === 'Enter') {
+          const b = $('#continue-btn');
+          if (b) { e.preventDefault(); b.click(); }
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const cards = $$('.lang-card');
+          if (cards.length) {
+            const cur = Math.max(0, cards.findIndex((c) => c.classList.contains('selected')));
+            const next = (cur + (e.key === 'ArrowRight' ? 1 : -1) + cards.length) % cards.length;
+            e.preventDefault();
+            cards[next].click();
+          }
+          return;
+        }
+      }
+      if (state.palette.open) {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); closePalette(); return; }
+        if (e.key === 'ArrowDown') { e.preventDefault(); setPaletteActive(state.palette.active + 1); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); setPaletteActive(state.palette.active - 1); return; }
+        if (e.key === 'Enter') { e.preventDefault(); runPaletteAction(state.palette.active); return; }
+        if (e.key === 'Escape') { e.preventDefault(); closePalette(); return; }
+        if (e.key === 'Tab') { e.preventDefault(); return; }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const shellEl = $('#shell');
+        if (shellEl && !shellEl.classList.contains('hidden')) togglePalette();
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (state.helpOpen) { e.preventDefault(); toggleHelp(false); return; }
+        if (state.confirm) { e.preventDefault(); closeConfirm(false); return; }
+        if (state.ms.open) { e.preventDefault(); cancelMsLogin(); return; }
+        if (state.playMenuOpen) { e.preventDefault(); state.playMenuOpen = false; renderPage('play'); return; }
+        const ae = document.activeElement;
+        if (ae && ae.id && ['mods-filter', 'mods-query', 'packs-query', 'wiz-query', 'wiz-cf-input'].includes(ae.id) && ae.value) {
+          ae.value = '';
+          ae.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+      }
+      if (e.key === 'Enter' && state.confirm) { e.preventDefault(); closeConfirm(true); return; }
+      if (e.key === 'Enter' && state.helpOpen) { e.preventDefault(); toggleHelp(false); return; }
+      if (e.key === 'F1') { e.preventDefault(); toggleHelp(); return; }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || e.altKey) return;
+      if (e.key === '/' || e.key === '?') { e.preventDefault(); toggleHelp(); return; }
+      if (e.key === ',') { e.preventDefault(); const sh = $('#shell'); if (sh && !sh.classList.contains('hidden')) go('settings'); return; }
+      const navMap = { '1': 'play', '2': 'skin', '3': 'modpacks', '4': 'versions', '5': 'settings', '6': 'extras' };
+      if (navMap[e.key]) {
+        e.preventDefault();
+        const sh = $('#shell');
+        if (sh && !sh.classList.contains('hidden')) go(navMap[e.key]);
+        return;
+      }
+      if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        if (!focusSearchField()) toast(t('palette.notOnPage'), 'info');
+      }
     });
 
     state.config = await window.lagon.getConfig();

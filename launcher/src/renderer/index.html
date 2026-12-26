@@ -112,12 +112,22 @@
           </button>
         </nav>
         <div class="side-foot">
+          <button class="side-lang side-cmd-btn" id="side-cmd" type="button">
+            <span class="nav-ico" data-ico="search"></span>
+            <span data-i18n="palette.button"></span>
+            <span class="side-lang-code">Ctrl K</span>
+          </button>
           <button class="side-lang" id="side-lang" type="button">
             <span class="nav-ico" data-ico="globe"></span>
             <span id="side-lang-label">Deutsch</span>
             <span class="side-lang-code" id="side-lang-code">DE</span>
           </button>
           <div class="side-ver"><span>Lagon Client</span><span id="side-version">v0.1.0</span></div>
+          <button class="side-lang side-help-btn" id="side-help" type="button" title="F1">
+            <span class="nav-ico" data-ico="help"></span>
+            <span data-i18n="settings.helpButton"></span>
+            <span class="side-lang-code">F1</span>
+          </button>
           <button class="update-pill hidden" id="update-pill" type="button" title=""></button>
         </div>
       </aside>
@@ -131,7 +141,11 @@
         <section class="page hidden" data-page="extras"></section>
       </main>
     </div>
+    <button id="scroll-top" class="scroll-top hidden" type="button" aria-label="Nach oben" title="Nach oben">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5V5M5.2 9.6L10 4.8l4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <div id="modal-root"></div>
+    <div id="toast-root" aria-live="polite"></div>
   </div>
 </div>
 

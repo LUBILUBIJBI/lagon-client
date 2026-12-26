@@ -10,6 +10,8 @@
   const autoLabel = document.getElementById('con-auto-label');
   const autoEl = document.getElementById('con-autoscroll');
   const clearBtn = document.getElementById('con-clear');
+  const copyBtn = document.getElementById('con-copy');
+  const filterInput = document.getElementById('con-filter');
   const MAX_LINES = 4000;
   let count = 0;
   let lang = 'de';
@@ -18,6 +20,7 @@
   const I18N = {
     de: {
       autoScroll: 'Auto-Scroll', clear: 'Leeren', ready: 'Bereit',
+      filterPh: 'Logs filtern…', copy: 'Kopieren', copied: 'Kopiert!',
       empty: 'Noch keine Logs – starte das Spiel, um die Konsole zu füllen.',
       hint: 'Logs werden für die aktuelle Sitzung angezeigt (max. 4000 Zeilen)',
       lines: (n) => n + (n === 1 ? ' Zeile' : ' Zeilen'),
@@ -34,6 +37,7 @@
     },
     en: {
       autoScroll: 'Auto-Scroll', clear: 'Clear', ready: 'Ready',
+      filterPh: 'Filter logs…', copy: 'Copy', copied: 'Copied!',
       empty: 'No logs yet – start the game to fill the console.',
       hint: 'Logs are shown for the current session (max. 4000 lines)',
       lines: (n) => n + (n === 1 ? ' line' : ' lines'),
@@ -50,6 +54,7 @@
     },
     zh: {
       autoScroll: '自动滚动', clear: '清空', ready: '就绪',
+      filterPh: '筛选日志…', copy: '复制', copied: '已复制！',
       empty: '还没有日志 – 启动游戏以填充控制台。',
       hint: '日志仅显示当前会话（最多 4000 行）',
       lines: (n) => n + ' 行',
@@ -76,6 +81,8 @@
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
     if (autoLabel) autoLabel.textContent = d.autoScroll;
     if (clearBtn) clearBtn.textContent = d.clear;
+    if (copyBtn) copyBtn.textContent = d.copy;
+    if (filterInput) filterInput.placeholder = d.filterPh;
     if (!count) {
       if (emptyEl) emptyEl.textContent = d.empty;
     }
@@ -101,8 +108,26 @@
     return '';
   }
 
+  function visibleCount() {
+    let n = 0;
+    for (const el of logsEl.children) if (!el.classList.contains('filtered')) n++;
+    return n;
+  }
+
   function updateCount() {
-    if (countEl) countEl.textContent = dict().lines(count);
+    if (!countEl) return;
+    const q = filterInput ? filterInput.value.trim() : '';
+    if (q) countEl.textContent = dict().lines(visibleCount()) + ' / ' + dict().lines(count);
+    else countEl.textContent = dict().lines(count);
+  }
+
+  function applyFilter() {
+    const q = filterInput ? filterInput.value.trim().toLowerCase() : '';
+    for (const el of logsEl.children) {
+      const hay = el.dataset.search || '';
+      el.classList.toggle('filtered', !!q && !hay.includes(q));
+    }
+    updateCount();
   }
 
   function addLine(entry) {
@@ -118,6 +143,10 @@
     txt.textContent = entry.line;
     div.appendChild(ts);
     div.appendChild(txt);
+    div.dataset.search = entry.line.toLowerCase();
+    if (filterInput && filterInput.value.trim()) {
+      div.classList.toggle('filtered', !div.dataset.search.includes(filterInput.value.trim().toLowerCase()));
+    }
     logsEl.appendChild(div);
     count += 1;
     while (logsEl.childElementCount > MAX_LINES) {
@@ -155,9 +184,25 @@
     clearBtn.addEventListener('click', () => {
       api.clear().then(reset).catch(() => {});
     });
+    if (filterInput) filterInput.addEventListener('input', applyFilter);
+    if (copyBtn) copyBtn.addEventListener('click', () => {
+      const lines = Array.from(logsEl.children)
+        .filter((el) => !el.classList.contains('filtered'))
+        .map((el) => el.textContent.replace(/\s+/g, ' ').trim())
+        .join('\n');
+      if (!lines) return;
+      const done = () => {
+        const d = dict();
+        copyBtn.textContent = d.copied;
+        setTimeout(() => { copyBtn.textContent = dict().copy; }, 1400);
+      };
+      if (api.copy) api.copy(lines).then(done).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(lines).then(done).catch(() => {});
+    });
     const loadLogs = () => api.getLogs().then((list) => {
       reset();
       (list || []).forEach(addLine);
+      applyFilter();
     }).catch(() => {});
     if (api.getLang) {
       api.getLang().then((next) => {

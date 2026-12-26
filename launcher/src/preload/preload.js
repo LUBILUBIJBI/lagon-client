@@ -11,6 +11,7 @@ function on(channel, callback) {
 contextBridge.exposeInMainWorld('lagon', {
   // config & system
   getConfig: () => ipcRenderer.invoke('config:get'),
+  copyText: (text) => ipcRenderer.invoke('app:copy-text', text),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   getAssetUrls: () => ipcRenderer.invoke('assets:urls'),

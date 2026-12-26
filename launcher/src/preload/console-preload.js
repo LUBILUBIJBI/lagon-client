@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('lagonConsole', {
   getLogs: () => ipcRenderer.invoke('console:get'),
   getLang: () => ipcRenderer.invoke('console:lang'),
   clear: () => ipcRenderer.invoke('console:clear'),
+  copy: (text) => ipcRenderer.invoke('app:copy-text', text),
   close: () => window.close(),
   onLog: (callback) => {
     const listener = (_event, entry) => callback(entry);
