@@ -58,7 +58,12 @@ let triggerBackgroundUpdateCheck = null;
 let consoleWin = null;
 let consoleLogs = [];
 const CONSOLE_LOG_MAX = 4000;
-let consoleState = { running: false, launching: false, pid: null, version: null, label: 'Bereit' };
+let consoleState = { running: false, launching: false, pid: null, version: null, phase: 'idle', label: 'Bereit' };
+
+function consoleTr(de, en, zh) {
+  const lang = (store && store.data && store.data.language) || 'de';
+  return lang === 'en' ? en : lang === 'zh' ? zh : de;
+}
 
 function pushConsoleLog(line, kind = 'game') {
   const text = String(line == null ? '' : line).replace(/\r$/, '');
@@ -101,10 +106,14 @@ function createConsoleWindow() {
     show: false,
     frame: true,
     autoHideMenuBar: true,
+    minimizable: true,
+    maximizable: true,
+    resizable: true,
+    skipTaskbar: false,
+    center: true,
     backgroundColor: '#0b0507',
     title: 'Lagon Console',
     icon: assetPath('icon.ico'),
-    parent: win && !win.isDestroyed() ? win : undefined,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'console-preload.js'),
       contextIsolation: true,
@@ -305,6 +314,9 @@ function registerIpc() {
       if (key === null || (store.data.installed && store.data.installed[key])) clean.selectedVersion = key;
     }
     store.set(clean);
+    if ('language' in clean && consoleWin && !consoleWin.isDestroyed()) {
+      try { consoleWin.webContents.send('console:lang', clean.language); } catch { /* ignore */ }
+    }
     if ('gameDir' in clean) {
       refreshInstalled();
       return publicConfig();
@@ -1002,6 +1014,7 @@ function registerIpc() {
   // Spiel starten
   // -------------------------------------------------------------------------
   ipcMain.handle('console:open', () => { createConsoleWindow(); return true; });
+  ipcMain.handle('console:lang', () => (store && store.data && store.data.language) || 'de');
   ipcMain.handle('console:get', () => consoleLogs);
   ipcMain.handle('console:clear', () => {
     consoleLogs = [];
@@ -1072,11 +1085,19 @@ function registerIpc() {
     try {
     const gameDir = paths.resolveGameDir(store.data);
     resetConsoleLogs([
-      `[Lagon] Starte Minecraft ${info.mcVersion}${info.fabric ? ' (Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') + ')' : ' (Vanilla)'} …`,
-      `[Lagon] Profil: ${profile.name} (${profile.type === 'microsoft' ? 'Microsoft' : 'Offline'})`
+      consoleTr(
+        `[Lagon] Starte Minecraft ${info.mcVersion}${info.fabric ? ' (Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') + ')' : ' (Vanilla)'} …`,
+        `[Lagon] Starting Minecraft ${info.mcVersion}${info.fabric ? ' (Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') + ')' : ' (Vanilla)'} …`,
+        `[Lagon] 正在启动 Minecraft ${info.mcVersion}${info.fabric ? ' (Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') + ')' : ' (Vanilla)'} …`
+      ),
+      consoleTr(
+        `[Lagon] Profil: ${profile.name} (${profile.type === 'microsoft' ? 'Microsoft' : 'Offline'})`,
+        `[Lagon] Profile: ${profile.name} (${profile.type === 'microsoft' ? 'Microsoft' : 'Offline'})`,
+        `[Lagon] 档案: ${profile.name} (${profile.type === 'microsoft' ? 'Microsoft' : 'Offline'})`
+      )
     ]);
     try { character.saveCharacterFiles(paths.resolveGameDir(store.data), store.data.character || {}); } catch { /* nicht kritisch */ }
-    broadcastConsoleState({ running: false, launching: true, pid: null, version: info.mcVersion, label: 'Spiel wird gestartet…' });
+    broadcastConsoleState({ running: false, launching: true, pid: null, version: info.mcVersion, phase: 'launching', label: consoleTr('Spiel wird gestartet…', 'Starting game…', '正在启动游戏…') });
     if (store.data.showConsole !== false && !SMOKE) createConsoleWindow();
     gameLogCount = 0;
     gameLogWindowStart = Date.now();
@@ -1115,7 +1136,7 @@ function registerIpc() {
           : path.join(gameDir, 'versions', info.id, 'mods');
         const hasAnyMod = fs.existsSync(launchModsDir) && fs.readdirSync(launchModsDir).some((n) => /\.jar$/i.test(n) && !/^lagon-mods/i.test(n));
         if (hasAnyMod && !hasFabricApi(launchModsDir)) {
-          pushConsoleLog('[Lagon] Fabric API fehlt – wird automatisch nachinstalliert …', 'launcher');
+          pushConsoleLog(consoleTr('[Lagon] Fabric API fehlt – wird automatisch nachinstalliert …', '[Lagon] Fabric API missing – installing automatically …', '[Lagon] 缺少 Fabric API – 正在自动安装…'), 'launcher');
           await ensureFabricApi(gameDir, info.id, info, launchModsDir);
         }
       } catch { /* nicht kritisch */ }
@@ -1149,8 +1170,12 @@ function registerIpc() {
         const stopped = !!launchStoppedReason;
         launchStoppedReason = null;
         runningGame = null;
-        pushConsoleLog(`[Lagon] Spiel beendet (Code ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? ', gestoppt' : ''})`, 'launcher');
-        broadcastConsoleState({ running: false, launching: false, pid: null, label: stopped ? 'Spiel gestoppt' : 'Spiel beendet' });
+        pushConsoleLog(consoleTr(
+          `[Lagon] Spiel beendet (Code ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? ', gestoppt' : ''})`,
+          `[Lagon] Game exited (code ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? ', stopped' : ''})`,
+          `[Lagon] 游戏已退出 (代码 ${exitInfo && exitInfo.code != null ? exitInfo.code : '?'}${stopped ? '，已停止' : ''})`
+        ), 'launcher');
+        broadcastConsoleState({ running: false, launching: false, pid: null, phase: stopped ? 'stopped' : 'ended', label: stopped ? consoleTr('Spiel gestoppt', 'Game stopped', '游戏已停止') : consoleTr('Spiel beendet', 'Game exited', '游戏已退出') });
         send('game:state', { running: false, ...exitInfo, stopped });
       }
     });
@@ -1158,14 +1183,18 @@ function registerIpc() {
     if (cancelToken.cancelled && result.child) {
       try { result.child.kill(); } catch { /* ignore */ }
       launchingGame = null;
-      pushConsoleLog('[Lagon] Start abgebrochen.', 'launcher');
-      broadcastConsoleState({ running: false, launching: false, pid: null, label: 'Start abgebrochen' });
+      pushConsoleLog(consoleTr('[Lagon] Start abgebrochen.', '[Lagon] Launch cancelled.', '[Lagon] 启动已取消。'), 'launcher');
+      broadcastConsoleState({ running: false, launching: false, pid: null, phase: 'cancelled', label: consoleTr('Start abgebrochen', 'Launch cancelled', '启动已取消') });
       return { running: false, cancelled: true, pid: result.pid };
     }
     launchedPid = result.pid;
     if (earlyExit) {
-      pushConsoleLog(`[Lagon] Spiel wurde sofort beendet (Code ${earlyExit.code != null ? earlyExit.code : '?'}).`, 'launcher');
-      broadcastConsoleState({ running: false, launching: false, pid: null, label: 'Spiel sofort beendet' });
+      pushConsoleLog(consoleTr(
+        `[Lagon] Spiel wurde sofort beendet (Code ${earlyExit.code != null ? earlyExit.code : '?'}).`,
+        `[Lagon] Game exited immediately (code ${earlyExit.code != null ? earlyExit.code : '?'}).`,
+        `[Lagon] 游戏立即退出 (代码 ${earlyExit.code != null ? earlyExit.code : '?'})。`
+      ), 'launcher');
+      broadcastConsoleState({ running: false, launching: false, pid: null, phase: 'early', label: consoleTr('Spiel sofort beendet', 'Game exited immediately', '游戏立即退出') });
       const state = { running: false, pid: result.pid, code: earlyExit.code, signal: earlyExit.signal, early: true, tail: earlyExit.tail || [] };
       send('game:state', state);
       return state;
@@ -1177,13 +1206,17 @@ function registerIpc() {
       logFile: result.logFile
     };
     const state = { running: true, pid: result.pid, startedAt: runningGame.startedAt, memMb: result.plan.memMb };
-    pushConsoleLog(`[Lagon] Spiel gestartet · PID ${result.pid} · Speicher ${result.plan.memMb} MB`, 'launcher');
-    broadcastConsoleState({ running: true, launching: false, pid: result.pid, version: info.mcVersion, label: 'Spiel läuft' });
+    pushConsoleLog(consoleTr(
+      `[Lagon] Spiel gestartet · PID ${result.pid} · Speicher ${result.plan.memMb} MB`,
+      `[Lagon] Game started · PID ${result.pid} · Memory ${result.plan.memMb} MB`,
+      `[Lagon] 游戏已启动 · PID ${result.pid} · 内存 ${result.plan.memMb} MB`
+    ), 'launcher');
+    broadcastConsoleState({ running: true, launching: false, pid: result.pid, version: info.mcVersion, phase: 'running', label: consoleTr('Spiel läuft', 'Game running', '游戏运行中') });
     send('game:state', state);
     return state;
     } catch (err) {
-      pushConsoleLog(`[Lagon] Fehler beim Start: ${err && err.message ? err.message : err}`, 'launcher');
-      broadcastConsoleState({ running: false, launching: false, pid: null, label: 'Fehler beim Start' });
+      pushConsoleLog(consoleTr(`[Lagon] Fehler beim Start: ${err && err.message ? err.message : err}`, `[Lagon] Launch error: ${err && err.message ? err.message : err}`, `[Lagon] 启动错误: ${err && err.message ? err.message : err}`), 'launcher');
+      broadcastConsoleState({ running: false, launching: false, pid: null, phase: 'error', label: consoleTr('Fehler beim Start', 'Launch error', '启动错误') });
       if (cancelToken.cancelled) return { running: false, cancelled: true };
       throw err;
     } finally {
