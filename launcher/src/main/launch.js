@@ -217,7 +217,6 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
     const lagonJarName = mcVerStr.startsWith('26.3') ? 'lagon-mods-26.3.jar'
       : mcVerStr.startsWith('26.4') ? 'lagon-mods.jar'
       : mcVerStr.startsWith('1.21.11') ? 'lagon-mods-1.21.11.jar'
-      : mcVerStr.startsWith('1.20.1') ? 'lagon-mods-1.20.1.jar'
       : null;
     if (lagonJarName) {
       const lagonModsJar = path.join(gameDir, 'lagon-mods', lagonJarName);

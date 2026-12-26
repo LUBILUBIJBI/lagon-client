@@ -1926,13 +1926,19 @@
 
   function lagonSupportedVersion(mcVersion) {
     const v = String(mcVersion || '');
-    return v.startsWith('26.3') || v.startsWith('26.4') || v.startsWith('1.21.11') || v.startsWith('1.20.1');
+    return v.startsWith('26.3') || v.startsWith('26.4') || v.startsWith('1.21.11');
+  }
+
+  function isCreate120Version(mcVersion) {
+    return String(mcVersion || '').startsWith('1.20.');
   }
 
   function packSettingsHtml(p) {
     const key = p.key || p.id;
     const lagonOn = p.lagonMods !== false;
     const lagonSupported = lagonSupportedVersion(p.mcVersion);
+    const lagonHint = isCreate120Version(p.mcVersion) ? t('modpacks.lagon120Hint')
+      : lagonSupported ? t('modpacks.lagonModsHint') : t('modpacks.lagonUnsupportedHint');
     const lagonBtn = lagonSupported
       ? `<button class="btn ${lagonOn ? 'btn-cyan' : 'btn-ghost'} btn-sm" type="button" data-pack-lagon="${escapeHtml(key)}" data-lagon-on="${lagonOn ? '1' : '0'}">${lagonOn ? ICONS.check : ''}<span>${escapeHtml(lagonOn ? t('modpacks.lagonOn') : t('modpacks.lagonOff'))}</span></button>`
       : `<button class="btn btn-ghost btn-sm" type="button" disabled><span>${escapeHtml(t('modpacks.lagonUnavailable'))}</span></button>`;
@@ -1943,11 +1949,11 @@
       <div class="pack-setting-row">
         <div class="set-txt">
           <div class="set-title">${escapeHtml(t('modpacks.lagonMods'))}</div>
-          <p class="set-sub">${escapeHtml(lagonSupported ? t('modpacks.lagonModsHint') : t('modpacks.lagonUnsupportedHint'))}</p>
+          <p class="set-sub">${escapeHtml(lagonHint)}</p>
         </div>
         ${lagonBtn}
       </div>
-      <p class="skin-hint">${escapeHtml(lagonSupported ? t('modpacks.lagonVanillaHint') : t('modpacks.lagonUnsupportedHint'))}</p>
+      ${lagonSupported ? `<p class="skin-hint">${escapeHtml(t('modpacks.lagonVanillaHint'))}</p>` : ''}
       <div class="pack-setting-row pack-danger-row">
         <div class="set-txt">
           <div class="set-title">${escapeHtml(t('modpacks.remove'))}</div>
@@ -1965,6 +1971,9 @@
 
     if (selected) {
       const key = selected.key || selected.id;
+      const notice = isCreate120Version(selected.mcVersion)
+        ? `<div class="mods-msg modpack-notice">${escapeHtml(t('modpacks.lagon120Hint'))}</div>`
+        : `${mp.msg ? `<div class="mods-msg${mp.msg.cls ? ' ' + mp.msg.cls : ''}">${escapeHtml(mp.msg.text)}</div>` : ''}`;
       const tab = mp.detailTab || 'mods';
       const installedCount = state.mods.key === key && Array.isArray(state.mods.list.installed)
         ? (state.mods.list.installed.length + (state.mods.list.disabled || []).length)
@@ -2003,7 +2012,7 @@
           <p>${escapeHtml(t('modpacks.sub'))}</p>
         </div>
         ${head}
-        ${mp.msg ? `<div class="mods-msg${mp.msg.cls ? ' ' + mp.msg.cls : ''}">${escapeHtml(mp.msg.text)}</div>` : ''}
+        ${notice}
         <div class="mods-mount" data-pack-mount="${escapeHtml(key)}"></div>`;
     }
 

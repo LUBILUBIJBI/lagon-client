@@ -1384,3 +1384,5 @@ img { -webkit-user-drag: none; }
 .gift-actions .btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 12.5px; }
 .gift-actions .btn svg { width: 15px; height: 15px; }
 .gift-card .task-box { margin-top: 0; }
+
+.modpack-notice { margin: 0 0 12px; }

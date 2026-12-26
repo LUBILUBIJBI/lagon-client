@@ -1174,7 +1174,6 @@ function registerIpc() {
         const lagonJarName = mcVer.startsWith('26.3') ? 'lagon-mods-26.3.jar'
           : mcVer.startsWith('26.4') ? 'lagon-mods.jar'
           : mcVer.startsWith('1.21.11') ? 'lagon-mods-1.21.11.jar'
-          : mcVer.startsWith('1.20.1') ? 'lagon-mods-1.20.1.jar'
           : null;
         const lagonSupported = !!lagonJarName;
         // Modpack-Instanzen: versions/<key>/game/mods (Fabric scannt den Ordner automatisch)
