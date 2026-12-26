@@ -12,6 +12,7 @@ const DEFAULTS = {
   gameDir: null,             // null = %APPDATA%\.lagon
   memory: { auto: true, mb: null },
   showConsole: true,          // Konsolen-Fenster beim Spielstart automatisch anzeigen
+  visualQuality: 'max',       // 'off' | 'low' | 'medium' | 'high' | 'max' -- Launcher-Effekte
   versions: [],
   installed: {},             // instanceKey -> { id, mcVersion, fabric, loaderVersion, installedAt }
   selectedVersion: null,     // instanceKey

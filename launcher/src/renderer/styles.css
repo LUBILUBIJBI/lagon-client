@@ -1846,3 +1846,104 @@ img { -webkit-user-drag: none; }
   to { transform: scale(3.2); opacity: 0; }
 }
 .btn-play, .btn-primary, .btn-cyan, .btn-ms { position: relative; overflow: hidden; }
+
+/* ==========================================================================
+   MAX-Level Effekte + Qualitaetsstufen (Aus / Niedrig / Mittel / Hoch / Max)
+   ========================================================================== */
+
+.fx-ribbon {
+  position: absolute; left: -18%; width: 136%; height: 180px; border-radius: 50%;
+  filter: blur(46px); pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 70, 45, 0.20) 24%, rgba(255, 190, 50, 0.16) 52%, rgba(255, 90, 50, 0.16) 74%, transparent 100%);
+  will-change: transform, opacity;
+}
+.fx-ribbon.r1 { top: 14%; transform: rotate(-8deg); animation: ribbonDriftA 18s ease-in-out infinite alternate; }
+.fx-ribbon.r2 { bottom: 4%; transform: rotate(7deg); background: linear-gradient(90deg, transparent 0%, rgba(255, 200, 61, 0.16) 30%, rgba(255, 80, 45, 0.16) 62%, transparent 100%); animation: ribbonDriftB 24s ease-in-out infinite alternate; }
+@keyframes ribbonDriftA {
+  0% { transform: translate3d(-4%, 0, 0) rotate(-8deg) scaleY(0.9); opacity: 0.55; }
+  100% { transform: translate3d(6%, 30px, 0) rotate(-5deg) scaleY(1.15); opacity: 0.95; }
+}
+@keyframes ribbonDriftB {
+  0% { transform: translate3d(5%, 0, 0) rotate(7deg) scaleY(1.05); opacity: 0.65; }
+  100% { transform: translate3d(-5%, -26px, 0) rotate(4deg) scaleY(0.88); opacity: 0.95; }
+}
+.fx-spot {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(520px circle at var(--sx, 60%) var(--sy, 35%), rgba(255, 190, 80, 0.12), rgba(255, 90, 45, 0.055) 36%, transparent 66%);
+  transition: opacity 0.5s ease;
+  mix-blend-mode: screen;
+}
+.visual-level-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.visual-seg { flex-wrap: wrap; }
+.visual-seg .seg-btn { min-width: 74px; }
+
+/* MAX: alles an, staerkere Glows/Parallax/Partikel */
+html[data-fx="max"] #fx {
+  transform: translate3d(calc(var(--mx, 0) * 24px), calc(var(--my, 0) * 18px), 0);
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+html[data-fx="max"] .fx-spot { opacity: 1; }
+html[data-fx="max"] .fx-orb { filter: blur(78px); }
+html[data-fx="max"] .fx-orb.orb-a { opacity: 0.68; animation-duration: 13s; }
+html[data-fx="max"] .fx-orb.orb-b { opacity: 0.60; animation-duration: 17s; }
+html[data-fx="max"] .fx-orb.orb-c { opacity: 0.72; animation-duration: 20s; }
+html[data-fx="max"] .fx-ribbon { filter: blur(38px); }
+html[data-fx="max"] .fx-beam { background: linear-gradient(90deg, transparent, rgba(255, 210, 90, 0.10) 42%, rgba(255, 130, 60, 0.08) 58%, transparent); animation-duration: 10s; }
+html[data-fx="max"] .fx-embers i { width: 5px; height: 5px; }
+html[data-fx="max"] .page > * { animation-duration: 0.52s; }
+html[data-fx="max"] .card { box-shadow: 0 28px 60px -30px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 200, 61, 0.05), inset 0 1px 0 rgba(255, 235, 205, 0.07); }
+html[data-fx="max"] .card:hover { border-color: rgba(255, 200, 61, 0.34); box-shadow: 0 32px 70px -32px rgba(0, 0, 0, 1), 0 0 42px -18px rgba(255, 110, 40, 0.65), inset 0 1px 0 rgba(255, 240, 215, 0.10); }
+html[data-fx="max"] .play-grid > .card:hover { transform: translateY(-4px) scale(1.003); }
+html[data-fx="max"] .hero::before { filter: saturate(1.18) brightness(1.06); }
+html[data-fx="max"] .hero::after { animation-duration: 7s; }
+html[data-fx="max"] .btn-play:not(:disabled) { animation-duration: 5s, 2.6s; }
+html[data-fx="max"] .btn-play:not(:disabled)::after { animation-duration: 4.2s; }
+html[data-fx="max"] .page-head h2, html[data-fx="max"] .hero-title { filter: drop-shadow(0 0 14px rgba(255, 150, 50, 0.22)); }
+html[data-fx="max"] .nav-item:hover { background: rgba(255, 200, 61, 0.10); box-shadow: 0 0 26px -14px rgba(255, 140, 50, 0.8); }
+html[data-fx="max"] .sidebar::after { animation-duration: 7.5s; }
+html[data-fx="max"] .tb-brand { filter: drop-shadow(0 0 10px rgba(255, 150, 50, 0.25)); }
+
+/* HOCH: fast alles, ohne Cursor-Spot und ohne die schweren Ribbons */
+html[data-fx="high"] #fx { transform: translate3d(calc(var(--mx, 0) * 18px), calc(var(--my, 0) * 13px), 0); }
+html[data-fx="high"] .fx-ribbon { display: none; }
+html[data-fx="high"] .fx-spot { opacity: 0.55; }
+html[data-fx="high"] .fx-orb { filter: blur(84px); }
+
+/* MITTEL: ruhiger, keine Endlos-Animationen, weniger Effekte */
+html[data-fx="medium"] #fx { transform: none; }
+html[data-fx="medium"] .fx-ribbon, html[data-fx="medium"] .fx-spot,
+html[data-fx="medium"] .fx-embers, html[data-fx="medium"] .fx-beam { display: none; }
+html[data-fx="medium"] .fx-orb { animation: none !important; opacity: 0.42; filter: blur(84px); }
+html[data-fx="medium"] .fx-grid { animation: none !important; opacity: 0.35; }
+html[data-fx="medium"] .tb-brand, html[data-fx="medium"] .tb-brand img, html[data-fx="medium"] #app::after,
+html[data-fx="medium"] .sidebar::before, html[data-fx="medium"] .sidebar::after, html[data-fx="medium"] .side-lang-code,
+html[data-fx="medium"] .nav-item.active, html[data-fx="medium"] .nav-item.active::before, html[data-fx="medium"] .nav-item.active .nav-ico,
+html[data-fx="medium"] .page-head::before, html[data-fx="medium"] .page-head h2, html[data-fx="medium"] .hero-title,
+html[data-fx="medium"] .hero::before, html[data-fx="medium"] .hero::after, html[data-fx="medium"] .hero-mark,
+html[data-fx="medium"] .chip .dot, html[data-fx="medium"] .status-dot, html[data-fx="medium"] .version-box .v-ico,
+html[data-fx="medium"] .btn-play, html[data-fx="medium"] .btn-play::after, html[data-fx="medium"] .btn-play svg,
+html[data-fx="medium"] #continue-btn, html[data-fx="medium"] .avatar::after, html[data-fx="medium"] .onb-logo,
+html[data-fx="medium"] .onb-glow, html[data-fx="medium"] .onb-watermark, html[data-fx="medium"] #onb-title,
+html[data-fx="medium"] #continue-btn::after, html[data-fx="medium"] .pulse, html[data-fx="medium"] .update-pill:not(.hidden) {
+  animation: none !important;
+}
+html[data-fx="medium"] .play-grid > .card:hover, html[data-fx="medium"] .card:hover { transform: none; }
+
+/* NIEDRIG: kein Hintergrund-FX, keine Einblend-Animationen, nur simple Hover-Transitions */
+html[data-fx="low"] #fx { display: none !important; }
+html[data-fx="low"] *, html[data-fx="low"] *::before, html[data-fx="low"] *::after { animation: none !important; }
+html[data-fx="low"] .card, html[data-fx="low"] .mod-row, html[data-fx="low"] .mod-result,
+html[data-fx="low"] .gift-card, html[data-fx="low"] .lang-card, html[data-fx="low"] .nav-item,
+html[data-fx="low"] .version-box { transition-duration: 0.08s !important; }
+html[data-fx="low"] .card, html[data-fx="low"] .play-grid > .card:hover { box-shadow: 0 14px 30px -24px rgba(0, 0, 0, 0.8) !important; transform: none !important; }
+html[data-fx="low"] .fx-spot, html[data-fx="low"] .fx-embers, html[data-fx="low"] .fx-beam, html[data-fx="low"] .fx-ribbon, html[data-fx="low"] .fx-grid, html[data-fx="low"] .fx-orb { display: none !important; }
+
+/* AUS: alle Animationen und Transitions aus, maximale Performance */
+html[data-fx="off"] #fx { display: none !important; }
+html[data-fx="off"] *, html[data-fx="off"] *::before, html[data-fx="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-fx="off"] .card, html[data-fx="off"] .play-grid > .card:hover { box-shadow: 0 10px 24px -22px rgba(0, 0, 0, 0.75) !important; transform: none !important; }
+html[data-fx="off"] .page-head h2, html[data-fx="off"] #onb-title, html[data-fx="off"] .hero-title, html[data-fx="off"] .tb-brand { filter: none !important; }

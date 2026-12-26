@@ -27,6 +27,7 @@
     errors: {},
     game: { running: false, launching: false, stopping: false, pid: null, startedAt: null, error: null, lastExit: null, lastLog: '', cancelled: false },
     playMenuOpen: false,
+    visualQuality: 'max',
     ms: { open: false, phase: 'idle', data: null, error: null },
     skin: {
       msg: null,            // { text, cls: '' | 'error' | 'info' }
@@ -948,6 +949,26 @@
         <div class="card settings-card col">
           <div class="set-row">
             <div class="set-txt">
+              <div class="set-title">${escapeHtml(t('settings.visualTitle'))}</div>
+              <p class="set-sub">${escapeHtml(t('settings.visualSub'))}</p>
+            </div>
+            <div class="seg visual-seg" role="group">
+              ${['off', 'low', 'medium', 'high', 'max'].map((q) => {
+                const on = (cfg.visualQuality || 'max') === q;
+                const key = q === 'off' ? 'visualOff' : q === 'low' ? 'visualLow' : q === 'medium' ? 'visualMedium' : q === 'high' ? 'visualHigh' : 'visualMax';
+                return `<button class="seg-btn${on ? ' active' : ''}" type="button" data-visual="${q}">${escapeHtml(t('settings.' + key))}</button>`;
+              }).join('')}
+            </div>
+          </div>
+          <div class="visual-level-row">
+            <span class="chip plain">${escapeHtml(t('settings.visualCurrent', { level: t('settings.' + ((cfg.visualQuality || 'max') === 'off' ? 'visualOff' : (cfg.visualQuality || 'max') === 'low' ? 'visualLow' : (cfg.visualQuality || 'max') === 'medium' ? 'visualMedium' : (cfg.visualQuality || 'max') === 'high' ? 'visualHigh' : 'visualMax')) }))}</span>
+            <span class="chip gold">${escapeHtml(t('settings.visualHint'))}</span>
+          </div>
+        </div>
+
+        <div class="card settings-card col">
+          <div class="set-row">
+            <div class="set-txt">
               <div class="set-title">${escapeHtml(t('settings.memoryTitle'))}</div>
               <p class="set-sub">${escapeHtml(t('settings.memorySub'))}</p>
             </div>
@@ -1046,6 +1067,16 @@
         state.lang = next;
         state.config = await window.lagon.setConfig({ language: next });
         refreshAll();
+      });
+    });
+
+    $$('[data-visual]', page).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const next = btn.dataset.visual;
+        if ((state.config && state.config.visualQuality || 'max') === next) return;
+        applyVisualQuality(next);
+        state.config = await window.lagon.setConfig({ visualQuality: next });
+        if (state.page === 'settings') renderPage('settings');
       });
     });
 
@@ -3402,8 +3433,17 @@
   // ------------------------------------------------------------------------
   // Visuelle Effekte: Parallax + Klick-Ripple
   // ------------------------------------------------------------------------
+  function applyVisualQuality(q) {
+    const valid = ['off', 'low', 'medium', 'high', 'max'];
+    const val = valid.includes(q) ? q : 'max';
+    state.visualQuality = val;
+    document.documentElement.setAttribute('data-fx', val);
+    return val;
+  }
+
   function initVisualFx() {
     const fx = $('#fx');
+    const root = document.documentElement;
     let raf = 0;
     document.addEventListener('pointermove', (e) => {
       if (!fx) return;
@@ -3414,6 +3454,8 @@
         const y = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
         fx.style.setProperty('--mx', x.toFixed(3));
         fx.style.setProperty('--my', y.toFixed(3));
+        root.style.setProperty('--sx', e.clientX + 'px');
+        root.style.setProperty('--sy', e.clientY + 'px');
       });
     }, { passive: true });
     document.addEventListener('pointerdown', (e) => {
@@ -3451,6 +3493,7 @@
     });
 
     state.config = await window.lagon.getConfig();
+    applyVisualQuality(state.config && state.config.visualQuality);
     state.appInfo = await window.lagon.getAppInfo();
     state.systemInfo = await window.lagon.getSystemInfo();
     state.pathsInfo = await window.lagon.getPathsInfo();

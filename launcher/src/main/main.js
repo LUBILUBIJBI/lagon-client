@@ -310,6 +310,9 @@ function registerIpc() {
     if ('showConsole' in patch) {
       clean.showConsole = !!patch.showConsole;
     }
+    if (typeof patch.visualQuality === 'string' && ['off', 'low', 'medium', 'high', 'max'].includes(patch.visualQuality)) {
+      clean.visualQuality = patch.visualQuality;
+    }
     if ('selectedVersion' in patch) {
       const key = patch.selectedVersion;
       if (key === null || (store.data.installed && store.data.installed[key])) clean.selectedVersion = key;
