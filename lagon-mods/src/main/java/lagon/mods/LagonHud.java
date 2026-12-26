@@ -9,7 +9,6 @@ import java.util.Locale;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -61,7 +60,7 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ allgemeine Helfer
 
-    private static void fillRound(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color) {
+    private static void fillRound(LagonGraphics g, int x, int y, int w, int h, int radius, int color) {
         if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
         int r = Math.max(0, Math.min(radius, Math.min(w / 2, h / 2)));
         if (r == 0) {
@@ -81,23 +80,23 @@ public final class LagonHud {
         return LagonModsClient.hudBgEnabled ? LagonModsClient.hudBgArgb() : 0x66000000;
     }
 
-    private static void txt(GuiGraphicsExtractor g, String text, int x, int y, int color) {
+    private static void txt(LagonGraphics g, String text, int x, int y, int color) {
         g.text(Minecraft.getInstance().font, text, x, y, color, true);
     }
 
-    private static void txtC(GuiGraphicsExtractor g, String text, int x, int y, int w, int h, int color) {
+    private static void txtC(LagonGraphics g, String text, int x, int y, int w, int h, int color) {
         Font font = Minecraft.getInstance().font;
         g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 8) / 2, color, true);
     }
 
-    private static void push(GuiGraphicsExtractor g, float x, float y, float scale) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(scale, scale);
+    private static void push(LagonGraphics g, float x, float y, float scale) {
+        g.pushMatrix();
+        g.translate(x, y);
+        g.scale(scale, scale);
     }
 
-    private static void pop(GuiGraphicsExtractor g) {
-        g.pose().popMatrix();
+    private static void pop(LagonGraphics g) {
+        g.popMatrix();
     }
 
     private static float clamp(float v, float min, float max) {
@@ -111,7 +110,7 @@ public final class LagonHud {
         return new int[] { x, y };
     }
 
-    private static void editorBox(GuiGraphicsExtractor g, Font font, String id, String label, int x, int y,
+    private static void editorBox(LagonGraphics g, Font font, String id, String label, int x, int y,
                                   int wLocal, int hLocal, float scale, String hoverId, String dragId) {
         int w = Math.max(1, Math.round(wLocal * scale));
         int h = Math.max(1, Math.round(hLocal * scale));
@@ -134,22 +133,22 @@ public final class LagonHud {
     // ------------------------------------------------------------ Einstieg
 
     /** Normales HUD (nur ohne offenes Menü). */
-    public static void renderAll(GuiGraphicsExtractor g) {
+    public static void renderAll(LagonGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || mc.level == null || mc.gui == null) return;
-        if (mc.gui.screen() != null) return;
+        if (mc == null || mc.player == null || mc.level == null) return;
+        if (LagonCompat.screen(mc) != null) return;
         if (mc.options == null) return;
         render(g, mc, false, null, null);
     }
 
     /** HUD-Editor: zeigt alle Module mit Rahmen, auch während das Lagon-Menü offen ist. */
-    public static void renderEditor(GuiGraphicsExtractor g, String hoverId, String dragId) {
+    public static void renderEditor(LagonGraphics g, String hoverId, String dragId) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return;
         render(g, mc, true, hoverId, dragId);
     }
 
-    private static void render(GuiGraphicsExtractor g, Minecraft mc, boolean editor, String hoverId, String dragId) {
+    private static void render(LagonGraphics g, Minecraft mc, boolean editor, String hoverId, String dragId) {
         Font font = mc.font;
         LagonModsClient.ensureFpsBoost(mc);
         float scale = clamp(LagonModsClient.hudScale, 0.5f, 2.0f);
@@ -328,7 +327,7 @@ public final class LagonHud {
         // ---- Minecraft-Zeit (Tag + Uhrzeit)
         if (LagonModsClient.gameTimeEnabled && mc.level != null) {
             try {
-                long t = mc.level.getOverworldClockTime();
+                long t = LagonCompat.overworldClockTime(mc.level);
                 long day = Math.floorDiv(t, 24000L) + 1L;
                 long tod = Math.floorMod(t, 24000L);
                 int hours = (int) ((tod / 1000L + 6L) % 24L);
@@ -365,7 +364,7 @@ public final class LagonHud {
         if (LagonModsClient.biomeEnabled && player != null && mc.level != null) {
             String biome = "?";
             try {
-                String reg = mc.level.getBiome(player.blockPosition()).getRegisteredName();
+                String reg = LagonCompat.biomeName(mc.level, player.blockPosition());
                 int idx = reg.indexOf(':');
                 String raw = idx >= 0 ? reg.substring(idx + 1) : reg;
                 raw = raw.replace('_', ' ');
@@ -529,7 +528,7 @@ public final class LagonHud {
                 int shown = 0;
                 for (MobEffectInstance eff : player.getActiveEffects()) {
                     if (shown >= 8) break;
-                    String name = eff.getEffect().value().getDisplayName().getString();
+                    String name = LagonCompat.effectName(eff);
                     int amp = eff.getAmplifier();
                     String lvl = amp <= 0 ? "" : (amp == 1 ? " II" : amp == 2 ? " III" : amp == 3 ? " IV" : " " + (amp + 1));
                     String dur;
@@ -679,8 +678,7 @@ public final class LagonHud {
             java.util.List<Integer> cols = new java.util.ArrayList<>();
             for (String idStr : items) {
                 try {
-                    net.minecraft.resources.Identifier rl = net.minecraft.resources.Identifier.parse(idStr);
-                    net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(rl);
+                    net.minecraft.world.item.Item item = LagonCompat.itemById(idStr);
                     if (item == null) continue;
                     String name = new ItemStack(item).getHoverName().getString();
                     int count = countItem(player, item);
@@ -703,7 +701,7 @@ public final class LagonHud {
     private static final String[] HEART_MASK = { "0110110", "1111111", "1111111", "0111110", "0011100", "0001000" };
     private static final String[] FOOD_MASK = { "0011100", "0111110", "0111110", "0011100", "0001100", "0000100" };
 
-    private static void drawPixelIcon(GuiGraphicsExtractor g, int x, int y, String[] mask, int full, int empty, int state) {
+    private static void drawPixelIcon(LagonGraphics g, int x, int y, String[] mask, int full, int empty, int state) {
         for (int r = 0; r < mask.length; r++) {
             String row = mask[r];
             for (int c = 0; c < row.length(); c++) {
@@ -714,7 +712,7 @@ public final class LagonHud {
         }
     }
 
-    private static void renderHearts(GuiGraphicsExtractor g, Minecraft mc, Font font, LocalPlayer player, float scale,
+    private static void renderHearts(LagonGraphics g, Minecraft mc, Font font, LocalPlayer player, float scale,
                                      boolean editor, String hoverId, String dragId) {
         int totalH = LagonModsClient.heartsMaxHearts == 20 ? 20 : 10;
         boolean hunger = LagonModsClient.heartsShowHunger;
@@ -804,12 +802,12 @@ public final class LagonHud {
         return total;
     }
 
-    private static void lineModule(GuiGraphicsExtractor g, Minecraft mc, Font font, String id, String text, int color,
+    private static void lineModule(LagonGraphics g, Minecraft mc, Font font, String id, String text, int color,
                                    int defY, boolean rightAlign, float scale, boolean editor, String hoverId, String dragId) {
         simpleModule(g, mc, font, id, new String[] { text }, new int[] { color }, defY, rightAlign, scale, editor, hoverId, dragId);
     }
 
-    private static void simpleModule(GuiGraphicsExtractor g, Minecraft mc, Font font, String id, String[] lines, int[] colors,
+    private static void simpleModule(LagonGraphics g, Minecraft mc, Font font, String id, String[] lines, int[] colors,
                                      int defY, boolean rightAlign, float scale, boolean editor, String hoverId, String dragId) {
         if (lines == null || lines.length == 0) return;
         int w = 0;
@@ -842,13 +840,13 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ Text-Module
 
-    private static void drawTextBox(GuiGraphicsExtractor g, Font font, String text, int color) {
+    private static void drawTextBox(LagonGraphics g, Font font, String text, int color) {
         int w = font.width(text) + 8;
         fillRound(g, 0, 0, w, 14, 3, boxColor());
         txt(g, text, 4, 3, color);
     }
 
-    private static void drawCoordsBox(GuiGraphicsExtractor g, Font font, String line1, String line2) {
+    private static void drawCoordsBox(LagonGraphics g, Font font, String line1, String line2) {
         int w = font.width(line1);
         if (line2 != null) w = Math.max(w, font.width(line2));
         int h = line2 != null ? 24 : 14;
@@ -857,7 +855,7 @@ public final class LagonHud {
         if (line2 != null) txt(g, line2, 4, 13, GOLD);
     }
 
-    private static void drawCpsBox(GuiGraphicsExtractor g, Font font) {
+    private static void drawCpsBox(LagonGraphics g, Font font) {
         String text = "LMB " + LagonModsClient.getCps(true) + "  RMB " + LagonModsClient.getCps(false);
         int w = font.width(text) + 8;
         fillRound(g, 0, 0, w, 14, 3, boxColor());
@@ -866,12 +864,12 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ Keystrokes
 
-    private static void keyBox(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, String label, boolean pressed) {
+    private static void keyBox(LagonGraphics g, Font font, int x, int y, int w, int h, String label, boolean pressed) {
         fillRound(g, x, y, w, h, 3, pressed ? GOLD : boxColor());
         txtC(g, label, x, y, w, h, pressed ? DARK : TEXT);
     }
 
-    private static void drawCompactKeystrokes(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+    private static void drawCompactKeystrokes(LagonGraphics g, Minecraft mc, Font font) {
         int kw = 26, kh = 20, gap = 2;
         boolean w = mc.options.keyUp.isDown();
         boolean a = mc.options.keyLeft.isDown();
@@ -896,7 +894,7 @@ public final class LagonHud {
         }
     }
 
-    private static void drawMouseWidget(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int gap) {
+    private static void drawMouseWidget(LagonGraphics g, Font font, int x, int y, int w, int h, int gap) {
         int half = (w - gap) / 2;
         keyBox(g, font, x, y, w, h, "LMB", LagonModsClient.isMouseDown(1));
         keyBox(g, font, x, y + h + gap, w, h, "RMB", LagonModsClient.isMouseDown(3));
@@ -922,7 +920,7 @@ public final class LagonHud {
     };
     private static final int[] KB_ROWS = {13, 14, 13, 12, 6};
 
-    private static void drawFullKeyboard(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+    private static void drawFullKeyboard(LagonGraphics g, Minecraft mc, Font font) {
         int kh = 14, gap = 1;
         int index = 0;
         int y = 0;
@@ -943,10 +941,10 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ Inventar
 
-    private static void drawInventory(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+    private static void drawInventory(LagonGraphics g, Minecraft mc, Font font) {
         if (mc.player == null) return;
         Inventory inv = mc.player.getInventory();
-        int selected = inv.getSelectedSlot();
+        int selected = LagonCompat.selectedSlot(inv);
         int box = boxColor();
         for (int row = 0; row < 4; row++) {
             for (int col = 0; col < 9; col++) {
@@ -981,7 +979,7 @@ public final class LagonHud {
 
     // ------------------------------------------------------------ Rüstung
 
-    private static void drawArmor(GuiGraphicsExtractor g, Minecraft mc, Font font, EquipmentSlot[] slots) {
+    private static void drawArmor(LagonGraphics g, Minecraft mc, Font font, EquipmentSlot[] slots) {
         if (mc.player == null) return;
         int row = 0;
         for (EquipmentSlot slot : slots) {
@@ -1013,7 +1011,7 @@ public final class LagonHud {
     }
 
     /** Wird aus Hud.extractCrosshair heraus aufgerufen. */
-    public static void renderCrosshair(GuiGraphicsExtractor g, boolean drawCrosshair) {
+    public static void renderCrosshair(LagonGraphics g, boolean drawCrosshair) {
         Minecraft mc = Minecraft.getInstance();
         if (!canReplaceCrosshair(mc)) return;
         int cx = g.guiWidth() / 2;
@@ -1030,7 +1028,7 @@ public final class LagonHud {
         return 0xFF000000 | (rgb & 0xFFFFFF);
     }
 
-    private static void drawCrosshairPreset(GuiGraphicsExtractor g, int cx, int cy) {
+    private static void drawCrosshairPreset(LagonGraphics g, int cx, int cy) {
         int col = color(LagonModsClient.crosshairColor);
         if (LagonModsClient.crosshairTargets) {
             Minecraft mc = Minecraft.getInstance();
@@ -1120,7 +1118,7 @@ public final class LagonHud {
         }
     }
 
-    private static void drawAttackIndicator(GuiGraphicsExtractor g, Minecraft mc, int cx, int cy) {
+    private static void drawAttackIndicator(LagonGraphics g, Minecraft mc, int cx, int cy) {
         LocalPlayer player = mc.player;
         if (player == null) return;
         float progress = clamp(player.getAttackStrengthScale(0f), 0.0f, 1.0f);

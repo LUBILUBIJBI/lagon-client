@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.Locale;
 
 import lagon.mods.LagonClickGui;
+import lagon.mods.LagonCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -30,7 +31,7 @@ public class PauseScreenMixin {
             String label = code.startsWith("zh") ? "Lagon 选项" : "Lagon Options";
             Button btn = Button.builder(Component.literal(label), b -> {
                 Minecraft m = Minecraft.getInstance();
-                if (m != null && m.gui != null) m.gui.setScreen(new LagonClickGui());
+                LagonCompat.setScreen(m, new LagonClickGui());
             }).bounds(Math.max(8, mc.getWindow().getGuiScaledWidth() - 136), 10, 124, 20).build();
             Method add = Screen.class.getDeclaredMethod("addRenderableWidget", GuiEventListener.class);
             add.setAccessible(true);

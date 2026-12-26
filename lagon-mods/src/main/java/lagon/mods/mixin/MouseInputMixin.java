@@ -1,5 +1,6 @@
 package lagon.mods.mixin;
 
+import lagon.mods.LagonCompat;
 import lagon.mods.LagonModsClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -32,7 +33,7 @@ public abstract class MouseInputMixin {
     @Inject(method = "onButton(JLnet/minecraft/client/input/MouseButtonInfo;I)V", at = @At("HEAD"))
     private void lagon$onButton(long window, MouseButtonInfo info, int action, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
-        boolean playing = mc != null && mc.gui != null && mc.gui.screen() == null;
+        boolean playing = mc != null && LagonCompat.screen(mc) == null;
         LagonModsClient.onMouseButton(info.button(), action != 0, playing);
     }
 

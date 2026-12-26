@@ -1,5 +1,6 @@
 package lagon.mods.mixin;
 
+import lagon.mods.LagonGraphics;
 import lagon.mods.LagonHud;
 import lagon.mods.LagonModsClient;
 import net.minecraft.client.AttackIndicatorStatus;
@@ -29,14 +30,14 @@ public abstract class HudMixin {
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void lagon$renderHud(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (!this.isHidden()) {
-            LagonHud.renderAll(g);
+            LagonHud.renderAll(new LagonGraphics(g));
         }
     }
 
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
     private void lagon$customCrosshair(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (LagonModsClient.crosshairEnabled && LagonHud.canReplaceCrosshair(Minecraft.getInstance())) {
-            LagonHud.renderCrosshair(g, true);
+            LagonHud.renderCrosshair(new LagonGraphics(g), true);
             ci.cancel();
         }
     }
@@ -44,7 +45,7 @@ public abstract class HudMixin {
     @Inject(method = "extractCrosshair", at = @At("RETURN"))
     private void lagon$customAttackIndicator(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (!LagonModsClient.crosshairEnabled && LagonModsClient.attackIndicatorEnabled) {
-            LagonHud.renderCrosshair(g, false);
+            LagonHud.renderCrosshair(new LagonGraphics(g), false);
         }
     }
 

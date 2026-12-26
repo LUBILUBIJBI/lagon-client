@@ -1,5 +1,6 @@
 package lagon.mods.mixin;
 
+import lagon.mods.LagonCompat;
 import lagon.mods.LagonModsClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -19,10 +20,10 @@ public class MinecraftMixin {
         if (!LagonModsClient.autoRespawnEnabled) return;
         try {
             Minecraft mc = (Minecraft) (Object) this;
-            if (mc.gui == null || mc.player == null) return;
-            if (mc.gui.screen() instanceof DeathScreen) {
+            if (mc.player == null) return;
+            if (LagonCompat.screen(mc) instanceof DeathScreen) {
                 mc.player.respawn();
-                mc.gui.setScreen(null);
+                LagonCompat.setScreen(mc, null);
             }
         } catch (Throwable ignored) {
             // Todesbildschirm-API in dieser Version anders

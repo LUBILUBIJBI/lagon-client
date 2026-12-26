@@ -214,9 +214,12 @@ function buildLaunchPlan({ gameDir, config, instance, profile }) {
     const instanceModsDir = path.join(gameDir, 'versions', key, 'mods');
     if (fs.existsSync(instanceModsDir)) extraMods.push(instanceModsDir);
     const mcVerStr = String(instanceJson.mcVersion || '');
-    const lagonSupported = mcVerStr.startsWith('26.3') || mcVerStr.startsWith('26.4');
-    if (lagonSupported) {
-      const lagonJarName = mcVerStr.startsWith('26.3') ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
+    const lagonJarName = mcVerStr.startsWith('26.3') ? 'lagon-mods-26.3.jar'
+      : mcVerStr.startsWith('26.4') ? 'lagon-mods.jar'
+      : mcVerStr.startsWith('1.21.11') ? 'lagon-mods-1.21.11.jar'
+      : mcVerStr.startsWith('1.20.1') ? 'lagon-mods-1.20.1.jar'
+      : null;
+    if (lagonJarName) {
       const lagonModsJar = path.join(gameDir, 'lagon-mods', lagonJarName);
       if (fs.existsSync(lagonModsJar)) extraMods.push(lagonModsJar);
     }

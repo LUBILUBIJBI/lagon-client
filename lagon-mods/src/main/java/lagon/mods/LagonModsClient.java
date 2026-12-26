@@ -19,7 +19,6 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.server.level.ParticleStatus;
 
 /**
  * Lagon Mods – Client-Einstieg.
@@ -60,7 +59,7 @@ public final class LagonModsClient implements ClientModInitializer {
     // ------------------------------------------------------------ FPS Boost
     public static volatile boolean fpsBoost = false;
     private static boolean fpsBoostApplied = false;
-    private static ParticleStatus oldParticles = null;
+    private static Object oldParticles = null;
     private static Boolean oldShadows = null;
     private static Integer oldBiomeBlend = null;
     private static CloudStatus oldClouds = null;
@@ -73,17 +72,17 @@ public final class LagonModsClient implements ClientModInitializer {
         try {
             if (on) {
                 if (fpsBoostApplied) return;
-                oldParticles = o.particles().get();
+                oldParticles = LagonCompat.getParticles(o);
                 oldShadows = o.entityShadows().get();
                 oldBiomeBlend = o.biomeBlendRadius().get();
                 oldClouds = o.cloudStatus().get();
-                o.particles().set(ParticleStatus.MINIMAL);
+                LagonCompat.setMinimalParticles(o);
                 o.entityShadows().set(false);
                 o.biomeBlendRadius().set(0);
                 o.cloudStatus().set(CloudStatus.OFF);
                 fpsBoostApplied = true;
             } else if (fpsBoostApplied) {
-                if (oldParticles != null) o.particles().set(oldParticles);
+                if (oldParticles != null) LagonCompat.setParticles(o, oldParticles);
                 if (oldShadows != null) o.entityShadows().set(oldShadows);
                 if (oldBiomeBlend != null) o.biomeBlendRadius().set(oldBiomeBlend);
                 if (oldClouds != null) o.cloudStatus().set(oldClouds);
@@ -376,12 +375,13 @@ public final class LagonModsClient implements ClientModInitializer {
 
     /** Schaltet die Vanilla-Entity-Hitboxen (F3+B) passend zum Hitboxes-Modul. */
     public static void ensureHitboxes(Minecraft mc) {
-        if (mc == null || mc.debugEntries == null) return;
+        Object debugEntries = LagonCompat.debugEntries(mc);
+        if (mc == null || debugEntries == null) return;
         try {
             // 26.4.1 nutzt ResourceKey<DebugScreenEntry>, 26.3 Identifier -> per Reflection kompatibel
             Class<?> entries = Class.forName("net.minecraft.client.gui.components.debug.DebugScreenEntries");
             Object key = entries.getField("ENTITY_HITBOXES").get(null);
-            Class<?> listCls = mc.debugEntries.getClass();
+            Class<?> listCls = debugEntries.getClass();
             java.lang.reflect.Method isEnabled = null;
             java.lang.reflect.Method toggle = null;
             for (java.lang.reflect.Method m : listCls.getMethods()) {
@@ -390,12 +390,12 @@ public final class LagonModsClient implements ClientModInitializer {
                 else if ("toggleStatus".equals(m.getName())) toggle = m;
             }
             if (isEnabled == null || toggle == null) return;
-            boolean on = (Boolean) isEnabled.invoke(mc.debugEntries, key);
+            boolean on = (Boolean) isEnabled.invoke(debugEntries, key);
             if (hitboxesEnabled && !hitboxesApplied) {
-                if (!on) toggle.invoke(mc.debugEntries, key);
+                if (!on) toggle.invoke(debugEntries, key);
                 hitboxesApplied = true;
             } else if (!hitboxesEnabled && hitboxesApplied) {
-                if (on) toggle.invoke(mc.debugEntries, key);
+                if (on) toggle.invoke(debugEntries, key);
                 hitboxesApplied = false;
             }
         } catch (Throwable ignored) {
@@ -437,15 +437,7 @@ public final class LagonModsClient implements ClientModInitializer {
     /** Lädt die Mixin-Zielklassen früh, damit ein fehlgeschlagener Mixin sofort im Log auffällt. */
     private static Mixins checkMixins() {
         Mixins result = new Mixins();
-        String[] targets = {
-            "net.minecraft.client.Camera",
-            "net.minecraft.client.KeyboardHandler",
-            "net.minecraft.client.MouseHandler",
-            "net.minecraft.client.renderer.LightmapRenderStateExtractor",
-            "net.minecraft.client.gui.Hud",
-            "net.minecraft.client.player.LocalPlayer",
-            "net.minecraft.client.multiplayer.ClientPacketListener"
-        };
+        String[] targets = LagonCompat.mixinTargets();
         result.total = targets.length;
         for (String target : targets) {
             try {
@@ -488,8 +480,7 @@ public final class LagonModsClient implements ClientModInitializer {
     /** Wird am Anfang von LocalPlayer.aiStep aufgerufen. */
     public static void applySprint(LocalPlayer player) {
         if (!sprintEnabled || player == null || player.input == null) return;
-        if (player.input.keyPresses == null) return;
-        boolean forward = player.input.keyPresses.forward() && !player.input.keyPresses.shift();
+        boolean forward = LagonCompat.forwardHeld(player);
         if (!forward) return;
         if (sprintMode == 1 || sprintToggled) {
             if (!player.isSprinting()) player.setSprinting(true);

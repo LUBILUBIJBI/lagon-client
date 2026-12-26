@@ -1926,7 +1926,7 @@
 
   function lagonSupportedVersion(mcVersion) {
     const v = String(mcVersion || '');
-    return v.startsWith('26.3') || v.startsWith('26.4');
+    return v.startsWith('26.3') || v.startsWith('26.4') || v.startsWith('1.21.11') || v.startsWith('1.20.1');
   }
 
   function packSettingsHtml(p) {

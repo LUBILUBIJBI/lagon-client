@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lagon.mods.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "CameraMixin",
+    "LightmapMixin",
+    "KeyboardInputMixin",
+    "MouseInputMixin",
+    "SneakInputMixin",
+    "GameRendererMixin",
+    "MinecraftMixin",
+    "HudMixin",
+    "LocalPlayerMixin",
+    "ServerTickMixin",
+    "PauseScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

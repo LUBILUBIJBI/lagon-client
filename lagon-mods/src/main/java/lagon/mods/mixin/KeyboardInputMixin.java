@@ -1,6 +1,7 @@
 package lagon.mods.mixin;
 
 import lagon.mods.LagonClickGui;
+import lagon.mods.LagonCompat;
 import lagon.mods.LagonModsClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -27,8 +28,7 @@ public class KeyboardInputMixin {
         int key = event.key();
         boolean wasDown = LagonModsClient.isKeyDown(key);
         LagonModsClient.onKeyState(key, action != 0);
-        if (mc.gui == null) return;
-        boolean noScreen = mc.gui.screen() == null;
+        boolean noScreen = LagonCompat.screen(mc) == null;
 
         if (key == LagonModsClient.zoomKey) {
             if (action == 0) {
@@ -52,7 +52,7 @@ public class KeyboardInputMixin {
                 LagonModsClient.toggleFullbright();
             } else if (key == LagonModsClient.openKey) {
                 LagonModsClient.zoomKeyDown = false;
-                mc.gui.setScreen(new LagonClickGui());
+                LagonCompat.setScreen(mc, new LagonClickGui());
                 ci.cancel();
             } else if (LagonModsClient.sprintEnabled && LagonModsClient.sprintMode == 0
                 && key == LagonModsClient.sprintKey) {

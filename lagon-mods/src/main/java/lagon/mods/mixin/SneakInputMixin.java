@@ -1,5 +1,6 @@
 package lagon.mods.mixin;
 
+import lagon.mods.LagonCompat;
 import lagon.mods.LagonModsClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.ClientInput;
@@ -21,7 +22,7 @@ public class SneakInputMixin {
         boolean walk = LagonModsClient.autoWalkEnabled;
         if (!sneak && !walk) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.gui == null || mc.gui.screen() != null) return;
+        if (mc == null || LagonCompat.screen(mc) != null) return;
         if (mc.player == null) return;
         try {
             ClientInput self = (ClientInput) (Object) this;

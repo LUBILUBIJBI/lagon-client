@@ -1170,8 +1170,13 @@ function registerIpc() {
     try {
       if (info.fabric) {
         const mcVer = String(info.mcVersion || info.version || info.id || '');
-        // Lagon-Mods sind nur fuer Minecraft 26.3 / 26.4.1 gebaut (Java 21, neue APIs).
-        const lagonSupported = mcVer.startsWith('26.3') || mcVer.startsWith('26.4');
+        // Versionsspezifische Lagon-Mods-Jars (26.3 / 26.4.1 / 1.21.11 / 1.20.1)
+        const lagonJarName = mcVer.startsWith('26.3') ? 'lagon-mods-26.3.jar'
+          : mcVer.startsWith('26.4') ? 'lagon-mods.jar'
+          : mcVer.startsWith('1.21.11') ? 'lagon-mods-1.21.11.jar'
+          : mcVer.startsWith('1.20.1') ? 'lagon-mods-1.20.1.jar'
+          : null;
+        const lagonSupported = !!lagonJarName;
         // Modpack-Instanzen: versions/<key>/game/mods (Fabric scannt den Ordner automatisch)
         // Normale Instanzen: lagon-mods/<versionsspezifisches Jar> (wird per -Dfabric.addMods geladen)
         const targetDir = info.isolation
@@ -1180,13 +1185,12 @@ function registerIpc() {
         if (info.isolation) {
           fs.mkdirSync(targetDir, { recursive: true });
           // Alte Lagon-Jars immer entfernen (auch wenn das Modpack deaktiviert/aeltere MC-Version ist)
-          for (const oldName of ['lagon-mods.jar', 'lagon-mods-26.3.jar']) {
+          for (const oldName of ['lagon-mods.jar', 'lagon-mods-26.3.jar', 'lagon-mods-1.21.11.jar', 'lagon-mods-1.20.1.jar']) {
             try { fs.rmSync(path.join(targetDir, oldName), { force: true }); } catch { /* egal */ }
           }
         }
         if (lagonSupported) {
-          const is263 = mcVer.startsWith('26.3');
-          const jarName = is263 ? 'lagon-mods-26.3.jar' : 'lagon-mods.jar';
+          const jarName = lagonJarName;
           const srcJar = assetPath('lagon-mods/' + jarName);
           // Lagon-Mods gelten fuer Modpacks (einstellbar in den Modpack-Einstellungen).
           // Normale Versionen (Vanilla/Fabric) haben Lagon-Mods immer aktiv.
@@ -1200,9 +1204,9 @@ function registerIpc() {
           }
         } else {
           pushConsoleLog(consoleTr(
-            `[Lagon] Lagon Mods sind f?r Minecraft ${mcVer} nicht verf?gbar ? Start ohne Lagon Mods.`,
-            `[Lagon] Lagon Mods are not available for Minecraft ${mcVer} ? starting without Lagon Mods.`,
-            `[Lagon] Lagon ?????? Minecraft ${mcVer} ? ???? Lagon ?????`
+            `[Lagon] Lagon Mods sind für Minecraft ${mcVer} nicht verfügbar – Start ohne Lagon Mods.`,
+            `[Lagon] Lagon Mods are not available for Minecraft ${mcVer} – starting without Lagon Mods.`,
+            `[Lagon] Lagon 模组不适用于 Minecraft ${mcVer} – 将不加载 Lagon 模组启动。`
           ), 'launcher');
         }
       }
