@@ -247,7 +247,7 @@ public final class LagonHud {
             if (!main.isEmpty()) stacks.add(main);
             int prot = LagonModsClient.armorShowProtection ? Math.min(80, mc.player.getArmorValue() * 4) : -1;
             int maxText = 0;
-            if (prot >= 0) maxText = Math.max(maxText, font.width("Schutz " + prot + "%"));
+            if (prot >= 0) maxText = Math.max(maxText, font.width(tr("protection") + " " + prot + "%"));
             for (ItemStack st : stacks) maxText = Math.max(maxText, font.width(armorText(st)));
             int rows = stacks.size() + (prot >= 0 ? 1 : 0);
             if (rows > 0) {
@@ -260,7 +260,7 @@ public final class LagonHud {
                 push(g, pos[0], pos[1], sc);
                 int row = 0;
                 if (prot >= 0) {
-                    String ptxt = "Schutz " + prot + "%";
+                    String ptxt = tr("protection") + " " + prot + "%";
                     int tw = font.width(ptxt);
                     fillRound(g, 0, 0, 18, 18, 2, boxColor());
                     fillRound(g, 20, 2, tw + 6, 14, 3, boxColor());
@@ -484,7 +484,7 @@ public final class LagonHud {
                     bc.add(GOLD);
                     boolean correct = false;
                     try { correct = player.hasCorrectToolForDrops(state); } catch (Throwable ignored) { /* egal */ }
-                    bl.add("Tool: " + (correct ? "OK" : "Falsch"));
+                    bl.add("Tool: " + (correct ? "OK" : tr("wrong")));
                     bc.add(correct ? GREEN : RED);
                     float progress = 0f;
                     try { progress = state.getDestroyProgress(player, mc.level, bp); } catch (Throwable ignored) { /* egal */ }
@@ -708,6 +708,23 @@ public final class LagonHud {
         // ---- Herzen + Absorption + Hunger (custom Groesse)
         if (LagonModsClient.heartsEnabled && player != null) {
             renderHearts(g, mc, font, player, scale, editor, hoverId, dragId);
+        }
+    }
+
+    private static String tr(String key) {
+        String code = "en_us";
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.options != null && mc.options.languageCode != null) {
+                code = mc.options.languageCode.toLowerCase(Locale.ROOT);
+            }
+        } catch (Throwable ignored) { /* Standardsprache */ }
+        boolean de = code.startsWith("de");
+        boolean zh = code.startsWith("zh");
+        switch (key) {
+            case "protection": return de ? "Schutz" : (zh ? "??" : "Protection");
+            case "wrong": return de ? "Falsch" : (zh ? "??" : "Wrong");
+            default: return key;
         }
     }
 
