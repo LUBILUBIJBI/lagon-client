@@ -1364,6 +1364,11 @@ async function runSmoke() {
     await waitFor(`!!document.querySelector('#shell:not(.hidden)')`);
     await sleep(500);
     await shot('04-play');
+    await run(`(() => { const b = document.querySelector('#play-version-box'); if (b && !b.classList.contains('disabled')) b.click(); })()`);
+    await sleep(300);
+    await shot('04b-play-menu');
+    await run(`(() => { const b = document.querySelector('#play-version-backdrop'); if (b) b.click(); })()`);
+    await sleep(200);
     await run(`document.querySelector('[data-nav="skin"]').click()`);
     await waitFor(`!!document.querySelector('#skin-canvas')`);
     await sleep(900);

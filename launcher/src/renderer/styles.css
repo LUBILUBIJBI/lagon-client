@@ -1393,3 +1393,40 @@ img { -webkit-user-drag: none; }
 .version-box:focus-within { border-color: rgba(255, 200, 61, 0.65); box-shadow: 0 0 0 3px rgba(255, 200, 61, 0.12); }
 .version-box .version-select { cursor: pointer; }
 .version-box .version-select:disabled { cursor: default; }
+
+/* Custom Versions-Dropdown (Play) statt nativem Select */
+.version-box.disabled { cursor: default; opacity: 0.75; }
+.version-box .version-name { font-size: 14.5px; font-weight: 700; color: #fff5e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.version-box .v-chev { transition: transform 0.16s ease; }
+.version-box.open .v-chev { transform: rotate(180deg); }
+.version-box.open { border-color: rgba(255, 200, 61, 0.7); background: rgba(24, 10, 12, 0.92); box-shadow: 0 0 0 3px rgba(255, 200, 61, 0.12); }
+.version-menu-backdrop { position: fixed; inset: 0; z-index: 40; background: transparent; }
+.version-menu {
+  position: fixed; z-index: 50; box-sizing: border-box; padding: 6px;
+  background: linear-gradient(180deg, #1b0c0e, #120709);
+  border: 1px solid rgba(255, 200, 61, 0.38);
+  border-radius: 14px;
+  box-shadow: 0 26px 60px -18px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #ffc83d #1a0d0f;
+  animation: verMenuIn 0.13s ease-out;
+}
+@keyframes verMenuIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+.version-menu::-webkit-scrollbar { width: 9px; }
+.version-menu::-webkit-scrollbar-track { background: #1a0d0f; border-radius: 8px; }
+.version-menu::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffc83d, #ff8a3c 55%, #ff3b30); border-radius: 8px; border: 2px solid #140a0b; }
+.version-menu-group + .version-menu-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 200, 61, 0.12); }
+.version-menu-label { padding: 6px 10px 4px; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #b39186; }
+.version-option {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid transparent;
+  background: transparent; color: #f5efe6; cursor: pointer; text-align: left;
+  font-family: inherit; transition: background 0.12s, border-color 0.12s;
+}
+.version-option:hover { background: rgba(255, 200, 61, 0.10); border-color: rgba(255, 200, 61, 0.22); }
+.version-option.active { background: linear-gradient(90deg, rgba(255, 200, 61, 0.22), rgba(255, 90, 48, 0.10)); border-color: rgba(255, 200, 61, 0.5); }
+.version-option .vo-check { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; color: #ffc83d; }
+.version-option .vo-check svg { width: 14px; height: 14px; }
+.version-option .vo-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.version-option .vo-name { font-size: 13px; font-weight: 700; color: #fff5e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.version-option .vo-meta { font-size: 10.5px; color: #b8a7a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

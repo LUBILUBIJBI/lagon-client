@@ -26,6 +26,7 @@
     tasks: {},
     errors: {},
     game: { running: false, launching: false, stopping: false, pid: null, startedAt: null, error: null, lastExit: null, lastLog: '', cancelled: false },
+    playMenuOpen: false,
     ms: { open: false, phase: 'idle', data: null, error: null },
     skin: {
       msg: null,            // { text, cls: '' | 'error' | 'info' }
@@ -239,6 +240,8 @@
     if (page === state.page) return;
     if (state.page === 'skin') stopSkinViewer();
     state.page = page;
+    if (page !== 'play') state.playMenuOpen = false;
+    if (state.playMenuEsc) { document.removeEventListener('keydown', state.playMenuEsc); state.playMenuEsc = null; }
     state.loginError = null;
     state.msError = null;
     if (page === 'skin') state.skin.msg = null;
@@ -403,28 +406,40 @@
         : selectedLoader)
       : t('play.noVersionSub');
 
-    let optionsHtml;
-    if (keys.length) {
-      const optionFor = (key) => {
-        const info = state.installed[key];
-        let label;
-        if (info.modpack) {
-          const packName = info.modpack.name || info.modpack.title || info.modpack.slug || key;
-          label = `${packName} · ${info.mcVersion}${info.modpack.gift ? ' · ' + t('modpacks.giftTag') : ''}`;
-        } else {
-          label = `${info.mcVersion}${info.fabric ? ' · Fabric' : ''}`;
-        }
-        return `<option value="${escapeHtml(key)}"${key === selectedKey ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-      };
-      const normalKeys = keys.filter((k) => state.installed[k] && !state.installed[k].modpack);
-      const packKeys = keys.filter((k) => state.installed[k] && state.installed[k].modpack);
-      const groups = [];
-      if (normalKeys.length) groups.push(`<optgroup label="${escapeHtml(t('play.versionsGroup'))}">${normalKeys.map(optionFor).join('')}</optgroup>`);
-      if (packKeys.length) groups.push(`<optgroup label="${escapeHtml(t('play.modpacksGroup'))}">${packKeys.map(optionFor).join('')}</optgroup>`);
-      optionsHtml = groups.join('');
-    } else {
-      optionsHtml = `<option value="">${escapeHtml(t('play.noVersion'))}</option>`;
-    }
+    const labelFor = (key) => {
+      const info = state.installed[key];
+      if (!info) return key;
+      if (info.modpack) {
+        const packName = info.modpack.name || info.modpack.title || info.modpack.slug || key;
+        return `${packName} · ${info.mcVersion}${info.modpack.gift ? ' · ' + t('modpacks.giftTag') : ''}`;
+      }
+      return `${info.mcVersion}${info.fabric ? ' · Fabric' : ''}`;
+    };
+    const metaFor = (key) => {
+      const info = state.installed[key];
+      if (!info) return '';
+      if (info.modpack) {
+        return [t('play.modpackTag'), info.mcVersion, info.fabric ? 'Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') : t('play.vanillaTag')].join(' · ');
+      }
+      return info.fabric ? 'Fabric' + (info.loaderVersion ? ' ' + info.loaderVersion : '') : t('play.vanillaTag');
+    };
+    const rowFor = (key) => {
+      const active = key === selectedKey;
+      return `<button class="version-option${active ? ' active' : ''}" type="button" role="option" aria-selected="${active ? 'true' : 'false'}" data-play-version="${escapeHtml(key)}">
+        <span class="vo-check">${active ? ICONS.check : ''}</span>
+        <span class="vo-txt"><span class="vo-name">${escapeHtml(labelFor(key))}</span><span class="vo-meta">${escapeHtml(metaFor(key))}</span></span>
+      </button>`;
+    };
+    const normalKeys = keys.filter((k) => state.installed[k] && !state.installed[k].modpack);
+    const packKeys = keys.filter((k) => state.installed[k] && state.installed[k].modpack);
+    const menuGroups = [];
+    if (normalKeys.length) menuGroups.push(`<div class="version-menu-group"><div class="version-menu-label">${escapeHtml(t('play.versionsGroup'))}</div>${normalKeys.map(rowFor).join('')}</div>`);
+    if (packKeys.length) menuGroups.push(`<div class="version-menu-group"><div class="version-menu-label">${escapeHtml(t('play.modpacksGroup'))}</div>${packKeys.map(rowFor).join('')}</div>`);
+    const selectedLabel = selectedKey ? labelFor(selectedKey) : t('play.noVersion');
+    const menuOpen = !!state.playMenuOpen && keys.length > 0;
+    const menuHtml = menuOpen ? `
+      <div class="version-menu-backdrop" id="play-version-backdrop"></div>
+      <div class="version-menu" id="play-version-menu" role="listbox" aria-label="${escapeHtml(t('play.version'))}">${menuGroups.join('')}</div>` : '';
 
     const statusIcon = status.cls === 'error'
       ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 6.2v4.6M10 13.6v.2"/></svg>'
@@ -453,10 +468,10 @@
           </div>
           <h3 class="hero-title">${escapeHtml(title)}</h3>
           <div class="field-label">${escapeHtml(t('play.version'))}</div>
-          <div class="version-box" id="play-version-box" title="${escapeHtml(t('play.versionPick'))}">
+          <div class="version-box${menuOpen ? ' open' : ''}${keys.length ? '' : ' disabled'}" id="play-version-box" role="button" tabindex="${keys.length ? '0' : '-1'}" aria-haspopup="listbox" aria-expanded="${menuOpen ? 'true' : 'false'}" title="${escapeHtml(t('play.versionPick'))}">
             <span class="v-ico">${ICONS.cube}</span>
             <div class="v-txt">
-              <select id="play-version" class="version-select"${keys.length ? '' : ' disabled'} aria-label="${escapeHtml(t('play.version'))}">${optionsHtml}</select>
+              <div class="version-name">${escapeHtml(selectedLabel)}</div>
               <div class="version-hint">${escapeHtml(versionHint)}</div>
             </div>
             <span class="v-chev">${ICONS.chevron}</span>
@@ -482,7 +497,8 @@
           </div>
           ${accountHtml}
         </div>
-      </div>`;
+      </div>
+      ${menuHtml}`;
   }
 
   function offlineFormHtml() {
@@ -526,32 +542,69 @@
   function bindPlay(section) {
     const consoleBtn = $('#show-console-btn', section);
     if (consoleBtn) consoleBtn.addEventListener('click', () => { window.lagon.showConsole().catch(() => {}); });
-    const select = $('#play-version', section);
-    if (select) {
-      // Klick auf die gesamte Versions-Auswahlflaeche oeffnet das Auswahlmenue
-      const versionBox = $('#play-version-box', section);
-      if (versionBox) {
-        versionBox.addEventListener('click', (e) => {
-          if (select.disabled) return;
-          if (e.target === select || (e.target.closest && e.target.closest('.version-select'))) return;
-          e.preventDefault();
-          try { select.focus({ preventScroll: true }); } catch { try { select.focus(); } catch { /* egal */ } }
-          try {
-            if (typeof select.showPicker === 'function') select.showPicker();
-            else select.click();
-          } catch { /* Browser ohne showPicker: Fokus reicht */ }
-        });
-      }
-      select.addEventListener('change', async () => {
-        try {
-          const cfg = await window.lagon.selectVersion(select.value || null);
-          state.config = cfg;
-          state.selected = cfg.selectedVersion || null;
-        } catch (err) {
-          state.game.error = cleanError(err);
-        }
+    const versionBox = $('#play-version-box', section);
+    if (versionBox) {
+      const toggleMenu = (next) => {
+        state.playMenuOpen = next != null ? next : !state.playMenuOpen;
         renderPage('play');
+      };
+      versionBox.addEventListener('click', () => {
+        if (versionBox.classList.contains('disabled')) return;
+        toggleMenu();
       });
+      versionBox.addEventListener('keydown', (e) => {
+        if (versionBox.classList.contains('disabled')) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          toggleMenu(true);
+        }
+      });
+    }
+    const menu = $('#play-version-menu', section);
+    if (menu) {
+      const placeMenu = () => {
+        if (!versionBox) return;
+        const r = versionBox.getBoundingClientRect();
+        const width = Math.max(240, r.width);
+        let left = Math.min(r.left, window.innerWidth - width - 12);
+        left = Math.max(12, left);
+        const below = window.innerHeight - r.bottom - 14;
+        const maxH = Math.min(340, Math.max(140, below));
+        menu.style.left = left + 'px';
+        menu.style.width = width + 'px';
+        menu.style.maxHeight = maxH + 'px';
+        menu.style.top = (r.bottom + 8) + 'px';
+      };
+      placeMenu();
+      $$('[data-play-version]', menu).forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const key = btn.dataset.playVersion;
+          state.playMenuOpen = false;
+          try {
+            const cfg = await window.lagon.selectVersion(key || null);
+            state.config = cfg;
+            state.selected = cfg.selectedVersion || null;
+          } catch (err) {
+            state.game.error = cleanError(err);
+          }
+          renderPage('play');
+        });
+      });
+    }
+    const backdrop = $('#play-version-backdrop', section);
+    if (backdrop) backdrop.addEventListener('click', () => { state.playMenuOpen = false; renderPage('play'); });
+    if (state.playMenuEsc) { document.removeEventListener('keydown', state.playMenuEsc); state.playMenuEsc = null; }
+    if (state.playMenuOpen) {
+      const onEsc = (e) => {
+        if (e.key === 'Escape') {
+          state.playMenuOpen = false;
+          document.removeEventListener('keydown', onEsc);
+          state.playMenuEsc = null;
+          renderPage('play');
+        }
+      };
+      state.playMenuEsc = onEsc;
+      document.addEventListener('keydown', onEsc);
     }
     const goto = $('#goto-versions', section);
     if (goto) goto.addEventListener('click', () => go('versions'));
