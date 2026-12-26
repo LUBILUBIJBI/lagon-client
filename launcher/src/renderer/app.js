@@ -392,17 +392,36 @@
     const canPlay = signed && !!selectedInfo && !g.launching && !g.running;
     const canStop = !g.stopping && (g.launching || g.running);
     const playLabel = g.stopping ? t('play.stopping') : (g.launching ? t('play.launching') : (g.running ? t('play.running') : t('play.launch')));
-    const versionHint = selectedInfo
+    const selectedIsPack = !!(selectedInfo && selectedInfo.modpack);
+    const selectedPackName = selectedIsPack ? (selectedInfo.modpack.name || selectedInfo.modpack.title || selectedInfo.modpack.slug || '') : '';
+    const selectedLoader = selectedInfo
       ? (selectedInfo.fabric ? 'Fabric' + (selectedInfo.loaderVersion ? ' ' + selectedInfo.loaderVersion : '') : t('play.vanillaTag'))
+      : '';
+    const versionHint = selectedInfo
+      ? (selectedIsPack
+        ? `${t('play.modpackTag')} · ${selectedPackName} · ${selectedInfo.mcVersion} · ${selectedLoader}`
+        : selectedLoader)
       : t('play.noVersionSub');
 
     let optionsHtml;
     if (keys.length) {
-      optionsHtml = keys.map((key) => {
+      const optionFor = (key) => {
         const info = state.installed[key];
-        const label = `${info.mcVersion}${info.fabric ? ' · Fabric' : ''}`;
+        let label;
+        if (info.modpack) {
+          const packName = info.modpack.name || info.modpack.title || info.modpack.slug || key;
+          label = `${packName} · ${info.mcVersion}${info.modpack.gift ? ' · ' + t('modpacks.giftTag') : ''}`;
+        } else {
+          label = `${info.mcVersion}${info.fabric ? ' · Fabric' : ''}`;
+        }
         return `<option value="${escapeHtml(key)}"${key === selectedKey ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-      }).join('');
+      };
+      const normalKeys = keys.filter((k) => state.installed[k] && !state.installed[k].modpack);
+      const packKeys = keys.filter((k) => state.installed[k] && state.installed[k].modpack);
+      const groups = [];
+      if (normalKeys.length) groups.push(`<optgroup label="${escapeHtml(t('play.versionsGroup'))}">${normalKeys.map(optionFor).join('')}</optgroup>`);
+      if (packKeys.length) groups.push(`<optgroup label="${escapeHtml(t('play.modpacksGroup'))}">${packKeys.map(optionFor).join('')}</optgroup>`);
+      optionsHtml = groups.join('');
     } else {
       optionsHtml = `<option value="">${escapeHtml(t('play.noVersion'))}</option>`;
     }
@@ -434,7 +453,7 @@
           </div>
           <h3 class="hero-title">${escapeHtml(title)}</h3>
           <div class="field-label">${escapeHtml(t('play.version'))}</div>
-          <div class="version-box">
+          <div class="version-box" id="play-version-box" title="${escapeHtml(t('play.versionPick'))}">
             <span class="v-ico">${ICONS.cube}</span>
             <div class="v-txt">
               <select id="play-version" class="version-select"${keys.length ? '' : ' disabled'} aria-label="${escapeHtml(t('play.version'))}">${optionsHtml}</select>
@@ -509,6 +528,20 @@
     if (consoleBtn) consoleBtn.addEventListener('click', () => { window.lagon.showConsole().catch(() => {}); });
     const select = $('#play-version', section);
     if (select) {
+      // Klick auf die gesamte Versions-Auswahlflaeche oeffnet das Auswahlmenue
+      const versionBox = $('#play-version-box', section);
+      if (versionBox) {
+        versionBox.addEventListener('click', (e) => {
+          if (select.disabled) return;
+          if (e.target === select || (e.target.closest && e.target.closest('.version-select'))) return;
+          e.preventDefault();
+          try { select.focus({ preventScroll: true }); } catch { try { select.focus(); } catch { /* egal */ } }
+          try {
+            if (typeof select.showPicker === 'function') select.showPicker();
+            else select.click();
+          } catch { /* Browser ohne showPicker: Fokus reicht */ }
+        });
+      }
       select.addEventListener('change', async () => {
         try {
           const cfg = await window.lagon.selectVersion(select.value || null);

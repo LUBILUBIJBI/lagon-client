@@ -1386,3 +1386,10 @@ img { -webkit-user-drag: none; }
 .gift-card .task-box { margin-top: 0; }
 
 .modpack-notice { margin: 0 0 12px; }
+
+/* Ganze Versions-Auswahlflaeche klickbar */
+.version-box { cursor: pointer; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+.version-box:hover { border-color: rgba(255, 200, 61, 0.45); background: rgba(22, 9, 11, 0.8); }
+.version-box:focus-within { border-color: rgba(255, 200, 61, 0.65); box-shadow: 0 0 0 3px rgba(255, 200, 61, 0.12); }
+.version-box .version-select { cursor: pointer; }
+.version-box .version-select:disabled { cursor: default; }
