@@ -61,6 +61,7 @@ async function getCatalog() {
   const manifest = await getManifest();
   const picks = [
     { channel: '26.x', id: manifest.latest.release, latest: true },
+    { channel: '26.4', id: '26.4' },
     { channel: '26.3', id: '26.3' },
     { channel: '1.21.11', id: '1.21.11' },
     { channel: '1.20.x', id: '1.20.1' },
