@@ -64,7 +64,16 @@ async function getCatalog() {
     { channel: '26.4', id: '26.4' },
     { channel: '26.3', id: '26.3' },
     { channel: '1.21.11', id: '1.21.11' },
+    // Weitere bekannte Server-Versionen (werden nicht automatisch installiert, nur auf Klick)
+    { channel: '1.21.8', id: '1.21.8', autoInstall: false },
+    { channel: '1.21.4', id: '1.21.4', autoInstall: false },
+    { channel: '1.21.1', id: '1.21.1', autoInstall: false },
+    { channel: '1.21', id: '1.21', autoInstall: false },
+    { channel: '1.20.4', id: '1.20.4', autoInstall: false },
     { channel: '1.20.x', id: '1.20.1' },
+    { channel: '1.19.4', id: '1.19.4', autoInstall: false },
+    { channel: '1.16.5', id: '1.16.5', autoInstall: false },
+    { channel: '1.12.2', id: '1.12.2', autoInstall: false },
     { channel: '1.8.x', id: '1.8.9' },
     { channel: '1.7.x', id: '1.7.10' }
   ];
@@ -79,6 +88,7 @@ async function getCatalog() {
       id: entry.id,
       channel: pick.channel,
       latest: !!pick.latest,
+      autoInstall: pick.autoInstall !== false,
       type: entry.type,
       releaseTime: entry.releaseTime,
       fabricSupported: supportsFabric(entry.id)

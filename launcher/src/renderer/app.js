@@ -401,6 +401,7 @@
     autoInstallRunning = true;
     try {
       for (const v of state.catalog) {
+        if (v.autoInstall === false) continue;
         const fabricDefault = !!v.fabricSupported;
         const choice = state.variant[v.id] || (fabricDefault ? 'fabric' : 'vanilla');
         const useFabric = fabricDefault && choice !== 'vanilla';
