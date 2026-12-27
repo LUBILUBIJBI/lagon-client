@@ -66,7 +66,7 @@ let consoleState = { running: false, launching: false, pid: null, version: null,
 
 function consoleTr(de, en, zh) {
   const lang = (store && store.data && store.data.language) || 'de';
-  return lang === 'en' ? en : lang === 'zh' ? zh : de;
+  return lang === 'de' ? de : lang === 'zh' ? zh : en;
 }
 
 function pushConsoleLog(line, kind = 'game') {
@@ -336,7 +336,7 @@ function registerIpc() {
   ipcMain.handle('config:set', (_event, patch) => {
     if (!patch || typeof patch !== 'object') return publicConfig();
     const clean = {};
-    if (typeof patch.language === 'string' && ['de', 'en', 'zh'].includes(patch.language)) clean.language = patch.language;
+    if (typeof patch.language === 'string' && ['de', 'en', 'zh', 'es', 'fr', 'pt', 'ru', 'ja', 'ko'].includes(patch.language)) clean.language = patch.language;
     if ('profile' in patch) {
       if (patch.profile === null) clean.profile = null;
       else if (patch.profile && patch.profile.type === 'offline') {

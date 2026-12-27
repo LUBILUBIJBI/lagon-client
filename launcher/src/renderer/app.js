@@ -2,8 +2,9 @@
 
 (() => {
   const I18N = window.LAGON_I18N;
-  const LANGS = ['de', 'en', 'zh'];
-  const LANG_CODE = { de: 'DE', en: 'EN', zh: 'ZH' };
+  const LANGS = ['de', 'en', 'zh', 'es', 'fr', 'pt', 'ru', 'ja', 'ko'];
+  const LANG_CODE = { de: 'DE', en: 'EN', zh: 'ZH', es: 'ES', fr: 'FR', pt: 'PT', ru: 'RU', ja: 'JA', ko: 'KO' };
+  const LANG_LOCALE = { de: 'de-DE', en: 'en-US', zh: 'zh-CN', es: 'es-ES', fr: 'fr-FR', pt: 'pt-BR', ru: 'ru-RU', ja: 'ja-JP', ko: 'ko-KR' };
 
   const state = {
     config: null,
@@ -181,7 +182,7 @@
   }
 
   function locale() {
-    return state.lang === 'de' ? 'de-DE' : (state.lang === 'zh' ? 'zh-CN' : 'en-US');
+    return LANG_LOCALE[state.lang] || 'en-US';
   }
   function gbNumber(mb) {
     return new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(mb / 1024);
@@ -195,7 +196,7 @@
   }
 
   function applyStaticText() {
-    document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : state.lang;
+    document.documentElement.lang = LANG_LOCALE[state.lang] || state.lang;
     $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     $$('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
     const label = $('#side-lang-label');
@@ -1096,7 +1097,7 @@
             <div class="set-title">${escapeHtml(t('settings.language'))}</div>
             <p class="set-sub">${escapeHtml(t('settings.languageSub'))}</p>
           </div>
-          <div class="seg" role="group">${seg}</div>
+          <div class="seg seg-langs" role="group">${seg}</div>
         </div>
 
         <div class="card settings-card col" id="set-visual">
@@ -3803,7 +3804,7 @@
     actions.push({ group: t('palette.groupActions'), label: t('palette.actHelp'), hint: 'F1', icon: ICONS.help, keywords: 'hilfe help shortcuts tastenkürzel keys', run: () => toggleHelp(true) });
 
     const jumps = [
-      ['set-language', 'jumpLanguage', ICONS.globe, 'sprache language deutsch english chinese'],
+      ['set-language', 'jumpLanguage', ICONS.globe, 'sprache language deutsch english chinese spanish french portuguese russian japanese korean'],
       ['set-visual', 'jumpVisual', ICONS.fire, 'visuelle effekte visual effects animationen grafik'],
       ['set-memory', 'jumpMemory', ICONS.cube, 'arbeitsspeicher ram memory speicher'],
       ['set-console', 'jumpConsole', ICONS.terminal, 'konsole console logs'],
@@ -5181,11 +5182,15 @@
           if (b) { e.preventDefault(); b.click(); }
           return;
         }
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
           const cards = $$('.lang-card');
           if (cards.length) {
             const cur = Math.max(0, cards.findIndex((c) => c.classList.contains('selected')));
-            const next = (cur + (e.key === 'ArrowRight' ? 1 : -1) + cards.length) % cards.length;
+            const cols = 3;
+            const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' ? cols : -cols;
+            const wrapDelta = Math.abs(delta) === 1 ? delta : delta;
+            let next = (cur + wrapDelta + cards.length) % cards.length;
+            if (Math.abs(delta) === cols) next = ((cur % cols) + Math.floor(cur / cols) * cols + delta + cards.length) % cards.length;
             e.preventDefault();
             cards[next].click();
           }

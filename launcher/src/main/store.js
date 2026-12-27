@@ -7,7 +7,7 @@ const path = require('path');
 const DEFAULT_CLIENT_ID = '1562b541-5de5-48df-9023-726c8e2d6c85';
 
 const DEFAULTS = {
-  language: null,            // 'de' | 'en' | 'zh'  (null = first start, ask)
+  language: null,            // 'de' | 'en' | 'zh' | 'es' | 'fr' | 'pt' | 'ru' | 'ja' | 'ko'  (null = first start, ask)
   profile: null,             // { type: 'offline', name: '...' } | { type: 'microsoft', ... }
   gameDir: null,             // null = %APPDATA%\.lagon
   memory: { auto: true, mb: null },

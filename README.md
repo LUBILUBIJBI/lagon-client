@@ -14,7 +14,7 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
 - Angezeigt wird die App als **Lagon Client** (Icon + Name, Taskleiste, Startmenü)
 - Windows fragt beim ersten Start evtl. nach „Weitere Informationen → Trotzdem ausführen“
   (die Datei ist noch nicht signiert – das ist normal bei kostenlosen Eigenbauten)
-- Beim ersten Start wird einmal die Sprache gewählt (Deutsch / English / 中文)
+- Beim ersten Start wird einmal die Sprache gewählt (Deutsch, English, 中文, Español, Français, Português (Brasil), Русский, 日本語, 한국어)
 - Spielordner: `%APPDATA%\.lagon` (in den Einstellungen änderbar)
 
 **Portable Variante (ohne Installation):**

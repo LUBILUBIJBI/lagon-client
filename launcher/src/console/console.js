@@ -72,13 +72,13 @@
   };
 
   function dict() {
-    return I18N[lang] || I18N.de;
+    return I18N[lang] || I18N.en;
   }
 
   function applyLanguage(next) {
-    if (next && I18N[next]) lang = next;
+    if (next) lang = I18N[next] ? next : 'en';
     const d = dict();
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+    document.documentElement.lang = ({ de: 'de-DE', en: 'en-US', zh: 'zh-CN', es: 'es-ES', fr: 'fr-FR', pt: 'pt-BR', ru: 'ru-RU', ja: 'ja-JP', ko: 'ko-KR' })[lang] || lang;
     if (autoLabel) autoLabel.textContent = d.autoScroll;
     if (clearBtn) clearBtn.textContent = d.clear;
     if (copyBtn) copyBtn.textContent = d.copy;
