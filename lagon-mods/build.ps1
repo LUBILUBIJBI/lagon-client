@@ -87,7 +87,9 @@ $fmjText = [System.IO.File]::ReadAllText($fmj, [System.Text.Encoding]::UTF8)
 if ($legacyTarget) {
   $dep = if ($legacyTarget -eq '1.20.1') { '1.20.1' } elseif ($FabricDep) { $FabricDep } else { '1.21.11' }
   $fmjText = $fmjText.Replace('"minecraft": ">=26.4.1"', '"minecraft": "' + $dep + '"')
-  $fmjText = $fmjText.Replace('"java": ">=21"', '"java": ">=17"')
+  if ($legacyTarget -eq '1.20.1') {
+    $fmjText = $fmjText.Replace('"java": ">=21"', '"java": ">=17"')
+  }
 } else {
   $dep = if ($FabricDep) { $FabricDep } elseif ($mcId -like '26.3*') { '>=26.3' } else { '>=26.4.1' }
   $fmjText = $fmjText.Replace('"minecraft": ">=26.4.1"', '"minecraft": "' + $dep + '"')

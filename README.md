@@ -34,7 +34,7 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
 - **Modpacks:** in Versionen integriert ? Modrinth-Modpacks installieren, eigenes Modpack erstellen, Mods verwalten, Gift-Packs (Create: Complete/Pure) nach 1.20-Spielstand
 - **Lagon Mods:** eingebaute Fabric-Client-Mods **Zoom** und **Fullbright**, eingestellt **im Spiel**
   über das Lagon-Menü (Standard: Rechts-Shift) – Tasten, Stärke, an/aus, automatisch gespeichert in
-  `config/lagon-mods.properties`; Quelle in `lagon-mods/`, gebaut mit `lagon-mods/build.ps1`
+  `config/lagon-mods.properties`; Quelle in `lagon-mods/`, alle Versionen zusammen bauen mit `lagon-mods/build-all.ps1` (26.4/26.4.1, 26.3, 1.21.11)
 - **Stop-Launch:** „Spielen“ wird während Start/Lauf zum Stop-Button (bricht Start ab bzw.
   beendet das Spiel sauber)
 - **Microsoft-Login:** Device-Code-Flow, Client-ID in den Einstellungen
