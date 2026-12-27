@@ -14,6 +14,7 @@ const DEFAULTS = {
   showConsole: true,          // Konsolen-Fenster beim Spielstart automatisch anzeigen
   visualQuality: 'max',       // 'off' | 'low' | 'medium' | 'high' | 'max' -- Launcher-Effekte
   socialServerUrl: '',        // '' = eingebetteter lokaler Lagon-Social-Server; sonst http(s)://...
+  playedVersions: {},         // { mcVersion: ISO-Datum } -- fuer Gift-Freischaltung (1.20 gespielt?)
   lagonAccount: null,         // { token, username } -- Lagon Account fuer Chat & Freunde (nicht Minecraft)
   versions: [],
   installed: {},             // instanceKey -> { id, mcVersion, fabric, loaderVersion, installedAt }
@@ -56,6 +57,7 @@ class Store {
       this.data.character = { ...DEFAULTS.character, ...(parsed.character && typeof parsed.character === 'object' ? parsed.character : {}) };
       this.data.premium = { ...DEFAULTS.premium, ...(parsed.premium && typeof parsed.premium === 'object' ? parsed.premium : {}) };
       this.data.lagonMods = { ...(DEFAULTS.lagonMods || {}), ...(parsed.lagonMods && typeof parsed.lagonMods === 'object' ? parsed.lagonMods : {}) };
+      this.data.playedVersions = parsed.playedVersions && typeof parsed.playedVersions === 'object' && !Array.isArray(parsed.playedVersions) ? parsed.playedVersions : {};
       if (!this.data.clientId) this.data.clientId = DEFAULT_CLIENT_ID;
     } catch {
       // first start or broken file -> defaults

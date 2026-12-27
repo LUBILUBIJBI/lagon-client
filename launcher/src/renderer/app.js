@@ -207,9 +207,9 @@
       maxBtn.innerHTML = state.maximized ? RESTORE_ICON : MAX_ICON;
       maxBtn.title = t(state.maximized ? 'win.restore' : 'win.max');
     }
-    const navShortcuts = ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7'];
+    const navShortcuts = ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6'];
     $$('.nav-item').forEach((b) => {
-      const idx = ['play', 'social', 'skin', 'modpacks', 'versions', 'settings', 'extras'].indexOf(b.dataset.nav);
+      const idx = ['play', 'social', 'skin', 'versions', 'settings', 'extras'].indexOf(b.dataset.nav);
       b.title = t('nav.' + b.dataset.nav) + (idx >= 0 && navShortcuts[idx] ? ' (' + navShortcuts[idx] + ')' : '');
     });
     updateAccountWidget();
@@ -290,7 +290,22 @@
   }
 
   function go(page, opts = {}) {
-    if (page === state.page) return;
+    if (page === state.page) {
+      if (page === 'versions' && !(opts && (opts.packTab || opts.packKey))) {
+        const mp = state.modpacks;
+        if (mp.tab !== 'installed' || mp.selectedKey) {
+          mp.tab = 'installed';
+          mp.selectedKey = null;
+          mp.detailTab = 'mods';
+          mp.msg = null;
+          renderPage('versions');
+          loadModpacks();
+          const mainEl = $('#main');
+          if (mainEl) mainEl.scrollTop = state.pageScroll.versions || 0;
+        }
+      }
+      return;
+    }
     const mainEl = $('#main');
     if (mainEl && state.page) state.pageScroll[state.page] = mainEl.scrollTop;
     if (state.page === 'skin') stopSkinViewer();
@@ -300,12 +315,24 @@
     state.loginError = null;
     state.msError = null;
     if (page === 'skin') state.skin.msg = null;
-    if (page === 'modpacks') {
-      // Beim Oeffnen der Modpack-Seite immer die Pack-Auswahl zeigen
-      state.modpacks.tab = 'installed';
-      state.modpacks.selectedKey = null;
+    if (page === 'versions') {
+      // Alles rund um Versionen & Modpacks laeuft ueber die Versions-Seite.
+      state.modpacks.tab = (opts && opts.packTab) ? opts.packTab : 'installed';
+      state.modpacks.selectedKey = (opts && opts.packKey) ? opts.packKey : null;
       state.modpacks.detailTab = 'mods';
       state.modpacks.msg = null;
+      if (state.modpacks.tab === 'create' && !state.modpacks.wizard) state.modpacks.wizard = defaultWizard();
+      if (opts && opts.packKey) {
+        state.mods.key = opts.packKey;
+        state.mods.tab = 'installed';
+        state.mods.msg = null;
+        state.mods.updates = null;
+        state.mods.results = [];
+        state.mods.searched = false;
+        state.mods.query = '';
+        state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
+        state.pageScroll.versions = 0;
+      }
     }
     renderNav();
     renderPage(page);
@@ -316,21 +343,15 @@
     if (page === 'play' || page === 'versions') loadLibrary();
     if (page === 'social') syncSocial();
     if (page === 'mods') loadMods();
-    if (page === 'modpacks') {
-      if (opts && opts.packKey) {
-        state.modpacks.tab = 'installed';
-        state.modpacks.selectedKey = opts.packKey;
-        state.modpacks.detailTab = 'mods';
-        state.mods.key = opts.packKey;
-        state.mods.tab = 'installed';
-        state.mods.msg = null;
-        state.mods.updates = null;
-        state.mods.results = [];
-        state.mods.searched = false;
-        state.mods.query = '';
-        state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
-      }
+    if (page === 'versions') {
       loadModpacks();
+      if (opts && (opts.packTab || opts.packKey)) {
+        setTimeout(() => {
+          const el = document.getElementById('versions-modpacks');
+          if (el) el.scrollIntoView({ behavior: state.visualQuality === 'off' ? 'auto' : 'smooth', block: 'start' });
+          else { const m = document.getElementById('main'); if (m) m.scrollTop = 0; }
+        }, 80);
+      }
     }
   }
 
@@ -431,8 +452,6 @@
       renderSkin(section);
     } else if (page === 'mods') {
       renderMods(section);
-    } else if (page === 'modpacks') {
-      renderModpacks(section);
     } else if (page === 'social') {
       stopSkinViewer();
       renderSocial(section);
@@ -700,7 +719,7 @@
     const managePack = $('#play-manage-pack', section);
     if (managePack) managePack.addEventListener('click', () => {
       const key = state.selected;
-      if (key) go('modpacks', { packKey: key });
+      if (key) go('versions', { packKey: key });
     });
     const playBtn = $('#play-btn', section);
     if (playBtn) {
@@ -766,6 +785,7 @@
         state.game.running = !!(res && res.running);
         state.game.pid = res && res.pid ? res.pid : null;
         state.game.startedAt = res && res.startedAt ? res.startedAt : null;
+        if (state.config && res && res.playedVersions && typeof res.playedVersions === 'object') state.config.playedVersions = res.playedVersions;
         if (res && res.early) {
           state.game.lastExit = { code: res.code, signal: res.signal || null, stopped: false };
           state.game.lastLog = (res.tail || []).slice(-1)[0] || '';
@@ -808,36 +828,34 @@
   // Versionen
   // ------------------------------------------------------------------------
   function renderVersions(section) {
-    if (state.catalogError) {
-      section.innerHTML = `
-        <div class="page-head">
-          <h2>${escapeHtml(t('versions.title'))}</h2>
-          <p>${escapeHtml(t('versions.sub'))}</p>
-        </div>
-        <div class="card soon-card versions-state">
-          <div class="soon-ico">${ICONS.versions}</div>
-          <h3 class="soon-title">${escapeHtml(t('versions.loadError', { error: state.catalogError }))}</h3>
-          <button class="btn btn-cyan" id="versions-retry" type="button">${escapeHtml(t('versions.retry'))}</button>
-        </div>`;
-      const btn = $('#versions-retry', section);
-      if (btn) btn.addEventListener('click', retryLibrary);
-      return;
+    if (!section) return;
+    const mp = state.modpacks;
+    if (mp.tab === 'create' && !mp.wizard) mp.wizard = defaultWizard();
+    const packs = mp.packs || [];
+    const installedIds = {};
+    for (const p of packs) {
+      if (p.modpack && p.modpack.slug) installedIds[p.modpack.slug] = true;
     }
-    if (!state.catalog) {
-      section.innerHTML = `
-        <div class="page-head">
-          <h2>${escapeHtml(t('versions.title'))}</h2>
-          <p>${escapeHtml(t('versions.sub'))}</p>
-        </div>
-        <div class="card soon-card versions-state">
-          <div class="soon-ico"><span class="spinner big"></span></div>
-          <h3 class="soon-title">${escapeHtml(t('versions.loading'))}</h3>
-        </div>`;
-      if (!state.catalogLoading) loadLibrary();
-      return;
-    }
+    mp.installedIds = installedIds;
+    if (mp.selectedKey && packs.length && !packs.some((p) => (p.key || p.id) === mp.selectedKey)) mp.selectedKey = null;
     section.innerHTML = versionsHtml();
     bindVersions(section);
+    bindModpacks(section);
+    if (!state.catalog && !state.catalogLoading) loadLibrary();
+    if (mp.tab === 'installed' && mp.selectedKey && (mp.detailTab || 'mods') !== 'settings') {
+      const key = mp.selectedKey;
+      if (state.mods.key !== key) {
+        state.mods.key = key;
+        state.mods.tab = 'installed';
+        state.mods.msg = null;
+        state.mods.updates = null;
+        state.mods.results = [];
+        state.mods.searched = false;
+        state.mods.query = '';
+        state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
+      }
+      loadMods().catch(() => {});
+    }
   }
 
   function phaseText(task) {
@@ -915,22 +933,58 @@
   }
 
   function versionsHtml() {
+    const mp = state.modpacks;
+    const packs = mp.packs || [];
+    const detailMode = !!(mp.tab === 'installed' && mp.selectedKey && packs.some((p) => (p.key || p.id) === mp.selectedKey));
+    const head = `
+      <div class="page-head">
+        <h2>${escapeHtml(t('versions.title'))}</h2>
+        <p>${escapeHtml(t('versions.sub'))}</p>
+      </div>`;
+    if (detailMode) {
+      return `<div class="versions-page">${head}<div class="modpacks-page">${packsHtml()}</div></div>`;
+    }
+    let catalogBlock;
+    if (state.catalogError) {
+      catalogBlock = `
+        <div class="card soon-card versions-state">
+          <div class="soon-ico">${ICONS.versions}</div>
+          <h3 class="soon-title">${escapeHtml(t('versions.loadError', { error: state.catalogError }))}</h3>
+          <button class="btn btn-cyan" id="versions-retry" type="button">${escapeHtml(t('versions.retry'))}</button>
+        </div>`;
+    } else if (!state.catalog) {
+      catalogBlock = `
+        <div class="card soon-card versions-state">
+          <div class="soon-ico"><span class="spinner big"></span></div>
+          <h3 class="soon-title">${escapeHtml(t('versions.loading'))}</h3>
+        </div>`;
+    } else {
+      catalogBlock = `
+        <div class="versions-grid">${state.catalog.map(versionCardHtml).join('')}</div>
+        <p class="versions-note">${escapeHtml(t('versions.note'))}</p>`;
+    }
     return `
       <div class="versions-page">
-        <div class="page-head">
-          <h2>${escapeHtml(t('versions.title'))}</h2>
-          <p>${escapeHtml(t('versions.sub'))}</p>
+        ${head}
+        <div class="versions-section">${catalogBlock}</div>
+        <div class="versions-modpacks" id="versions-modpacks">
+          <div class="versions-modpacks-head">
+            <div class="vmh-ico">${ICONS.package}</div>
+            <div class="vmh-txt">
+              <h3>${escapeHtml(t('modpacks.title'))}</h3>
+              <p>${escapeHtml(t('modpacks.sub'))}</p>
+            </div>
+          </div>
+          <div class="modpacks-page">${packsHtml()}</div>
         </div>
-        <div class="versions-grid">
-          ${state.catalog.map(versionCardHtml).join('')}
-        </div>
-        <p class="versions-note">${escapeHtml(t('versions.note'))}</p>
       </div>`;
   }
 
   function bindVersions(section) {
     const wrap = $('.versions-page', section);
     if (!wrap) return;
+    const retry = $('#versions-retry', section);
+    if (retry) retry.addEventListener('click', retryLibrary);
     wrap.addEventListener('click', async (e) => {
       const variantBtn = e.target.closest('[data-variant]');
       if (variantBtn) {
@@ -1456,10 +1510,9 @@
               ${row(k('Ctrl') + ' + ' + k('1'), t('settings.helpNavPlay'))}
               ${row(k('Ctrl') + ' + ' + k('2'), t('settings.helpNavSocial'))}
               ${row(k('Ctrl') + ' + ' + k('3'), t('settings.helpNavSkin'))}
-              ${row(k('Ctrl') + ' + ' + k('4'), t('settings.helpNavModpacks'))}
-              ${row(k('Ctrl') + ' + ' + k('5'), t('settings.helpNavVersions'))}
-              ${row(k('Ctrl') + ' + ' + k('6') + ' / ' + k(',') , t('settings.helpNavSettings'))}
-              ${row(k('Ctrl') + ' + ' + k('7'), t('settings.helpNavExtras'))}
+              ${row(k('Ctrl') + ' + ' + k('4'), t('settings.helpNavVersions'))}
+              ${row(k('Ctrl') + ' + ' + k('5') + ' / ' + k(',') , t('settings.helpNavSettings'))}
+              ${row(k('Ctrl') + ' + ' + k('6'), t('settings.helpNavExtras'))}
             </div>
             <div class="help-group">${escapeHtml(t('settings.helpTools'))}</div>
             <div class="help-grid">
@@ -1583,7 +1636,7 @@
   // Mods (Modrinth + eigene JARs)
   // ------------------------------------------------------------------------
   function modsVisible() {
-    return state.page === 'mods' || (state.page === 'modpacks' && state.modpacks.tab === 'installed'
+    return state.page === 'mods' || (state.page === 'versions' && state.modpacks.tab === 'installed'
       && !!state.modpacks.selectedKey && (state.modpacks.detailTab || 'mods') !== 'settings');
   }
 
@@ -1592,7 +1645,7 @@
   }
 
   function updatePackDetailCounts(key) {
-    if (state.page !== 'modpacks' || state.modpacks.selectedKey !== key) return;
+    if (state.page !== 'versions' || state.modpacks.selectedKey !== key) return;
     const total = (state.mods.list.installed || []).length + (state.mods.list.disabled || []).length;
     const pack = (state.modpacks.packs || []).find((p) => (p.key || p.id) === key);
     const sub = $('.pack-detail-title .mod-sub');
@@ -1608,12 +1661,12 @@
     const mount = modsMountEl();
     if (mount) {
       renderMods(mount);
-      if (state.page === 'modpacks') updatePackDetailCounts(state.mods.key);
+      if (state.page === 'versions') updatePackDetailCounts(state.mods.key);
     }
   }
 
   function modsSelectedKey() {
-    if (state.page === 'modpacks' && state.modpacks.selectedKey && state.installed && state.installed[state.modpacks.selectedKey]) {
+    if (state.page === 'versions' && state.modpacks.selectedKey && state.installed && state.installed[state.modpacks.selectedKey]) {
       state.mods.key = state.modpacks.selectedKey;
       return state.mods.key;
     }
@@ -1638,7 +1691,7 @@
   }
 
   async function loadMods() {
-    const selectedPackKey = state.page === 'modpacks' && state.modpacks.tab === 'installed' ? state.modpacks.selectedKey : null;
+    const selectedPackKey = state.page === 'versions' && state.modpacks.tab === 'installed' ? state.modpacks.selectedKey : null;
     if (selectedPackKey) {
       const pack = (state.modpacks.packs || []).find((p) => (p.key || p.id) === selectedPackKey);
       if (pack) {
@@ -2134,7 +2187,7 @@
     w.searched = true;
     w.searchError = null;
     if (!append) w.results = [];
-    renderModpacks($('.page[data-page="modpacks"]'));
+    renderModpacks($('.page[data-page="versions"]'));
     try {
       const res = await window.lagon.searchModpackContent({
         projectType: w.type,
@@ -2148,7 +2201,7 @@
       w.searchError = cleanError(err);
     }
     w.searching = false;
-    if (state.page === 'modpacks') renderModpacks($('.page[data-page="modpacks"]'));
+    if (state.page === 'versions') renderModpacks($('.page[data-page="versions"]'));
   }
 
   function wizResultHtml(r, idx, w) {
@@ -2254,7 +2307,18 @@
       </div>`;
   }
 
+  function hasPlayed120() {
+    const played = state.config && state.config.playedVersions;
+    if (!played || typeof played !== 'object') return false;
+    return Object.keys(played).some((v) => {
+      const s = String(v);
+      return s === '1.20' || s.startsWith('1.20.') || s.startsWith('1.20-');
+    });
+  }
+
   function giftSectionHtml() {
+    // Geschenk-Packs erst zeigen, wenn der Spieler schon einmal eine 1.20.x-Version gespielt hat.
+    if (!hasPlayed120()) return '';
     const gifts = state.modpacks.gifts || [];
     if (!gifts.length) return '';
     return `
@@ -2340,19 +2404,11 @@
         </div>`;
       if (tab === 'settings') {
         return `
-          <div class="page-head">
-            <h2>${escapeHtml(t('modpacks.title'))}</h2>
-            <p>${escapeHtml(t('modpacks.sub'))}</p>
-          </div>
           ${head}
           ${mp.msg ? `<div class="mods-msg${mp.msg.cls ? ' ' + mp.msg.cls : ''}">${escapeHtml(mp.msg.text)}</div>` : ''}
           <div class="card mods-panel pack-settings">${packSettingsHtml(selected)}</div>`;
       }
       return `
-        <div class="page-head">
-          <h2>${escapeHtml(t('modpacks.title'))}</h2>
-          <p>${escapeHtml(t('modpacks.sub'))}</p>
-        </div>
         ${head}
         ${notice}
         <div class="mods-mount" data-pack-mount="${escapeHtml(key)}"></div>`;
@@ -2406,10 +2462,6 @@
       body = wizardHtml();
     }
     return `
-      <div class="page-head">
-        <h2>${escapeHtml(t('modpacks.title'))}</h2>
-        <p>${escapeHtml(t('modpacks.sub'))}</p>
-      </div>
       ${fabricInstalled ? '' : `<div class="card mods-empty" style="margin-bottom:16px;padding:22px 24px;flex-direction:row;text-align:left;gap:16px;align-items:center"><div class="soon-ico" style="margin:0;width:54px;height:54px;border-radius:16px">${ICONS.package}</div><div class="set-txt"><p class="set-sub">${escapeHtml(t('modpacks.noFabric'))}</p></div><button class="btn btn-cyan" id="packs-goto-versions" type="button">${escapeHtml(t('modpacks.goVersions'))}</button></div>`}
       <div class="mods-bar">
         <div class="mods-bar-left"><span class="chip gold">${escapeHtml(t('modpacks.packsFound', { n: packs.length }))}</span></div>
@@ -2464,42 +2516,18 @@
     if (state.modpacks.selectedKey && !packsNow.some((p) => (p.key || p.id) === state.modpacks.selectedKey)) {
       state.modpacks.selectedKey = null;
     }
-    if (state.page === 'modpacks') renderModpacks($('.page[data-page="modpacks"]'));
+    if (state.page === 'versions') renderModpacks($('.page[data-page="versions"]'));
     // Katalog (Fabric-Versionen fuer den Wizard) im Hintergrund nachladen
     if (!state.catalog) {
       loadLibrary().then(() => {
-        if (state.page === 'modpacks' && state.modpacks.tab === 'create') renderModpacks($('.page[data-page="modpacks"]'));
+        if (state.page === 'versions' && state.modpacks.tab === 'create') renderModpacks($('.page[data-page="versions"]'));
       }).catch(() => {});
     }
   }
 
   function renderModpacks(section) {
-    if (!section) return;
-    const mp = state.modpacks;
-    if (mp.tab === 'create' && !mp.wizard) mp.wizard = defaultWizard();
-    const packs = mp.packs || [];
-    const installedIds = {};
-    for (const p of packs) {
-      if (p.modpack && p.modpack.slug) installedIds[p.modpack.slug] = true;
-    }
-    mp.installedIds = installedIds;
-    if (mp.selectedKey && !packs.some((p) => (p.key || p.id) === mp.selectedKey)) mp.selectedKey = null;
-    section.innerHTML = `<div class="modpacks-page">${packsHtml()}</div>`;
-    bindModpacks(section);
-    if (mp.tab === 'installed' && mp.selectedKey && (mp.detailTab || 'mods') !== 'settings') {
-      const key = mp.selectedKey;
-      if (state.mods.key !== key) {
-        state.mods.key = key;
-        state.mods.tab = 'installed';
-        state.mods.msg = null;
-        state.mods.updates = null;
-        state.mods.results = [];
-        state.mods.searched = false;
-        state.mods.query = '';
-        state.mods.list = { installed: [], disabled: [], dir: null, fabric: false, mcVersion: null };
-      }
-      loadMods().catch(() => {});
-    }
+    const pageEl = $('.page[data-page="versions"]') || section;
+    if (pageEl) renderVersions(pageEl);
   }
 
   function bindModpacks(section) {
@@ -2680,7 +2708,7 @@
         mp.searchError = cleanError(err);
       }
       mp.searching = false;
-      if (state.page === 'modpacks') renderModpacks(section);
+      if (state.page === 'versions') renderModpacks(section);
     };
     if (searchBtn) searchBtn.addEventListener('click', doSearch);
     if (queryInput) queryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
@@ -3468,6 +3496,9 @@
   // ------------------------------------------------------------------------
   function onGameState(s) {
     if (!s) return;
+    if (state.config && s.playedVersions && typeof s.playedVersions === 'object') {
+      state.config.playedVersions = s.playedVersions;
+    }
     const g = state.game;
     if (s.launching === true && !s.running) {
       // Start läuft (z. B. von einem zweiten Fenster angestoßen)
@@ -3505,6 +3536,7 @@
       if (s.stopped) g.cancelled = false;
     }
     if (state.page === 'play') renderPage('play');
+    else if (state.page === 'versions') renderPage('versions');
     updateAccountWidget();
   }
 
@@ -3727,16 +3759,30 @@
     }
   }
 
+  function openModpackCreate() {
+    state.modpacks.tab = 'create';
+    if (!state.modpacks.wizard) state.modpacks.wizard = defaultWizard();
+    state.modpacks.selectedKey = null;
+    if (state.page !== 'versions') {
+      go('versions', { packTab: 'create' });
+      return;
+    }
+    renderPage('versions');
+    setTimeout(() => {
+      const el = document.getElementById('versions-modpacks');
+      if (el) el.scrollIntoView({ behavior: state.visualQuality === 'off' ? 'auto' : 'smooth', block: 'start' });
+    }, 60);
+  }
+
   function paletteActions() {
     const actions = [];
     const nav = [
       ['play', ICONS.play, 'Ctrl+1', 'start spielen play home hauptseite'],
       ['social', ICONS.social, 'Ctrl+2', 'social freunde friends chat lagon account community'],
       ['skin', ICONS.skin, 'Ctrl+3', 'charakter character skin cape'],
-      ['modpacks', ICONS.package, 'Ctrl+4', 'modpacks packs sammlungen'],
-      ['versions', ICONS.versions, 'Ctrl+5', 'versionen versions installieren'],
-      ['settings', ICONS.settings, 'Ctrl+6', 'einstellungen settings optionen'],
-      ['extras', ICONS.extras, 'Ctrl+7', 'extras funktionen']
+      ['versions', ICONS.versions, 'Ctrl+4', 'versionen versions modpacks modpack installieren'],
+      ['settings', ICONS.settings, 'Ctrl+5', 'einstellungen settings optionen'],
+      ['extras', ICONS.extras, 'Ctrl+6', 'extras funktionen']
     ];
     for (const [page, icon, hint, keywords] of nav) {
       actions.push({ group: t('palette.groupNav'), label: t('nav.' + page), hint, icon, keywords, run: () => go(page) });
@@ -3749,6 +3795,7 @@
     } else if (signed && hasSelection) {
       actions.push({ group: t('palette.groupActions'), label: t('palette.actLaunch'), hint: '', icon: ICONS.play, keywords: 'spiel start starten launch play', run: () => { if (state.page !== 'play') go('play'); startLaunch(); } });
     }
+    actions.push({ group: t('palette.groupActions'), label: t('palette.actNewModpack'), hint: '', icon: ICONS.package, keywords: 'modpack erstellen neu create own eigenes pack', run: () => openModpackCreate() });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actOpenGameDir'), hint: '', icon: ICONS.folder, keywords: 'ordner spielordner open folder directory', run: () => window.lagon.openFolder('game') });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actCopyGameDir'), hint: '', icon: ICONS.package, keywords: 'pfad path kopieren copy ordner', run: () => { const path = state.pathsInfo && state.pathsInfo.effectiveGameDir; if (!path) { toast(t('palette.notOnPage'), 'info'); return; } return copyToClipboard(path, t('palette.copied')); } });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actSearch'), hint: 'Ctrl+F', icon: ICONS.search, keywords: 'suche search finden filter', run: () => { setTimeout(() => { if (!focusSearchField()) toast(t('palette.notOnPage'), 'info'); }, 40); } });
@@ -5178,7 +5225,7 @@
       if (!mod || e.altKey) return;
       if (e.key === '/' || e.key === '?') { e.preventDefault(); toggleHelp(); return; }
       if (e.key === ',') { e.preventDefault(); const sh = $('#shell'); if (sh && !sh.classList.contains('hidden')) go('settings'); return; }
-      const navMap = { '1': 'play', '2': 'social', '3': 'skin', '4': 'modpacks', '5': 'versions', '6': 'settings', '7': 'extras' };
+      const navMap = { '1': 'play', '2': 'social', '3': 'skin', '4': 'versions', '5': 'settings', '6': 'extras' };
       if (navMap[e.key]) {
         e.preventDefault();
         const sh = $('#shell');
@@ -5208,6 +5255,7 @@
     } catch { /* inline dev mode */ }
     try {
       const gs = await window.lagon.getGameState();
+      if (gs && gs.playedVersions && state.config) state.config.playedVersions = gs.playedVersions;
       if (gs && gs.running) {
         state.game.running = true;
         state.game.launching = false;

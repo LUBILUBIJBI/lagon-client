@@ -26,12 +26,12 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
 
 - Frameless Dark-UI, Theme **Inferno** (Rot + Sonnengelb)
 - **Spielen:** Version wählen, Offline-Profil oder Microsoft-Login, RAM automatisch/manuell
-- **Versionen:** 26.4.1, 1.21.11 (mit Fabric), 1.8.9, 1.7.10 (Vanilla) – automatischer Java-Download
+- **Versionen & Modpacks:** 26.4.1, 26.3, 1.21.11 (mit Fabric), 1.20.1, 1.8.9, 1.7.10 (Vanilla) – Modpacks (Modrinth, eigenes Modpack erstellen, Verwalten) sind direkt in **Versionen** integriert; Gift-Packs erscheinen erst nach dem ersten Spielen einer 1.20.x-Version; automatischer Java-Download
 - **Charakter:** 3D-Skin-Vorschau, Skin-Upload (64×64 / 64×32), Modell klassisch/schlank,
   Cape-Upload + Cape-Designer (kostenlos), animierte Capes später als Premium
 - **Mods:** Modrinth-Suche mit Icons, Ein-Klick-Installation passend zur Version,
   eigene JAR-Dateien hinzufügen, aktivieren/deaktivieren, entfernen (für Fabric-Instanzen)
-- **Modpacks:** Modrinth-Modpacks (`.mrpack`) als isolierte Instanz installieren, entfernen
+- **Modpacks:** in Versionen integriert ? Modrinth-Modpacks installieren, eigenes Modpack erstellen, Mods verwalten, Gift-Packs (Create: Complete/Pure) nach 1.20-Spielstand
 - **Lagon Mods:** eingebaute Fabric-Client-Mods **Zoom** und **Fullbright**, eingestellt **im Spiel**
   über das Lagon-Menü (Standard: Rechts-Shift) – Tasten, Stärke, an/aus, automatisch gespeichert in
   `config/lagon-mods.properties`; Quelle in `lagon-mods/`, gebaut mit `lagon-mods/build.ps1`
@@ -40,6 +40,7 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
 - **Microsoft-Login:** Device-Code-Flow, Client-ID in den Einstellungen
 - **Echte Windows-App:** Installer mit Startmenü-Eintrag „Lagon Client“, Desktop-Verknüpfung,
   Apps-&-Features-Eintrag und Deinstaller (pro Benutzer, ohne Admin); zusätzlich portable EXE
+- **Hintergrund-Drachen:** animierte Inferno-Drachen im Launcher-Hintergrund (Qualit?tsstufen Aus/Niedrig/Mittel/Hoch/Max)
 - **Lagon Social:** Lagon Account, Freunde, Global Chat, DMs und Presence (Spielstatus) – Details in `docs/SOCIAL.md`
 - **Auto-Update:** Beim Start fragt die App das neueste GitHub-Release ab und lädt es auf Klick
   herunter: die installierte Version führt `Lagon-Setup.exe` still aus und startet neu, die

@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, Menu, shell, clipboard, dialog } = require(
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const zlib = require('zlib');
 const { Store, DEFAULT_CLIENT_ID } = require('./store');
 const paths = require('./paths');
 const mojang = require('./mojang');
@@ -175,6 +176,51 @@ function send(channel, payload) {
   if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
     win.webContents.send(channel, payload);
   }
+}
+
+function hasPlayed120Save(gameDir) {
+  try {
+    const savesDir = path.join(gameDir, 'saves');
+    if (!fs.existsSync(savesDir)) return false;
+    for (const entry of fs.readdirSync(savesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const levelFile = path.join(savesDir, entry.name, 'level.dat');
+      if (!fs.existsSync(levelFile)) continue;
+      let buf = null;
+      try { buf = zlib.gunzipSync(fs.readFileSync(levelFile)); } catch { try { buf = fs.readFileSync(levelFile); } catch { buf = null; } }
+      if (!buf) continue;
+      const needle = Buffer.from([0x03, 0x00, 0x0b, ...Buffer.from('DataVersion')]);
+      const idx = buf.indexOf(needle);
+      if (idx >= 0 && idx + 18 <= buf.length) {
+        const dv = buf.readInt32BE(idx + 14);
+        // 1.20 (3463), 1.20.1 (3465), 1.20.2 (3578), 1.20.3/4 (3698/3700), 1.20.5/6 (3837/3839)
+        if (dv >= 3463 && dv <= 3839) return true;
+      }
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+function markPlayedVersion(info) {
+  if (!store || !info) return;
+  try {
+    const ver = String(info.mcVersion || info.version || info.id || '').trim();
+    if (!ver) return;
+    const prev = store.data.playedVersions && typeof store.data.playedVersions === 'object' ? store.data.playedVersions : {};
+    const next = { ...prev, [ver]: new Date().toISOString() };
+    store.set({ playedVersions: next });
+  } catch { /* ignore */ }
+}
+
+function ensurePlayedVersionHistory() {
+  if (!store) return;
+  try {
+    const prev = store.data.playedVersions && typeof store.data.playedVersions === 'object' ? store.data.playedVersions : {};
+    const has120 = Object.keys(prev).some((v) => String(v).startsWith('1.20'));
+    if (!has120 && hasPlayed120Save(paths.resolveGameDir(store.data))) {
+      store.set({ playedVersions: { ...prev, '1.20': new Date().toISOString() } });
+    }
+  } catch { /* ignore */ }
 }
 
 function publicConfig() {
@@ -1124,7 +1170,8 @@ function registerIpc() {
     running: !!runningGame,
     launching: !!launchingGame,
     pid: runningGame ? runningGame.pid : null,
-    startedAt: runningGame ? runningGame.startedAt : null
+    startedAt: runningGame ? runningGame.startedAt : null,
+    playedVersions: store.data.playedVersions || {}
   }));
 
   async function stopRunningGame(reason) {
@@ -1294,7 +1341,7 @@ function registerIpc() {
         ), 'launcher');
         if (social) social.setGameActivity(null);
         broadcastConsoleState({ running: false, launching: false, pid: null, phase: stopped ? 'stopped' : 'ended', label: stopped ? consoleTr('Spiel gestoppt', 'Game stopped', '游戏已停止') : consoleTr('Spiel beendet', 'Game exited', '游戏已退出') });
-        send('game:state', { running: false, ...exitInfo, stopped });
+        send('game:state', { running: false, ...exitInfo, stopped, playedVersions: store.data.playedVersions || {} });
       }
     });
 
@@ -1325,7 +1372,8 @@ function registerIpc() {
       startedAt: Date.now(),
       logFile: result.logFile
     };
-    const state = { running: true, pid: result.pid, startedAt: runningGame.startedAt, memMb: result.plan.memMb };
+    markPlayedVersion(info);
+    const state = { running: true, pid: result.pid, startedAt: runningGame.startedAt, memMb: result.plan.memMb, mcVersion: info.mcVersion, playedVersions: store.data.playedVersions || {} };
     pushConsoleLog(consoleTr(
       `[Lagon] Spiel gestartet · PID ${result.pid} · Speicher ${result.plan.memMb} MB`,
       `[Lagon] Game started · PID ${result.pid} · Memory ${result.plan.memMb} MB`,
@@ -1436,24 +1484,56 @@ async function runSmoke() {
     await shot('07-settings-updates');
     await run(`(() => { const main = document.querySelector('#main'); if (main) main.scrollTop = 0; })()`);
     await run(`document.querySelector('[data-nav="versions"]').click()`);
-    await run(`document.querySelector('[data-nav="versions"]').click()`);
     await waitFor(`!!document.querySelector('.version-card')`, 8000);
-    await sleep(300);
+    await waitFor(`!!document.querySelector('#versions-modpacks')`, 6000);
+    await sleep(500);
     await shot('08-versions');
+    await run(`(() => { const el = document.querySelector('#versions-modpacks'); if (el) el.scrollIntoView({ block: 'start' }); })()`);
+    await sleep(350);
+    await shot('08b-versions-modpacks');
+    const giftHiddenBefore = await run(`!document.querySelector('.gift-section')`);
+    console.log('[smoke] gift section hidden before 1.20 play=' + giftHiddenBefore);
     await run(`document.querySelector('[data-nav="play"]').click()`);
     await sleep(450);
     await run(`(() => { const i = document.querySelector('#offline-name'); i.value = 'Lubi'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#offline-form').requestSubmit(); })()`);
     await waitFor(`!!document.querySelector('.acc-signed')`);
     await sleep(350);
     await shot('09-play-logged-in');
-    await run(`document.querySelector('[data-nav="modpacks"]').click()`);
-    await sleep(700);
+    // "Modpack verwalten" auf der Spielen-Seite -> oeffnet Modpack-Detail in Versionen
+    const manageClicked = await run(`(() => { const b = document.querySelector('#play-manage-pack'); if (b) { b.click(); return true; } return false; })()`);
+    if (manageClicked) {
+      const manageOk = await waitFor(`!!document.querySelector('.mods-mount .mods-page, .mods-mount .mods-empty')`, 7000);
+      console.log('[smoke] play manage modpack opens in versions=' + manageOk);
+      await sleep(350);
+      await shot('09b-play-manage-pack');
+    }
+    await run(`document.querySelector('[data-nav="versions"]').click()`);
+    await sleep(800);
+    await run(`(() => { const el = document.querySelector('#versions-modpacks'); if (el) el.scrollIntoView({ block: 'start' }); })()`);
+    await sleep(350);
     await shot('10m-modpacks-installed');
+    // Gift-Freischaltung testen: erst nach 1.20-Spielstand sichtbar
+    try {
+      await run(`(() => { window.dispatchEvent(new CustomEvent('lagon-debug-noop')); })()`);
+      await wc.send('game:state', { running: true, pid: 424242, startedAt: Date.now(), mcVersion: '1.20.1', playedVersions: { '1.20.1': new Date().toISOString() } });
+      await sleep(450);
+      const giftShown = await run(`!!document.querySelector('.gift-section')`);
+      console.log('[smoke] gift section shown after 1.20 play=' + giftShown);
+      await run(`(() => { const el = document.querySelector('#versions-modpacks'); if (el) el.scrollIntoView({ block: 'start' }); })()`);
+      await sleep(250);
+      await shot('10m2-gifts-after-120-play');
+      await wc.send('game:state', { running: false, code: 0, stopped: true, playedVersions: { '1.20.1': new Date().toISOString() } });
+      await sleep(300);
+    } catch (giftErr) { console.error('[smoke] gift gate test failed:', giftErr && giftErr.message ? giftErr.message : giftErr); }
     await run(`(() => { const b = document.querySelector('[data-packs-tab="browse"]'); if (b) b.click(); })()`);
-    await sleep(400);
+    await sleep(450);
+    await run(`(() => { const el = document.querySelector('#versions-modpacks'); if (el) el.scrollIntoView({ block: 'start' }); })()`);
+    await sleep(250);
     await shot('10n-modpacks-browse');
     await run(`(() => { const b = document.querySelector('[data-packs-tab="create"]'); if (b) b.click(); })()`);
     await sleep(3000);
+    await run(`(() => { const el = document.querySelector('#versions-modpacks'); if (el) el.scrollIntoView({ block: 'start' }); })()`);
+    await sleep(300);
     await shot('10o-modpacks-create');
     if (hasFlag('--smoke-modpacks-search')) {
       await run(`(() => { const i = document.querySelector('#packs-query'); if (i) { i.value = 'fabulously optimized'; i.dispatchEvent(new Event('input', { bubbles: true })); } const b = document.querySelector('#packs-search-btn'); if (b) b.click(); })()`);
@@ -1462,11 +1542,11 @@ async function runSmoke() {
       await shot('10o-modpacks-search');
     }
     if (hasFlag('--smoke-modpacks-detail')) {
-      await run(`document.querySelector('[data-nav="modpacks"]').click()`);
+      await run(`document.querySelector('[data-nav="versions"]').click()`);
       await sleep(400);
       await run(`(() => { const b = document.querySelector('[data-packs-tab="installed"]'); if (b) b.click(); })()`);
       await sleep(400);
-      await run(`(() => { const b = document.querySelector('[data-pack-open]'); if (b) b.click(); })()`);
+      await run(`(() => { const b = document.querySelector('[data-pack-open]'); if (b) { b.scrollIntoView({ block: 'center' }); b.click(); } })()`);
       await waitFor(`!!document.querySelector('.mods-mount .mods-page, .mods-mount .mods-empty')`, 6000);
       await sleep(400);
       await shot('10-mods-installed');
@@ -1696,6 +1776,7 @@ if (!gotLock && !SMOKE) {
     Menu.setApplicationMenu(null);
     store = new Store(path.join(app.getPath('userData'), 'config.json'));
     refreshInstalled();
+    ensurePlayedVersionHistory();
     registerIpc();
     if (SMOKE) {
       try { store.data.socialServerUrl = store.data.socialServerUrl || ''; } catch { /* ignore */ }

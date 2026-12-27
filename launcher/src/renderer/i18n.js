@@ -24,6 +24,7 @@ window.LAGON_I18N = {
       groupVisual: 'Visuelle Effekte',
       groupLang: 'Sprache',
       groupActions: 'Aktionen',
+      actNewModpack: "Neues Modpack erstellen",
       actOpenGameDir: 'Spielordner öffnen',
       actCopyGameDir: 'Spielordner-Pfad kopieren',
       actHelp: 'Hilfe & Tastenkürzel',
@@ -94,7 +95,7 @@ window.LAGON_I18N = {
     },
     versions: {
       title: 'Versionen',
-      sub: 'Installiere Minecraft-Versionen. Java, Bibliotheken und Assets werden automatisch geladen.',
+      sub: "Verwalte Minecraft-Versionen und Modpacks – installiere Versionen oder erstelle dein eigenes Modpack.",
       latest: 'Neueste',
       release: 'Release',
       loading: 'Versionen werden geladen…',
@@ -358,7 +359,7 @@ window.LAGON_I18N = {
     },
     modpacks: {
       title: 'Modpacks',
-      sub: 'Fertige Modpacks aus Modrinth (Fabric) installieren und spielen.',
+      sub: "Fertige Modpacks aus Modrinth installieren oder eigene Modpacks erstellen und verwalten.",
       searchPlaceholder: 'Modpacks durchsuchen (z. B. Fabulously Optimized, Simply Optimized…)',
       search: 'Suchen',
       searching: 'Suche läuft…',
@@ -626,6 +627,7 @@ window.LAGON_I18N = {
       groupVisual: 'Visual Effects',
       groupLang: 'Language',
       groupActions: 'Actions',
+      actNewModpack: "Create new modpack",
       actOpenGameDir: 'Open game folder',
       actCopyGameDir: 'Copy game folder path',
       actHelp: 'Help & keyboard shortcuts',
@@ -696,7 +698,7 @@ window.LAGON_I18N = {
     },
     versions: {
       title: 'Versions',
-      sub: 'Install Minecraft versions. Java, libraries and assets are downloaded automatically.',
+      sub: "Manage Minecraft versions and modpacks – install versions or create your own modpack.",
       latest: 'Latest',
       release: 'Release',
       loading: 'Loading versions…',
@@ -960,7 +962,7 @@ window.LAGON_I18N = {
     },
     modpacks: {
       title: 'Modpacks',
-      sub: 'Install and play ready-made Modrinth modpacks (Fabric).',
+      sub: "Install ready-made Modrinth modpacks or create and manage your own modpacks.",
       searchPlaceholder: 'Search modpacks (e.g. Fabulously Optimized, Simply Optimized…)',
       search: 'Search',
       searching: 'Searching…',
@@ -1228,6 +1230,7 @@ window.LAGON_I18N = {
       groupVisual: '视觉效果',
       groupLang: '语言',
       groupActions: '操作',
+      actNewModpack: "创建新整合包",
       actOpenGameDir: '打开游戏目录',
       actCopyGameDir: '复制游戏目录路径',
       actHelp: '帮助与快捷键',
@@ -1298,7 +1301,7 @@ window.LAGON_I18N = {
     },
     versions: {
       title: '版本',
-      sub: '安装 Minecraft 版本。Java、库和资源会自动下载。',
+      sub: "管理 Minecraft 版本与整合包 – 安装版本或创建你自己的整合包。",
       latest: '最新',
       release: '正式版',
       loading: '正在加载版本…',
@@ -1545,7 +1548,7 @@ window.LAGON_I18N = {
     },
     modpacks: {
       title: '整合包',
-      sub: '安装并游玩 Modrinth 现成的整合包（Fabric）。',
+      sub: "安装 Modrinth 现成的整合包，或创建并管理你自己的整合包。",
       searchPlaceholder: '搜索整合包（例如 Fabulously Optimized、Simply Optimized…）',
       search: '搜索',
       searching: '搜索中…',
