@@ -55,6 +55,48 @@ Danach in **Lagon Client → Einstellungen → Lagon Social Server** die erreich
 
 **Datenspeicher:** JSON-Datei (`lagon-social-data.json`, atomar geschrieben, max. 5000 Nachrichten). Backup einfach über Dateikopie. Bei beschädigter Datei wird sie als `.corrupt-<timestamp>` gesichert und neu begonnen.
 
+### Kostenlos online stellen (Freunde auf anderen PCs)
+
+Im Repository liegen fertige Deploy-Dateien: `Dockerfile`, `docker-compose.yml`, `render.yaml` (Render Blueprint) und `railway.toml`.
+
+Wichtig: Für Online-Freunde brauchen **alle** dieselbe öffentlich erreichbare Server-URL. Nach dem Deploy die URL in **Lagon Client → Einstellungen → Lagon Social Server** eintragen und **Server testen** klicken. Sobald eine feste URL existiert, kann sie auch als Standard-URL im Launcher hinterlegt werden.
+
+#### Option A: Render (kostenlos, ohne Kreditkarte)
+
+1. Auf [render.com](https://render.com) mit GitHub anmelden → **New → Blueprint** → Repository `lagon-client` auswählen. Render erkennt `render.yaml` automatisch.
+2. Nach dem Deploy die URL kopieren (`https://lagon-social-xxxx.onrender.com`) und im Launcher eintragen.
+
+**Wichtig:** Der kostenlose Render-Webservice schläft nach 15 Minuten Inaktivität ein (erster Aufruf braucht ~1 Minute zum Aufwachen) und hat **keine persistente Platte**. Ohne weitere Einrichtung gehen Accounts/Nachrichten bei Neustart/Redeploy verloren. Für dauerhafte Daten eine dieser Möglichkeiten wählen:
+- **GitHub-Backup** (bleibt kostenlos): privates GitHub-Repo anlegen (z. B. `lagon-social-data`) und im Render-Dashboard als Environment-Variablen setzen:
+  - `LAGON_GITHUB_TOKEN` = Fine-grained Personal Access Token nur für dieses Repo mit **Contents: Read and write**
+  - `LAGON_GITHUB_REPO` = `DEIN_NAME/lagon-social-data`
+  - optional `LAGON_GITHUB_PATH` (Standard `lagon-social-data.json`), `LAGON_GITHUB_BRANCH` (Standard `main`)
+  - `LAGON_TRUST_PROXY=1` (Render steht hinter einem Proxy; nötig für korrekte IP-Rate-Limits)
+  Der Server lädt die Daten beim Start aus GitHub und speichert Änderungen automatisch gebündelt (debounced) zurück.
+- Oder Railway/Railway Free mit Volume (unten) bzw. Render-Disk (kostenpflichtig) nutzen.
+
+#### Option B: Railway (Free-Kontingent, Volume)
+
+1. [railway.com](https://railway.com) → **New Project → Deploy from GitHub repo** → `lagon-client` wählen (Dockerfile wird erkannt).
+2. Beim Service ein **Volume** anlegen und als Mount-Pfad `/data` eintragen.
+3. Environment-Variablen:
+   - `LAGON_SOCIAL_DATA=/data/lagon-social-data.json`
+   - `LAGON_TRUST_PROXY=1` (Railway steht hinter einem Proxy)
+4. Unter **Settings → Networking → Generate Domain** die `https://...up.railway.app`-URL erzeugen, in den Launcher eintragen und testen.
+
+#### Option C: Eigener PC / VPS (dauerhaft, kostenlos möglich)
+
+- **VPS** (z. B. Oracle Cloud „Always Free“ oder eigener Server): Repository klonen und `docker compose up -d` ausführen. Für HTTPS einen Reverse-Proxy (Caddy/Nginx) davor setzen und `LAGON_TRUST_PROXY=1` setzen. Ohne Docker: `node server/lagon-social-server.js --host=0.0.0.0 --port=47821 --data=/pfad/data.json`.
+- **Eigener Windows-PC:** `node server/lagon-social-server.js --host=0.0.0.0` starten und Port `47821` im Router freigeben (oder mit Cloudflare Tunnel eine `https://`-URL erzeugen). Läuft nur, solange der PC an ist.
+- **Docker-Compose:** `docker compose up -d --build`; Daten liegen im Volume `lagon-social-data`.
+
+#### Sicherheits-Hinweise für öffentliches Hosting
+
+- **`LAGON_TRUST_PROXY=1`** nur setzen, wenn der Server wirklich hinter einem Reverse-Proxy/Managed-Host steht, der `X-Forwarded-For` selbst setzt. Ohne Proxy bleibt es aus, sonst wären Rate-Limits per gefälschtem Header umgehbar.
+- `LAGON_GITHUB_TOKEN` ist geheim halten (nur als Hosting-Env-Variable, nie im Repo oder Launcher).
+- Backups: JSON-Datei bzw. GitHub-Datei regelmäßig sichern.
+- Kostenlose Hosts schlafen oft bei Inaktivität ein – Presence/Online-Status kann dadurch verzögert wirken; Nachrichten/Freundschaften bleiben aber gespeichert.
+
 ## API-Überblick
 
 | Methode | Pfad | Zweck |
@@ -76,3 +118,5 @@ Danach in **Lagon Client → Einstellungen → Lagon Social Server** die erreich
 - Rate-Limits für Login/Registrierung, Nachrichten und Freundschaftsanfragen.
 - Eingaben werden serverseitig validiert und begrenzt (Username, Passwort, Status 60 Zeichen, Nachricht 400 Zeichen, Body 64 KB).
 - Der eingebettete Server lauscht nur auf `127.0.0.1`. Für öffentliches Hosting den Server hinter HTTPS/Reverse-Proxy betreiben; es gibt bewusst keine E-Mail/Passwort-Reset-Funktion (Account ist kostenlos und ohne E-Mail).
+- `X-Forwarded-For` wird nur mit `LAGON_TRUST_PROXY=1` (oder `--trust-proxy`) ausgewertet, damit Rate-Limits nicht per Header umgangen werden können.
+- Optionaler GitHub-Backup-Sync (`LAGON_GITHUB_TOKEN`, `LAGON_GITHUB_REPO`) speichert die JSON-Daten in einem (privaten) GitHub-Repository, falls der Host keine persistente Platte hat.

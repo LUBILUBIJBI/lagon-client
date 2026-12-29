@@ -1,0 +1,23 @@
+services:
+  lagon-social:
+    build: .
+    container_name: lagon-social
+    restart: unless-stopped
+    ports:
+      - "47821:47821"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "47821"
+      LAGON_SOCIAL_DATA: /data/lagon-social-data.json
+      # Optional when behind a reverse proxy (Caddy/Nginx/Cloudflare):
+      # LAGON_TRUST_PROXY: "1"
+      # Optional GitHub backup (for hosts without a persistent disk):
+      # LAGON_GITHUB_TOKEN: ""
+      # LAGON_GITHUB_REPO: "owner/repo"
+      # LAGON_GITHUB_PATH: "lagon-social-data.json"
+      # LAGON_GITHUB_BRANCH: "main"
+    volumes:
+      - lagon-social-data:/data
+
+volumes:
+  lagon-social-data:

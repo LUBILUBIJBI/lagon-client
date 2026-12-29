@@ -105,6 +105,17 @@ function createSocialServer(options = {}) {
   const quiet = !!options.quiet;
   const trustProxy = options.trustProxy != null ? !!options.trustProxy : process.env.LAGON_TRUST_PROXY === '1';
   const log = (...args) => { if (!quiet) console.log(...args); };
+  // Optionaler GitHub-Backup-Sync fuer Hosting ohne persistente Platte (z.B. Render Free):
+  // LAGON_GITHUB_TOKEN + LAGON_GITHUB_REPO=owner/repo (privates Repo empfohlen).
+  const githubToken = String(options.githubToken || process.env.LAGON_GITHUB_TOKEN || '').trim();
+  const githubRepo = String(options.githubRepo || process.env.LAGON_GITHUB_REPO || '').trim();
+  const githubPath = String(options.githubPath || process.env.LAGON_GITHUB_PATH || 'lagon-social-data.json').replace(/^\/+/, '');
+  const githubBranch = String(options.githubBranch || process.env.LAGON_GITHUB_BRANCH || 'main').trim() || 'main';
+  const githubSync = !!(githubToken && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(githubRepo));
+  let githubSha = null;
+  let githubPushTimer = null;
+  let githubPushInFlight = false;
+  let githubPushPending = false;
 
   let db = loadDb(dataFile);
   pruneSessions();
@@ -120,8 +131,101 @@ function createSocialServer(options = {}) {
       fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
       fs.renameSync(tmp, dataFile);
       lastHeartbeatSave = Date.now();
+      scheduleGithubPush();
     } catch (err) {
       console.error('[Lagon Social] Speichern fehlgeschlagen: ' + err.message);
+    }
+  }
+
+  function githubUrl() {
+    const encodedPath = githubPath.split('/').map(encodeURIComponent).join('/');
+    return `https://api.github.com/repos/${githubRepo}/contents/${encodedPath}`;
+  }
+
+  async function githubRequest(method, body) {
+    const url = githubUrl() + (method === 'GET' ? '?ref=' + encodeURIComponent(githubBranch) : '');
+    const headers = {
+      Authorization: 'Bearer ' + githubToken,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'LagonSocialServer'
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  }
+
+  async function loadGithubDb() {
+    if (!githubSync) return null;
+    try {
+      const res = await githubRequest('GET');
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        console.error('[Lagon Social] GitHub-Laden fehlgeschlagen: HTTP ' + res.status);
+        return null;
+      }
+      const data = await res.json();
+      if (!data || typeof data.content !== 'string') return null;
+      const text = Buffer.from(data.content.replace(/\s+/g, ''), 'base64').toString('utf8');
+      const parsed = JSON.parse(text);
+      githubSha = data.sha || null;
+      return normalizeDb(parsed);
+    } catch (err) {
+      console.error('[Lagon Social] GitHub-Laden fehlgeschlagen: ' + (err && err.message ? err.message : err));
+      return null;
+    }
+  }
+
+  function scheduleGithubPush() {
+    if (!githubSync) return;
+    githubPushPending = true;
+    if (githubPushTimer) return;
+    githubPushTimer = setTimeout(() => {
+      githubPushTimer = null;
+      flushGithubPush();
+    }, 1500);
+    if (githubPushTimer.unref) githubPushTimer.unref();
+  }
+
+  async function flushGithubPush() {
+    if (!githubSync || githubPushInFlight || !githubPushPending) return;
+    githubPushInFlight = true;
+    githubPushPending = false;
+    try {
+      const content = Buffer.from(JSON.stringify(db, null, 2), 'utf8').toString('base64');
+      const body = { message: 'Update Lagon Social data', content, branch: githubBranch };
+      if (githubSha) body.sha = githubSha;
+      let res = await githubRequest('PUT', body);
+      if (res.status === 409 || res.status === 422) {
+        // Datei wurde extern geaendert -> aktuellen SHA holen und erneut versuchen
+        const fresh = await githubRequest('GET');
+        if (fresh.ok) {
+          const info = await fresh.json();
+          if (info && info.sha) {
+            githubSha = info.sha;
+            body.sha = info.sha;
+            res = await githubRequest('PUT', body);
+          }
+        }
+      }
+      if (!res.ok) {
+        console.error('[Lagon Social] GitHub-Sync fehlgeschlagen: HTTP ' + res.status);
+        githubPushPending = true;
+      } else {
+        try {
+          const saved = await res.json();
+          if (saved && saved.content && saved.content.sha) githubSha = saved.content.sha;
+        } catch { /* SHA bleibt alt */ }
+      }
+    } catch (err) {
+      console.error('[Lagon Social] GitHub-Sync fehlgeschlagen: ' + (err && err.message ? err.message : err));
+      githubPushPending = true;
+    } finally {
+      githubPushInFlight = false;
+      if (githubPushPending) {
+        if (githubPushTimer) clearTimeout(githubPushTimer);
+        githubPushTimer = setTimeout(() => { githubPushTimer = null; flushGithubPush(); }, 4000);
+        if (githubPushTimer.unref) githubPushTimer.unref();
+      }
     }
   }
 
@@ -747,8 +851,16 @@ function createSocialServer(options = {}) {
     return fail(res, 404, 'not_found', 'Not found');
   }
 
-  function start() {
-    if (httpServer) return Promise.resolve({ url: `http://${host}:${boundPort}`, port: boundPort });
+  async function start() {
+    if (httpServer) return { url: `http://${host}:${boundPort}`, port: boundPort };
+    if (githubSync) {
+      const remote = await loadGithubDb();
+      if (remote) {
+        db = remote;
+        pruneSessions();
+        log('[Lagon Social] Daten aus GitHub geladen (' + githubRepo + '/' + githubPath + ')');
+      }
+    }
     return new Promise((resolve, reject) => {
       const server = http.createServer((req, res) => {
         handle(req, res).catch((err) => {
@@ -772,7 +884,12 @@ function createSocialServer(options = {}) {
     });
   }
 
-  function stop() {
+  async function stop() {
+    if (githubPushTimer) {
+      clearTimeout(githubPushTimer);
+      githubPushTimer = null;
+      if (githubPushPending) await flushGithubPush();
+    }
     return new Promise((resolve) => {
       if (!httpServer) return resolve();
       const server = httpServer;

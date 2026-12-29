@@ -1,0 +1,7 @@
+.git
+.gitignore
+release
+launcher/node_modules
+lagon-mods/build
+*.log
+*.tmp

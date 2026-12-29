@@ -1,0 +1,30 @@
+# Render Blueprint fuer Lagon Social (Freunde & Chat).
+#
+# ACHTUNG: Der kostenlose Render-Webservice hat KEINE persistente Platte –
+# bei Neustart/Redeploy gehen lokale Daten verloren. Fuer dauerhafte Daten:
+#   a) GitHub-Backup aktivieren (LAGON_GITHUB_TOKEN + LAGON_GITHUB_REPO unten),
+#   b) oder Railway/Fly.io/VPS mit Volume nutzen (siehe docs/SOCIAL.md),
+#   c) oder auf Render einen kostenpflichtigen Disk-Plan aktivieren.
+services:
+  - type: web
+    name: lagon-social
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: LAGON_SOCIAL_DATA
+        value: /data/lagon-social-data.json
+      # Optional: dauerhafte Speicherung in einem (privaten) GitHub-Repo
+      # - key: LAGON_GITHUB_TOKEN
+      #   sync: false
+      # - key: LAGON_GITHUB_REPO
+      #   value: DEIN_NAME/lagon-social-data
+      # - key: LAGON_GITHUB_PATH
+      #   value: lagon-social-data.json
+      # - key: LAGON_GITHUB_BRANCH
+      #   value: main
+      # - key: LAGON_TRUST_PROXY
+      #   value: "1"
