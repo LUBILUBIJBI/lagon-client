@@ -68,6 +68,108 @@
         early: () => '游戏立即退出',
         error: () => '启动错误'
       }
+    },
+    es: {
+      autoScroll: "Desplazamiento automático", clear: "Borrar", ready: "Listo",
+      filterPh: "Filtrar registros…", copy: "Copiar", copied: "¡Copiado!",
+      empty: "Aún no hay registros: inicia el juego para llenar la consola.",
+      hint: "Se muestran los registros de la sesión actual (máx. 4000 líneas)",
+      lines: (n) => n + (n === 1 ? " linea" : " lineas"),
+      status: {
+        idle: () => "Listo",
+        launching: (s) => "Empezando el juego..." + (s.version ? ' · ' + s.version : ''),
+        running: (s) => "juego corriendo" + ' · PID ' + (s.pid || '?') + (s.version ? ' · ' + s.version : ''),
+        stopped: () => "Juego detenido",
+        ended: () => "Juego salido",
+        cancelled: () => "Lanzamiento cancelado",
+        early: () => "El juego salió inmediatamente",
+        error: () => "error de lanzamiento"
+      }
+    },
+    fr: {
+      autoScroll: "Défilement automatique", clear: "Effacer", ready: "Prêt",
+      filterPh: "Filtrer les journaux…", copy: "Copier", copied: "Copié!",
+      empty: "Pas encore de journaux – démarrez le jeu pour remplir la console.",
+      hint: "Les journaux sont affichés pour la session en cours (max. 4 000 lignes)",
+      lines: (n) => n + (n === 1 ? " ligne" : " lignes"),
+      status: {
+        idle: () => "Prêt",
+        launching: (s) => "Début du jeu…" + (s.version ? ' · ' + s.version : ''),
+        running: (s) => "Jeu en cours" + ' · PID ' + (s.pid || '?') + (s.version ? ' · ' + s.version : ''),
+        stopped: () => "Jeu arrêté",
+        ended: () => "Jeu terminé",
+        cancelled: () => "Lancement annulé",
+        early: () => "Le jeu s'est arrêté immédiatement",
+        error: () => "Erreur de lancement"
+      }
+    },
+    pt: {
+      autoScroll: "Rolagem automática", clear: "Limpar", ready: "Pronto",
+      filterPh: "Filtrar registros…", copy: "Copiar", copied: "Copiado!",
+      empty: "Ainda não há registros – inicie o jogo para preencher o console.",
+      hint: "Os logs são mostrados para a sessão atual (máx. 4.000 linhas)",
+      lines: (n) => n + (n === 1 ? " linha" : " linhas"),
+      status: {
+        idle: () => "Pronto",
+        launching: (s) => "Começando o jogo…" + (s.version ? ' · ' + s.version : ''),
+        running: (s) => "Jogo em execução" + ' · PID ' + (s.pid || '?') + (s.version ? ' · ' + s.version : ''),
+        stopped: () => "Jogo parado",
+        ended: () => "Jogo encerrado",
+        cancelled: () => "Lançamento cancelado",
+        early: () => "O jogo foi encerrado imediatamente",
+        error: () => "Erro de inicialização"
+      }
+    },
+    ru: {
+      autoScroll: "Автопрокрутка", clear: "Очистить", ready: "Готово",
+      filterPh: "Фильтровать журналы…", copy: "Копировать", copied: "Скопировано!",
+      empty: "Логов пока нет – запустите игру, чтобы консоль заполнилась.",
+      hint: "Журналы отображаются для текущей сессии (макс. 4000 строк).",
+      lines: (n) => n + (n === 1 ? " линия" : " линии"),
+      status: {
+        idle: () => "Готово",
+        launching: (s) => "Начинаем игру…" + (s.version ? ' · ' + s.version : ''),
+        running: (s) => "Игра запущена" + ' · PID ' + (s.pid || '?') + (s.version ? ' · ' + s.version : ''),
+        stopped: () => "Игра остановлена",
+        ended: () => "Игра завершена",
+        cancelled: () => "Запуск отменен",
+        early: () => "Игра вышла сразу",
+        error: () => "Ошибка запуска"
+      }
+    },
+    ja: {
+      autoScroll: "自動スクロール", clear: "クリア", ready: "準備完了",
+      filterPh: "ログをフィルタリング…", copy: "コピー", copied: "コピーしました！",
+      empty: "ログはまだありません – ゲームを開始してコンソールに表示されます。",
+      hint: "現在のセッションのログが表示されます (最大 4000 行)",
+      lines: (n) => n + (n === 1 ? " ライン" : " 行"),
+      status: {
+        idle: () => "準備完了",
+        launching: (s) => "ゲームを開始中…" + (s.version ? ' · ' + s.version : ''),
+        running: (s) => "ゲームの実行中" + ' · PID ' + (s.pid || '?') + (s.version ? ' · ' + s.version : ''),
+        stopped: () => "ゲームが停止しました",
+        ended: () => "ゲームが終了しました",
+        cancelled: () => "打ち上げ中止",
+        early: () => "ゲームはすぐに終了しました",
+        error: () => "起動エラー"
+      }
+    },
+    ko: {
+      autoScroll: "자동 스크롤", clear: "지우기", ready: "준비",
+      filterPh: "로그 필터링…", copy: "복사", copied: "복사되었습니다!",
+      empty: "아직 로그가 없습니다. 게임을 시작하여 콘솔을 채우세요.",
+      hint: "현재 세션에 대한 로그가 표시됩니다(최대 4000줄).",
+      lines: (n) => n + (n === 1 ? " 라인" : " 라인"),
+      status: {
+        idle: () => "준비",
+        launching: (s) => "게임 시작 중…" + (s.version ? ' · ' + s.version : ''),
+        running: (s) => "게임 실행 중" + ' · PID ' + (s.pid || '?') + (s.version ? ' · ' + s.version : ''),
+        stopped: () => "게임이 중지됨",
+        ended: () => "게임 종료됨",
+        cancelled: () => "출시가 취소됨",
+        early: () => "게임이 즉시 종료되었습니다.",
+        error: () => "실행 오류"
+      }
     }
   };
 

@@ -777,9 +777,14 @@ public final class LagonModsClient implements ClientModInitializer {
         if (PROFILES.size() > 1) {
             // Default-Name nur behalten, wenn wir wirklich Default sind
         }
+        Path newFile = profileFile(newName);
+        // Zwei verschiedene Anzeigenamen duerfen nicht auf dieselbe Datei zeigen (z.B. "Mein Profil" vs "Mein-Profil").
+        for (String existing : PROFILES) {
+            if (existing.equals(oldName)) continue;
+            if (profileFile(existing).equals(newFile)) return false;
+        }
         saveConfig();
         Path oldFile = profileFile(oldName);
-        Path newFile = profileFile(newName);
         try {
             if (Files.isRegularFile(oldFile) && !oldFile.equals(newFile)) {
                 Files.move(oldFile, newFile, StandardCopyOption.REPLACE_EXISTING);

@@ -504,9 +504,10 @@ public class LagonClickGuiCore extends Screen {
         if (profileEditText != null) {
             fillRound(g, x - 1, cy - 1, w + 2, 24, 6, GOLD);
             fillRound(g, x, cy, w, 22, 5, 0xFF241012);
-            String txt = profileEditText + "_";
-            if (font.width(txt) > w - 12) txt = font.plainSubstrByWidth(txt, w - 18) + "…";
-            g.text(font, txt, x + 6, cy + 7, TEXT);
+            boolean empty = profileEditText.isEmpty();
+            String txt = empty ? tr("profileRename") + "…" : (profileEditText + "_");
+            if (font.width(txt) > w - 12) txt = font.plainSubstrByWidth(txt, Math.max(8, w - 18)) + "…";
+            g.text(font, txt, x + 6, cy + 7, empty ? MUTED : TEXT);
             cy += 26;
             g.text(font, tr("profileEditHint"), x, cy, MUTED);
             cy += 12;
@@ -1309,7 +1310,8 @@ public class LagonClickGuiCore extends Screen {
             return;
         }
         if ("profilerename".equals(action)) {
-            profileEditText = LagonModsClient.activeProfile();
+            // Leer starten, damit Tippen den alten Namen ersetzt statt ihn anzuhaengen.
+            profileEditText = "";
             sidebarScroll = 0f;
             return;
         }
@@ -1627,6 +1629,10 @@ public class LagonClickGuiCore extends Screen {
                 return true;
             }
             if (key == 40) { // Enter
+                if (profileEditText.isEmpty()) {
+                    profileEditText = null;
+                    return true;
+                }
                 if (LagonModsClient.renameProfile(profileEditText)) {
                     profileEditText = null;
                     LagonModsClient.applyProfileRuntime(Minecraft.getInstance());

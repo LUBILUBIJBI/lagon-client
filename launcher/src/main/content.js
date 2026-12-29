@@ -124,9 +124,7 @@ async function setVersion({ gameDir, key, info, itemKey: wantedKey, versionId })
   if (idx < 0) throw new Error('Eintrag nicht gefunden.');
   const item = items[idx];
   const dirAbs = dirFor(gameDir, key, info, item.dir);
-  for (const oldName of [item.file, item.file + '.disabled']) {
-    try { await fsp.rm(path.join(dirAbs, oldName), { force: true }); } catch { /* egal */ }
-  }
+  // Erst die neue Datei laden, alte Dateien erst nach Erfolg entfernen (kein Datenverlust bei Downloadfehler).
   let result;
   let newVersionId;
   let versionNumber;
@@ -155,6 +153,10 @@ async function setVersion({ gameDir, key, info, itemKey: wantedKey, versionId })
     });
     newVersionId = result.version.id;
     versionNumber = result.version.versionNumber || result.version.name || '';
+  }
+  for (const oldName of [item.file, item.file + '.disabled']) {
+    if (!oldName || oldName === result.file) continue;
+    try { await fsp.rm(path.join(dirAbs, oldName), { force: true }); } catch { /* egal */ }
   }
   const updated = {
     ...item,

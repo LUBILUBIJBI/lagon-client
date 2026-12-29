@@ -23,8 +23,9 @@ function argValue(prefix, fallback) {
 const host = argValue('--host', process.env.HOST || '127.0.0.1');
 const port = Number(argValue('--port', process.env.PORT || String(DEFAULT_PORT))) || DEFAULT_PORT;
 const dataFile = path.resolve(argValue('--data', process.env.LAGON_SOCIAL_DATA || path.join(process.cwd(), 'lagon-social-data.json')));
+const trustProxy = process.argv.includes('--trust-proxy') || process.env.LAGON_TRUST_PROXY === '1';
 
-const server = createSocialServer({ host, port, dataFile });
+const server = createSocialServer({ host, port, dataFile, trustProxy });
 server.start().then(() => {
   console.log('Lagon Social Server bereit.');
   console.log('Health: ' + server.url + '/api/health');

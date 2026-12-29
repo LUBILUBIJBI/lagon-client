@@ -879,11 +879,27 @@ function registerIpc() {
     }
   }
 
+  /** Entfernt alte Dateien desselben Projekts (anderer Dateiname) nach einer Neuinstallation. */
+  async function cleanupOldProjectFiles(gameDir, key, dirAbs, dirName, projectId, source, projectType, keepFile) {
+    try {
+      const items = content.readMeta(gameDir, key);
+      for (const it of items) {
+        if (!it || it.source !== source || String(it.projectId || '') !== String(projectId)) continue;
+        if ((it.projectType || 'mod') !== projectType || (it.dir || 'mods') !== dirName) continue;
+        for (const name of [it.file, it.file ? it.file + '.disabled' : null]) {
+          if (!name || name === keepFile) continue;
+          try { fs.rmSync(path.join(dirAbs, path.basename(String(name))), { force: true }); } catch { /* ignore */ }
+        }
+      }
+    } catch { /* Metadaten optional */ }
+  }
+
   /** Stellt sicher, dass Fabric API im Mods-Ordner liegt (viele Mods brauchen sie als Abhängigkeit). */
   async function ensureFabricApi(gameDir, key, info, dir) {
     try {
       if (!info || !info.fabric || hasFabricApi(dir)) return { installed: false };
       const res = await mods.installFromModrinth({ gameDir, key, destDir: dir, projectId: 'P7dR8mSH', mcVersion: info.mcVersion, loader: 'fabric', projectType: 'mod' });
+      await cleanupOldProjectFiles(gameDir, key, dir, 'mods', 'P7dR8mSH', 'modrinth', 'mod', res.file);
       try {
         await content.upsertItem(gameDir, key, {
           dir: 'mods',
@@ -942,6 +958,7 @@ function registerIpc() {
     });
     try {
       const dirName = projectType === 'resourcepack' ? 'resourcepacks' : projectType === 'shader' ? 'shaderpacks' : 'mods';
+      await cleanupOldProjectFiles(gameDir, key, modsDirFor(key, info), dirName, String((args && args.projectId) || ''), 'modrinth', projectType, result.file);
       await content.upsertItem(gameDir, key, {
         dir: dirName,
         file: result.file,

@@ -134,7 +134,7 @@ function inside(root, relPath) {
   return dest.startsWith(path.resolve(root) + path.sep) ? dest : null;
 }
 
-async function extractOverrides(zip, prefix, destRoot) {
+async function extractOverrides(zip, prefix, destRoot, written = null) {
   const start = prefix.replace(/\/+$/, '') + '/';
   let count = 0;
   for (const entry of zip.getEntries()) {
@@ -147,6 +147,7 @@ async function extractOverrides(zip, prefix, destRoot) {
     if (!dest) continue;
     await fsp.mkdir(path.dirname(dest), { recursive: true });
     await fsp.writeFile(dest, entry.getData());
+    if (written) written.push(rel);
     count += 1;
   }
   return count;
@@ -188,7 +189,7 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
   const slug = slugify(proj.slug || project.slug || name);
   emit({ phase: 'search', label: 'Modpack', detail: 'Passende Version wird gesucht…', current: 0, total: 1 });
   const { entry } = await pickVersion(proj.id, gameDir, { preferredMc: project.pickMc || null });
-  const mcVersion = entry.mcVersion;
+  let mcVersion = entry.mcVersion;
   const ver = entry.version;
   const file = versionFile(ver);
   if (!file || !file.url) throw new Error('Modpack-Version hat keine Datei.');
@@ -203,9 +204,10 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
   let index;
   try { index = JSON.parse(indexEntry.getData().toString('utf8')); } catch { throw new Error('modrinth.index.json ist ungültig.'); }
   const deps = index.dependencies || {};
-  const indexMc = deps.minecraft || mcVersion;
-  if (indexMc !== mcVersion && !/^26\./.test(mcVersion)) {
-    // Index ist maßgeblich
+  const indexMc = typeof deps.minecraft === 'string' ? deps.minecraft.trim() : '';
+  if (indexMc && indexMc !== mcVersion && mojang.supportsFabric(indexMc)) {
+    // modrinth.index.json ist massgeblich fuer die tatsaechliche Spielversion
+    mcVersion = indexMc;
   }
   const loaderVersion = deps['fabric-loader'] || null;
 
@@ -246,13 +248,43 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
   await fsp.mkdir(modsDir, { recursive: true });
   await fsp.mkdir(path.join(instanceDir, 'natives'), { recursive: true });
 
+  // Update-Pfad: alte Modpack-Mods und alte Overrides entfernen, damit keine veralteten Dateien bleiben
+  try {
+    const prevInstance = path.join(instanceDir, 'instance.json');
+    let prevPack = null;
+    try { prevPack = JSON.parse(fs.readFileSync(prevInstance, 'utf8')).modpack || null; } catch { prevPack = null; }
+    if (prevPack) {
+      if (Array.isArray(prevPack.mods)) {
+        for (const m of prevPack.mods) {
+          const rel = safeRel(m && m.file);
+          const dest = rel && inside(gameFilesDir, rel);
+          if (dest) { try { await fsp.rm(dest, { force: true }); } catch { /* ignore */ } }
+        }
+      }
+      if (Array.isArray(prevPack.overrideFiles)) {
+        for (const f of prevPack.overrideFiles) {
+          const rel = safeRel(f);
+          const dest = rel && inside(gameFilesDir, rel);
+          if (dest) { try { await fsp.rm(dest, { force: true }); } catch { /* ignore */ } }
+        }
+      }
+    }
+    const prevModsDir = path.join(gameFilesDir, 'mods');
+    if (fs.existsSync(prevModsDir)) {
+      for (const name of await fsp.readdir(prevModsDir)) {
+        if (/\.jar(\.disabled)?$/i.test(name)) {
+          try { await fsp.rm(path.join(prevModsDir, name), { force: true }); } catch { /* ignore */ }
+        }
+      }
+    }
+  } catch { /* Aufraeumen ist best effort */ }
+
   const files = Array.isArray(index.files) ? index.files : [];
   const clientFiles = files.filter((f) => Array.isArray(f.env) ? false : true)
     .filter((f) => !(f.env && f.env.client === 'unsupported'))
     .map((f) => ({ ...f, rel: safeRel(f.path) }))
     .filter((f) => f.rel && Array.isArray(f.downloads) && f.downloads.length);
-  const clientOnly = clientFiles.filter((f) => f.env && f.env.client === 'required');
-  const downloadList = clientOnly.length ? clientOnly : clientFiles;
+  const downloadList = clientFiles;
   const total = downloadList.length;
   let done = 0;
   emit({ phase: 'mods', label: 'Mods', detail: `${total} Dateien`, current: 0, total });
@@ -299,8 +331,9 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
 
   // 4) Overrides: erst server-overrides (falls vorhanden), dann overrides, dann client-overrides
   emit({ phase: 'prepare', label: 'Modpack', detail: 'Overrides werden entpackt…', current: 0, total: 1 });
-  await extractOverrides(zip, 'overrides', gameFilesDir);
-  await extractOverrides(zip, 'client-overrides', gameFilesDir);
+  const overrideFiles = [];
+  await extractOverrides(zip, 'overrides', gameFilesDir, overrideFiles);
+  await extractOverrides(zip, 'client-overrides', gameFilesDir, overrideFiles);
 
   // Mods aus dem Pack zusätzlich in den Mods-Ordner der Instanz verlinken/kopieren (gleiche Ablage wie Mods-Seite)
   // -> die Mods liegen schon unter game/mods; der Launcher nimmt für Modpacks game/mods als Mod-Ordner.
@@ -327,6 +360,7 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
       iconUrl: null,
       versionNumber: ver.version_number || null,
       mods,
+      overrideFiles,
       files: total,
       installedAt: new Date().toISOString()
     }
@@ -386,6 +420,7 @@ async function createCustomModpack({ gameDir, name, mcVersion, items = [], inclu
   const baseInstance = JSON.parse(fs.readFileSync(path.join(gameDir, 'versions', fabricKey, 'instance.json'), 'utf8'));
 
   const instanceDir = path.join(gameDir, 'versions', slug);
+  try {
   const gameFilesDir = path.join(instanceDir, 'game');
   const dirs = {
     mod: path.join(gameFilesDir, 'mods'),
@@ -509,6 +544,10 @@ async function createCustomModpack({ gameDir, name, mcVersion, items = [], inclu
     modpack: instanceInfo.modpack,
     seconds: Math.round((Date.now() - startedAt) / 1000)
   };
+  } catch (err) {
+    try { await fsp.rm(instanceDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------------------

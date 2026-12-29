@@ -103,6 +103,7 @@ function createSocialServer(options = {}) {
   const host = options.host || '127.0.0.1';
   let port = options.port == null ? DEFAULT_PORT : Number(options.port);
   const quiet = !!options.quiet;
+  const trustProxy = options.trustProxy != null ? !!options.trustProxy : process.env.LAGON_TRUST_PROXY === '1';
   const log = (...args) => { if (!quiet) console.log(...args); };
 
   let db = loadDb(dataFile);
@@ -463,8 +464,13 @@ function createSocialServer(options = {}) {
   }
 
   function clientIp(req) {
-    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    return fwd || (req.socket && req.socket.remoteAddress) || 'local';
+    // X-Forwarded-For nur hinter einem vertrauenswuerdigen Reverse-Proxy auswerten,
+    // sonst kann jeder direkte Client die Rate-Limits per gefaelschtem Header umgehen.
+    if (trustProxy) {
+      const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (fwd) return fwd;
+    }
+    return (req.socket && req.socket.remoteAddress) || 'local';
   }
 
   async function handle(req, res) {
@@ -500,10 +506,10 @@ function createSocialServer(options = {}) {
       const body = await readJson(req);
       const username = String(body.username == null ? '' : body.username).trim();
       const password = String(body.password == null ? '' : body.password);
+      if (password.length > MAX_PASSWORD) return fail(res, 400, 'password_too_long', 'Password is too long');
       if (pathname === '/api/auth/register') {
         if (!USERNAME_RE.test(username)) return fail(res, 400, 'invalid_username', 'Username must be 3-16 characters (A-Z, 0-9, _)');
         if (password.length < MIN_PASSWORD) return fail(res, 400, 'weak_password', 'Password must be at least 6 characters');
-        if (password.length > MAX_PASSWORD) return fail(res, 400, 'password_too_long', 'Password is too long');
         if (findUserByName(username)) return fail(res, 409, 'username_taken', 'Username is already taken');
         const id = String(db.nextUserId++);
         const salt = crypto.randomBytes(16).toString('hex');
