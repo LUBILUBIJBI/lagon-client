@@ -156,50 +156,67 @@ function downloadToFile(url, dest, onProgress, redirects = 0) {
   return new Promise((resolve, reject) => {
     const tmp = dest + '.part';
     let settled = false;
+    let file = null;
     const finish = (err, value) => {
       if (settled) return;
       settled = true;
-      try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
-      if (err) reject(err); else resolve(value);
+      if (err) {
+        try { if (file) file.destroy(); } catch { /* ignore */ }
+        try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
+        reject(err);
+      } else {
+        resolve(value);
+      }
     };
-    const file = fs.createWriteStream(tmp);
-    file.on('error', (err) => finish(err));
     const req = https.get(url, { headers: { 'User-Agent': UA } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         if (redirects >= 5) return finish(new Error('Zu viele Weiterleitungen beim Download'));
-        try { file.close(); } catch { /* ignore */ }
-        const { URL } = require('url');
-        const nextUrl = new URL(res.headers.location, url).toString();
-        if (!/^https:\/\//i.test(nextUrl)) return finish(new Error('Unsicheres Redirect-Ziel beim Download'));
-        return downloadToFile(nextUrl, dest, onProgress, redirects + 1).then(resolve, reject);
+        try {
+          const { URL } = require('url');
+          const nextUrl = new URL(res.headers.location, url).toString();
+          if (!/^https:\/\//i.test(nextUrl)) return finish(new Error('Unsicheres Redirect-Ziel beim Download'));
+          return downloadToFile(nextUrl, dest, onProgress, redirects + 1).then((value) => {
+            if (!settled) { settled = true; resolve(value); }
+          }, (err) => {
+            if (!settled) { settled = true; reject(err); }
+          });
+        } catch (err) {
+          return finish(err);
+        }
       }
       if (res.statusCode !== 200) {
         res.resume();
-        try { file.close(); } catch { /* ignore */ }
         return finish(new Error('HTTP ' + res.statusCode));
       }
-      const total = Number(res.headers['content-length']) || 0;
       let got = 0;
+      try {
+        fs.rmSync(tmp, { force: true });
+        file = fs.createWriteStream(tmp);
+      } catch (err) {
+        return finish(err);
+      }
+      file.on('error', (err) => { try { res.destroy(); } catch { /* ignore */ } finish(err); });
+      res.on('error', (err) => finish(err));
+      res.on('aborted', () => finish(new Error('Download abgebrochen')));
+      const total = Number(res.headers['content-length']) || 0;
       res.on('data', (chunk) => {
         got += chunk.length;
         if (onProgress) { try { onProgress(got, total); } catch { /* ignore */ } }
       });
-      res.on('error', (err) => { try { file.destroy(); } catch { /* ignore */ } finish(err); });
-      res.on('aborted', () => finish(new Error('Download abgebrochen')));
       res.pipe(file);
       file.on('finish', () => file.close((closeErr) => {
+        if (settled) return;
         if (closeErr) return finish(closeErr);
         try {
           if (fs.existsSync(dest)) fs.rmSync(dest, { force: true });
           fs.renameSync(tmp, dest);
-          settled = true;
-          resolve({ bytes: got });
+          if (!settled) { settled = true; resolve({ bytes: got }); }
         } catch (e) { finish(e); }
       }));
     });
-    req.on('error', (err) => { try { file.destroy(); } catch { /* ignore */ } finish(err); });
-    req.setTimeout(180000, () => { req.destroy(new Error('Zeitüberschreitung beim Download')); file.destroy(); });
+    req.on('error', (err) => finish(err));
+    req.setTimeout(180000, () => { req.destroy(new Error('Zeitüberschreitung beim Download')); try { if (file) file.destroy(); } catch { /* ignore */ } });
   });
 }
 

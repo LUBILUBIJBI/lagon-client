@@ -293,7 +293,7 @@ public class LagonClickGuiCore extends Screen {
             hit("edit:" + b.id, b.x, b.y, b.w, b.h, false);
         }
         // Hinweis-Leiste oben
-        int barW = Math.min(this.width - 20, 360);
+        int barW = Math.min(this.width - 20, 430);
         int barH = 26;
         int bx = (this.width - barW) / 2;
         int by = 6;
@@ -313,7 +313,10 @@ public class LagonClickGuiCore extends Screen {
         g.text(font, reset, rx + 6, by + 9, TEXT);
         hit("hudreset", rx, by + 4, rw, 18, false);
         int hx = bx + 8;
-        g.text(font, tr("editHint"), hx, by + 9, TEXT);
+        String editHint = tr("editHint");
+        int hintMax = Math.max(10, rx - 6 - hx);
+        if (font.width(editHint) > hintMax) editHint = font.plainSubstrByWidth(editHint, Math.max(8, hintMax - 6)) + "…";
+        g.text(font, editHint, hx, by + 9, TEXT);
     }
 
     private void renderGui(LagonGraphics g, int mx, int my) {
@@ -1250,6 +1253,8 @@ public class LagonClickGuiCore extends Screen {
     }
 
     private void handleAction(String action, double mx, double my) {
+        // Klick auf eine andere Aktion beendet die Profil-Umbenennung (Tippen landet nicht mehr im Namensfeld).
+        if (profileEditText != null && !"profilerename".equals(action)) profileEditText = null;
         if ("itemadd".equals(action)) {
             try {
                 Minecraft mc = Minecraft.getInstance();
@@ -1657,7 +1662,8 @@ public class LagonClickGuiCore extends Screen {
                 if (!profileEditText.isEmpty()) profileEditText = profileEditText.substring(0, profileEditText.length() - 1);
                 return true;
             }
-            char pch = keyToSearchChar(key);
+            boolean shift = LagonModsClient.isKeyDown(LagonModsClient.KEY_LSHIFT) || LagonModsClient.isKeyDown(LagonModsClient.KEY_RSHIFT);
+            char pch = keyToSearchChar(key, shift);
             if (pch != 0 && profileEditText.length() < 20) profileEditText += pch;
             return true;
         }
@@ -1671,7 +1677,8 @@ public class LagonClickGuiCore extends Screen {
                 scroll = 0f;
                 return true;
             }
-            char ch = keyToSearchChar(key);
+            boolean shift = LagonModsClient.isKeyDown(LagonModsClient.KEY_LSHIFT) || LagonModsClient.isKeyDown(LagonModsClient.KEY_RSHIFT);
+            char ch = keyToSearchChar(key, shift);
             if (ch != 0 && searchQuery.length() < 32) {
                 searchQuery += ch;
                 scroll = 0f;
@@ -1759,8 +1766,11 @@ public class LagonClickGuiCore extends Screen {
         return false;
     }
 
-    private static char keyToSearchChar(int key) {
-        if (key >= 4 && key <= 29) return (char) ('a' + (key - 4));
+    private static char keyToSearchChar(int key, boolean shift) {
+        if (key >= 4 && key <= 29) {
+            char c = (char) ('a' + (key - 4));
+            return shift ? Character.toUpperCase(c) : c;
+        }
         if (key == 39) return '0';
         if (key >= 30 && key <= 38) return (char) ('1' + (key - 30));
         if (key == 44) return ' ';

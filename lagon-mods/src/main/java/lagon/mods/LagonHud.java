@@ -893,7 +893,7 @@ public final class LagonHud {
         }
         if (LagonModsClient.lagonInfoEnabled) {
             if (S_LAGONINFO.due(now, 60000L)) {
-                String ver = "0.4.4";
+                String ver = "0.4.5";
                 try {
                     ver = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("lagonmods")
                         .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(ver);

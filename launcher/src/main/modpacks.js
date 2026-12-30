@@ -248,37 +248,6 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
   await fsp.mkdir(modsDir, { recursive: true });
   await fsp.mkdir(path.join(instanceDir, 'natives'), { recursive: true });
 
-  // Update-Pfad: alte Modpack-Mods und alte Overrides entfernen, damit keine veralteten Dateien bleiben
-  try {
-    const prevInstance = path.join(instanceDir, 'instance.json');
-    let prevPack = null;
-    try { prevPack = JSON.parse(fs.readFileSync(prevInstance, 'utf8')).modpack || null; } catch { prevPack = null; }
-    if (prevPack) {
-      if (Array.isArray(prevPack.mods)) {
-        for (const m of prevPack.mods) {
-          const rel = safeRel(m && m.file);
-          const dest = rel && inside(gameFilesDir, rel);
-          if (dest) { try { await fsp.rm(dest, { force: true }); } catch { /* ignore */ } }
-        }
-      }
-      if (Array.isArray(prevPack.overrideFiles)) {
-        for (const f of prevPack.overrideFiles) {
-          const rel = safeRel(f);
-          const dest = rel && inside(gameFilesDir, rel);
-          if (dest) { try { await fsp.rm(dest, { force: true }); } catch { /* ignore */ } }
-        }
-      }
-    }
-    const prevModsDir = path.join(gameFilesDir, 'mods');
-    if (fs.existsSync(prevModsDir)) {
-      for (const name of await fsp.readdir(prevModsDir)) {
-        if (/\.jar(\.disabled)?$/i.test(name)) {
-          try { await fsp.rm(path.join(prevModsDir, name), { force: true }); } catch { /* ignore */ }
-        }
-      }
-    }
-  } catch { /* Aufraeumen ist best effort */ }
-
   const files = Array.isArray(index.files) ? index.files : [];
   const clientFiles = files.filter((f) => Array.isArray(f.env) ? false : true)
     .filter((f) => !(f.env && f.env.client === 'unsupported'))
@@ -334,6 +303,41 @@ async function installModpack({ gameDir, project, emit = () => {}, progress = ()
   const overrideFiles = [];
   await extractOverrides(zip, 'overrides', gameFilesDir, overrideFiles);
   await extractOverrides(zip, 'client-overrides', gameFilesDir, overrideFiles);
+
+  // Update-Pfad: erst NACH erfolgreichem Download/Entpacken alte, nicht mehr enthaltene Dateien entfernen.
+  // So bleibt die alte Modpack-Version bei einem fehlgeschlagenen Download intakt.
+  try {
+    const newPaths = new Set([...downloadList.map((f) => f.rel), ...overrideFiles]);
+    const prevInstance = path.join(instanceDir, 'instance.json');
+    let prevPack = null;
+    try { prevPack = JSON.parse(fs.readFileSync(prevInstance, 'utf8')).modpack || null; } catch { prevPack = null; }
+    if (prevPack) {
+      if (Array.isArray(prevPack.mods)) {
+        for (const m of prevPack.mods) {
+          const rel = safeRel(m && m.file);
+          if (!rel || newPaths.has(rel)) continue;
+          const dest = inside(gameFilesDir, rel);
+          if (dest) { try { await fsp.rm(dest, { force: true }); } catch { /* ignore */ } }
+        }
+      }
+      if (Array.isArray(prevPack.overrideFiles)) {
+        for (const f of prevPack.overrideFiles) {
+          const rel = safeRel(f);
+          if (!rel || newPaths.has(rel)) continue;
+          const dest = inside(gameFilesDir, rel);
+          if (dest) { try { await fsp.rm(dest, { force: true }); } catch { /* ignore */ } }
+        }
+      }
+    }
+    const prevModsDir = path.join(gameFilesDir, 'mods');
+    if (fs.existsSync(prevModsDir)) {
+      for (const name of await fsp.readdir(prevModsDir)) {
+        if (/\.jar(\.disabled)?$/i.test(name) && !newPaths.has('mods/' + name)) {
+          try { await fsp.rm(path.join(prevModsDir, name), { force: true }); } catch { /* ignore */ }
+        }
+      }
+    }
+  } catch { /* Aufraeumen ist best effort */ }
 
   // Mods aus dem Pack zusätzlich in den Mods-Ordner der Instanz verlinken/kopieren (gleiche Ablage wie Mods-Seite)
   // -> die Mods liegen schon unter game/mods; der Launcher nimmt für Modpacks game/mods als Mod-Ordner.
