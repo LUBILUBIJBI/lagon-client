@@ -94,7 +94,8 @@
       updatesLoading: false,
       busyContent: {}
     },
-    modpacks: { tab: 'installed', selectedKey: null, detailTab: 'mods', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false, wizard: null, gifts: [] }
+    modpacks: { tab: 'installed', selectedKey: null, detailTab: 'mods', query: '', searching: false, results: [], searched: false, searchError: null, installing: {}, installTasks: {}, msg: null, packs: [], packsLoading: false, wizard: null, gifts: [] },
+    extras: { shots: null, shotsLoading: false, shotsError: null, modsKey: null, modsBusy: false }
   };
 
   const skinView = {
@@ -149,7 +150,8 @@
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.2v4.4h-4.4"/></svg>',
     logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5H5.5v15H10"/><path d="M9.5 12h10M15.8 8.2L19.6 12l-3.8 3.8"/></svg>',
     plus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 4.2v11.6M4.2 10h11.6"/></svg>',
-    download: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.2v9.4M6.2 9.2l3.8 3.8 3.8-3.8M3.6 16.4h12.8"/></svg>'
+    download: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.2v9.4M6.2 9.2l3.8 3.8 3.8-3.8M3.6 16.4h12.8"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><circle cx="8.6" cy="9.6" r="1.6"/><path d="M4.5 17l4.7-4.6 3.2 3.1 2.5-2.4 4.6 4.3"/></svg>'
   };
 
   const MAX_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
@@ -457,6 +459,9 @@
     } else if (page === 'social') {
       stopSkinViewer();
       renderSocial(section);
+    } else if (page === 'extras') {
+      stopSkinViewer();
+      renderExtras(section);
     } else {
       stopSkinViewer();
       section.innerHTML = soonHtml(page);
@@ -3552,6 +3557,202 @@
   }
 
   // ------------------------------------------------------------------------
+  // Extras: Screenshots, Mod-Liste, Diagnose, Schnellzugriff
+  // ------------------------------------------------------------------------
+  function extrasInstanceLabel(key) {
+    const info = state.installed && state.installed[key];
+    if (!info) return key;
+    if (info.modpack) return `${info.modpack.name || info.modpack.title || info.modpack.slug || key} · ${info.mcVersion}`;
+    return `${info.mcVersion}${info.fabric ? ' · Fabric' : ''}`;
+  }
+
+  function extrasShotDate(ms) {
+    try {
+      const d = new Date(Number(ms) || 0);
+      return d.toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch { return ''; }
+  }
+
+  function extrasDiagnostics() {
+    const info = state.appInfo || {};
+    const sys = state.systemInfo || {};
+    const paths = state.pathsInfo || {};
+    const keys = installedKeysSorted();
+    const socialInfo = state.social && state.social.info;
+    return [
+      `Lagon Client v${info.version || '?'}`,
+      `Electron ${info.electron || '?'} · Chrome ${info.chrome || '?'} · Node ${info.node || '?'}`,
+      `OS: ${sys.platform || '?'} ${sys.arch || '?'} · CPUs: ${sys.cpus || '?'} · RAM: ${Math.round((Number(sys.totalMemMb) || 0) / 1024)} GB`,
+      `Language: ${state.lang} · Visual: ${state.visualQuality || '?'}`,
+      `Game folder: ${paths.effectiveGameDir || '?'}`,
+      `Installed (${keys.length}): ${keys.join(', ') || '-'}`,
+      `Social server: ${(socialInfo && socialInfo.serverUrl) || '-'}`,
+      `Played 1.20.x: ${hasPlayed120() ? 'yes' : 'no'}`
+    ].join('\n');
+  }
+
+  async function loadExtrasScreenshots() {
+    const ex = state.extras;
+    if (ex.shotsLoading) return;
+    ex.shotsLoading = true;
+    ex.shotsError = null;
+    if (state.page === 'extras') renderPage('extras');
+    try {
+      const res = await window.lagon.getScreenshots();
+      ex.shots = res && typeof res === 'object' ? res : { dir: '', total: 0, items: [] };
+    } catch (err) {
+      ex.shotsError = cleanError(err);
+    }
+    ex.shotsLoading = false;
+    if (state.page === 'extras') renderPage('extras');
+  }
+
+  function extrasHtml() {
+    const ex = state.extras;
+    const keys = installedKeysSorted();
+    let modKey = ex.modsKey && state.installed[ex.modsKey] ? ex.modsKey : (state.selected && state.installed[state.selected] ? state.selected : (keys[0] || null));
+    ex.modsKey = modKey;
+    const options = keys.map((k) => `<option value="${escapeHtml(k)}"${k === modKey ? ' selected' : ''}>${escapeHtml(extrasInstanceLabel(k))}</option>`).join('');
+    const shots = ex.shots;
+    let shotsBody;
+    if (ex.shotsLoading && !shots) {
+      shotsBody = `<div class="extras-empty"><span class="spinner"></span></div>`;
+    } else if (ex.shotsError) {
+      shotsBody = `<div class="extras-empty error">${escapeHtml(ex.shotsError)}</div>`;
+    } else if (!shots || !Array.isArray(shots.items) || !shots.items.length) {
+      shotsBody = `<div class="extras-empty"><span class="extras-empty-ico">${ICONS.image}</span><span>${escapeHtml(t('extras.shotsEmpty'))}</span></div>`;
+    } else {
+      shotsBody = `<div class="shot-grid">${shots.items.map((it) => {
+        const thumb = it.thumb ? `<img src="${it.thumb}" alt="" loading="lazy">` : `<span class="shot-noimg">${ICONS.image}</span>`;
+        return `<button class="shot-card" type="button" data-shot="${escapeHtml(it.path || '')}" title="${escapeHtml(t('extras.shotsHint'))}">
+          <span class="shot-thumb">${thumb}</span>
+          <span class="shot-meta"><span class="shot-name">${escapeHtml(it.name || '')}</span><span class="shot-date">${escapeHtml(extrasShotDate(it.mtime))}</span></span>
+        </button>`;
+      }).join('')}</div>`;
+    }
+    const shotCount = shots && Array.isArray(shots.items) && shots.items.length ? `<div class="extras-count">${escapeHtml(t('extras.shotsCount', { n: shots.total || shots.items.length }))}</div>` : '';
+    return `
+      <div class="extras-page">
+        <div class="page-head">
+          <h2>${escapeHtml(t('extras.title'))}</h2>
+          <p>${escapeHtml(t('extras.sub'))}</p>
+        </div>
+        <div class="extras-grid">
+          <div class="card extras-card extras-card-wide">
+            <div class="extras-card-head">
+              <div class="set-txt">
+                <div class="set-title">${escapeHtml(t('extras.shotsTitle'))}</div>
+                <p class="set-sub">${escapeHtml(t('extras.shotsSub'))}</p>
+              </div>
+              <div class="extras-actions">
+                <button class="btn btn-ghost btn-sm" id="extras-shots-refresh" type="button"${ex.shotsLoading ? ' disabled' : ''}>${ex.shotsLoading ? '<span class="spinner"></span>' : ICONS.refresh}<span>${escapeHtml(t('extras.refresh'))}</span></button>
+                <button class="btn btn-ghost btn-sm" type="button" data-extras-open="screenshots">${ICONS.folder}<span>${escapeHtml(t('extras.openFolder'))}</span></button>
+              </div>
+            </div>
+            ${shotCount}
+            ${shotsBody}
+          </div>
+
+          <div class="card extras-card">
+            <div class="set-title">${escapeHtml(t('extras.modsTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('extras.modsSub'))}</p>
+            <div class="extras-row">
+              <select class="text-input extras-select" id="extras-mods-key" aria-label="${escapeHtml(t('extras.modsSelect'))}"${keys.length ? '' : ' disabled'}>${options || `<option value="">–</option>`}</select>
+              <button class="btn btn-cyan btn-sm" id="extras-mods-copy" type="button"${(!keys.length || ex.modsBusy) ? ' disabled' : ''}>${ex.modsBusy ? '<span class="spinner"></span>' : ICONS.package}<span>${escapeHtml(t('extras.copyList'))}</span></button>
+            </div>
+          </div>
+
+          <div class="card extras-card">
+            <div class="set-title">${escapeHtml(t('extras.diagTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('extras.diagSub'))}</p>
+            <pre class="extras-diag" id="extras-diag">${escapeHtml(extrasDiagnostics())}</pre>
+            <div class="extras-row extras-row-end">
+              <button class="btn btn-ghost btn-sm" id="extras-diag-copy" type="button">${ICONS.package}<span>${escapeHtml(t('extras.copyDiag'))}</span></button>
+            </div>
+          </div>
+
+          <div class="card extras-card">
+            <div class="set-title">${escapeHtml(t('extras.foldersTitle'))}</div>
+            <p class="set-sub">${escapeHtml(t('extras.foldersSub'))}</p>
+            <div class="extras-links">
+              <button class="btn btn-ghost btn-sm" type="button" data-extras-open="game">${ICONS.folder}<span>${escapeHtml(t('extras.folderGame'))}</span></button>
+              <button class="btn btn-ghost btn-sm" type="button" data-extras-open="screenshots">${ICONS.image}<span>${escapeHtml(t('extras.folderShots'))}</span></button>
+              <button class="btn btn-ghost btn-sm" type="button" data-extras-open="logs">${ICONS.terminal}<span>${escapeHtml(t('extras.folderLogs'))}</span></button>
+              <button class="btn btn-ghost btn-sm" type="button" data-extras-open="versions">${ICONS.versions}<span>${escapeHtml(t('extras.folderVersions'))}</span></button>
+              <button class="btn btn-ghost btn-sm" type="button" data-extras-link="https://github.com/LUBILUBIJBI/lagon-client/releases">${ICONS.download}<span>${escapeHtml(t('extras.linkReleases'))}</span></button>
+              <button class="btn btn-ghost btn-sm" type="button" data-extras-link="https://github.com/LUBILUBIJBI/lagon-client/issues">${ICONS.help}<span>${escapeHtml(t('extras.linkIssues'))}</span></button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function bindExtras(section) {
+    const refresh = $('#extras-shots-refresh', section);
+    if (refresh) refresh.addEventListener('click', () => {
+      state.extras.shots = null;
+      state.extras.shotsError = null;
+      state.extras.shotsLoading = false;
+      renderPage('extras');
+    });
+    $$('[data-extras-open]', section).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await window.lagon.openFolder(btn.dataset.extrasOpen);
+        if (typeof res === 'string' && res) toast(res, 'error');
+      });
+    });
+    $$('[data-extras-link]', section).forEach((btn) => {
+      btn.addEventListener('click', () => window.lagon.openExternal(btn.dataset.extrasLink));
+    });
+    $$('.shot-card', section).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await window.lagon.openScreenshot(btn.dataset.shot || '');
+        if (typeof res === 'string' && res) toast(res, 'error');
+      });
+    });
+    const sel = $('#extras-mods-key', section);
+    if (sel) sel.addEventListener('change', () => { state.extras.modsKey = sel.value; });
+    const copyMods = $('#extras-mods-copy', section);
+    if (copyMods) copyMods.addEventListener('click', async () => {
+      const key = state.extras.modsKey;
+      if (!key || state.extras.modsBusy) return;
+      state.extras.modsBusy = true;
+      renderPage('extras');
+      try {
+        const res = await window.lagon.listMods(key);
+        const installed = (res && res.installed) || [];
+        const disabled = (res && res.disabled) || [];
+        if (!installed.length && !disabled.length) {
+          toast(t('extras.emptyMods'), 'info');
+        } else {
+          const info = state.installed[key] || {};
+          const lines = [`Lagon Client – ${extrasInstanceLabel(key)}${info.mcVersion ? ' (' + info.mcVersion + (info.fabric ? ' · Fabric' : '') + ')' : ''}`];
+          for (const m of installed) lines.push(`[x] ${m.name || m.file}${m.version ? ' v' + m.version : ''} (${m.file})`);
+          for (const m of disabled) lines.push(`[ ] ${m.name || m.file}${m.version ? ' v' + m.version : ''} (${m.file})`);
+          await copyToClipboard(lines.join('\n'), t('extras.copied'));
+        }
+      } catch (err) {
+        toast(cleanError(err), 'error');
+      }
+      state.extras.modsBusy = false;
+      if (state.page === 'extras') renderPage('extras');
+    });
+    const copyDiag = $('#extras-diag-copy', section);
+    if (copyDiag) copyDiag.addEventListener('click', () => copyToClipboard(extrasDiagnostics(), t('extras.copied')));
+  }
+
+  function renderExtras(section) {
+    if (!state.extras.shots && !state.extras.shotsLoading && !state.extras.shotsError) {
+      section.innerHTML = extrasHtml();
+      bindExtras(section);
+      loadExtrasScreenshots();
+      return;
+    }
+    section.innerHTML = extrasHtml();
+    bindExtras(section);
+  }
+
+  // ------------------------------------------------------------------------
   // „Bald verfügbar“-Seiten (Mods / Extras)
   // ------------------------------------------------------------------------
   function soonHtml(page) {
@@ -3799,6 +4000,8 @@
     }
     actions.push({ group: t('palette.groupActions'), label: t('palette.actNewModpack'), hint: '', icon: ICONS.package, keywords: 'modpack erstellen neu create own eigenes pack', run: () => openModpackCreate() });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actOpenGameDir'), hint: '', icon: ICONS.folder, keywords: 'ordner spielordner open folder directory', run: () => window.lagon.openFolder('game') });
+    actions.push({ group: t('palette.groupActions'), label: t('extras.shotsTitle'), hint: 'F2', icon: ICONS.image, keywords: 'screenshots bilder galerie gallery extras fotos', run: () => go('extras') });
+    actions.push({ group: t('palette.groupActions'), label: t('extras.copyDiag'), hint: '', icon: ICONS.package, keywords: 'diagnose diagnose support report info kopieren copy', run: () => copyToClipboard(extrasDiagnostics(), t('extras.copied')) });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actCopyGameDir'), hint: '', icon: ICONS.package, keywords: 'pfad path kopieren copy ordner', run: () => { const path = state.pathsInfo && state.pathsInfo.effectiveGameDir; if (!path) { toast(t('palette.notOnPage'), 'info'); return; } return copyToClipboard(path, t('palette.copied')); } });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actSearch'), hint: 'Ctrl+F', icon: ICONS.search, keywords: 'suche search finden filter', run: () => { setTimeout(() => { if (!focusSearchField()) toast(t('palette.notOnPage'), 'info'); }, 40); } });
     actions.push({ group: t('palette.groupActions'), label: t('palette.actHelp'), hint: 'F1', icon: ICONS.help, keywords: 'hilfe help shortcuts tastenkürzel keys', run: () => toggleHelp(true) });

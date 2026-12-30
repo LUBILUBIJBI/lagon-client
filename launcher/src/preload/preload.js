@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('lagon', {
   copyText: (text) => ipcRenderer.invoke('app:copy-text', text),
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
   openFolder: (which) => ipcRenderer.invoke('folder:open', which),
+  getScreenshots: () => ipcRenderer.invoke('extras:screenshots'),
+  openScreenshot: (filePath) => ipcRenderer.invoke('extras:open-screenshot', filePath),
 
   // versions
   getCatalog: () => ipcRenderer.invoke('versions:catalog'),

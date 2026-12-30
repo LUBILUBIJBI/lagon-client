@@ -1433,6 +1433,16 @@ public class LagonClickGuiCore extends Screen {
             int ny = (int) Math.round(my) - dragOffY;
             int maxX = box != null ? Math.max(0, this.width - box.w) : Math.max(0, this.width - 20);
             int maxY = box != null ? Math.max(0, this.height - box.h) : Math.max(0, this.height - 20);
+            if (box != null) {
+                // Magnetisch an Bildschirmrand/Mitte (6px) und sonst auf 4px-Raster einrasten
+                int[] xs = { 0, Math.max(0, (this.width - box.w) / 2), maxX };
+                int[] ys = { 0, Math.max(0, (this.height - box.h) / 2), maxY };
+                boolean snapX = false, snapY = false;
+                for (int s : xs) if (Math.abs(nx - s) <= 6) { nx = s; snapX = true; break; }
+                for (int s : ys) if (Math.abs(ny - s) <= 6) { ny = s; snapY = true; break; }
+                if (!snapX) nx = Math.round(nx / 4f) * 4;
+                if (!snapY) ny = Math.round(ny / 4f) * 4;
+            }
             nx = Math.max(0, Math.min(maxX, nx));
             ny = Math.max(0, Math.min(maxY, ny));
             LagonModsClient.setPos(draggingId, nx, ny);
@@ -1888,7 +1898,7 @@ public class LagonClickGuiCore extends Screen {
             case "desc.hudlayout": return de ? "Verschieben & an der Ecke größer/kleiner ziehen" : zh ? "拖动移动，拖角缩放" : "Move & drag corner to resize";
             case "arrange": return de ? "Anordnen" : zh ? "排列" : "Arrange";
             case "resetPos": return de ? "Zurücksetzen" : zh ? "重置" : "Reset";
-            case "editHint": return de ? "Ziehen = verschieben · Ecke = Größe · Esc = fertig" : zh ? "拖动移动 · 拖角缩放 · Esc 完成" : "Drag = move · corner = resize · Esc = done";
+            case "editHint": return de ? "Ziehen = verschieben (4px-Raster) · Ecke = Größe · Esc = fertig" : zh ? "拖动移动（4px 网格）· 拖角缩放 · Esc 完成" : "Drag = move (4px grid) · corner = resize · Esc = done";
             case "done": return de ? "Fertig" : zh ? "完成" : "Done";
             case "targetColors": return de ? "Ziel-Farben (Gegner/Freund/Block)" : zh ? "目标颜色（敌人/友好/方块）" : "Target colors (enemy/friendly/block)";
             case "sneakKey": return de ? "Sneak-Taste" : zh ? "潜行键" : "Sneak key";

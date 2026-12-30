@@ -42,6 +42,8 @@ Ein Klick, fertig – der Installer richtet Lagon Client als richtige App ein (k
   Apps-&-Features-Eintrag und Deinstaller (pro Benutzer, ohne Admin); zusätzlich portable EXE
 - **Hintergrund-Drachen:** animierte Inferno-Drachen im Launcher-Hintergrund (Qualit?tsstufen Aus/Niedrig/Mittel/Hoch/Max)
 - **Lagon Social:** Lagon Account, Freunde, Global Chat, DMs und Presence (Spielstatus) – Details in `docs/SOCIAL.md`
+- **Extras:** Screenshot-Galerie (letzte Ingame-Screenshots mit Vorschau), Mod-Liste einer Version kopieren, Diagnose-Text für Support, Schnellzugriff auf Spielordner/Logs/Versionen & GitHub-Links
+- **Lagon-Mods HUD-Editor:** Module lassen sich verschieben und rasten auf ein 4px-Raster bzw. magnetisch an Bildschirmrand/Mitte ein
 - **Auto-Update:** Beim Start fragt die App das neueste GitHub-Release ab und lädt es auf Klick
   herunter: die installierte Version führt `Lagon-Setup.exe` still aus und startet neu, die
   portable Version tauscht `Lagon.exe` aus (auch manuell in den Einstellungen)

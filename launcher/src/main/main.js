@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Menu, shell, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, clipboard, dialog, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -738,12 +738,49 @@ function registerIpc() {
     const map = {
       game: gameDir,
       logs: path.join(gameDir, 'logs'),
+      screenshots: path.join(gameDir, 'screenshots'),
       versions: path.join(gameDir, 'versions'),
       runtime: path.join(gameDir, 'runtime')
     };
     const target = map[which];
     if (!target) return 'Unbekannter Ordner.';
     fs.mkdirSync(target, { recursive: true });
+    return shell.openPath(target);
+  });
+
+  // Extras: Screenshot-Galerie (nur Bilder aus <gameDir>/screenshots, Thumbnails via nativeImage)
+  ipcMain.handle('extras:screenshots', async () => {
+    const gameDir = paths.resolveGameDir(store.data);
+    const dir = path.join(gameDir, 'screenshots');
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { names = []; }
+    const files = [];
+    for (const name of names) {
+      if (!/\.(png|jpe?g|webp)$/i.test(name)) continue;
+      const full = path.join(dir, name);
+      try {
+        const st = fs.statSync(full);
+        if (st.isFile()) files.push({ path: full, name, mtime: st.mtimeMs, size: st.size });
+      } catch { /* ignore */ }
+    }
+    files.sort((a, b) => b.mtime - a.mtime);
+    const recent = files.slice(0, 18);
+    const items = recent.map((f) => {
+      let thumb = null;
+      try {
+        const img = nativeImage.createFromPath(f.path);
+        if (!img.isEmpty()) thumb = img.resize({ width: 320 }).toDataURL();
+      } catch { /* ignore */ }
+      return { ...f, thumb };
+    });
+    return { dir, total: files.length, items };
+  });
+
+  ipcMain.handle('extras:open-screenshot', async (_event, filePath) => {
+    const gameDir = paths.resolveGameDir(store.data);
+    const shotsDir = path.resolve(path.join(gameDir, 'screenshots'));
+    const target = path.resolve(String(filePath || ''));
+    if (!target.startsWith(shotsDir + path.sep) || !fs.existsSync(target)) return 'Screenshot nicht gefunden.';
     return shell.openPath(target);
   });
 
@@ -1632,6 +1669,16 @@ async function runSmoke() {
     await run(`document.querySelector('[data-nav="play"]').click()`);
     await sleep(600);
     await shot('13-play-en');
+
+    // Extras: Screenshot-Galerie, Mod-Liste, Diagnose, Schnellzugriff
+    await run(`document.querySelector('[data-nav="extras"]').click()`);
+    await waitFor(`!!document.querySelector('.extras-page')`, 5000);
+    await sleep(900);
+    const extrasOk = await run(`!!document.querySelector('#extras-diag').textContent.trim() && !!document.querySelector('#extras-shots-refresh') && !!document.querySelector('#extras-mods-key') && !!document.querySelector('#extras-diag-copy')`);
+    console.log('[smoke] extras ok=' + extrasOk);
+    await run(`document.querySelector('#extras-diag-copy').click()`);
+    await sleep(300);
+    await shot('13b-extras');
 
     // Lagon Social: Account, Freunde & Chat testen
     try {
